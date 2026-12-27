@@ -40,15 +40,31 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "deskpulse_mobile_prefs";
     private static final String KEY_SERVER_URL = "server_url";
+    private static final String KEY_SAVED_PCS = "saved_pcs";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_VOL_ROCKER = "vol_rocker";
+    private static final int DISCOVERY_PORT = 47822;
     private static final int FILE_CHOOSER_REQ = 1001;
 
     private WebView webView;
@@ -82,7 +98,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.2");
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.3");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -394,6 +410,131 @@ public class MainActivity extends Activity {
         return s;
     }
 
+    private void rememberPcUrl(String url) {
+        if (TextUtils.isEmpty(url)) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String raw = prefs.getString(KEY_SAVED_PCS, "");
+            LinkedHashSet<String> set = new LinkedHashSet<String>();
+            set.add(url);
+            if (!TextUtils.isEmpty(raw)) {
+                String[] parts = raw.split("\n");
+                for (String p : parts) {
+                    String t = p != null ? p.trim() : "";
+                    if (!t.isEmpty() && set.size() < 5) set.add(t);
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (String s : set) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(s);
+            }
+            prefs.edit().putString(KEY_SAVED_PCS, sb.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private String getSavedPcsJson() {
+        try {
+            String raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_SAVED_PCS, "");
+            if (TextUtils.isEmpty(raw)) return "[]";
+            String[] parts = raw.split("\n");
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (String p : parts) {
+                String t = p != null ? p.trim() : "";
+                if (t.isEmpty()) continue;
+                if (!first) sb.append(',');
+                first = false;
+                sb.append('"').append(escapeJson(t)).append('"');
+            }
+            sb.append(']');
+            return sb.toString();
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
+    private void runLanDiscovery() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Map<String, String> found = new LinkedHashMap<String, String>();
+                DatagramSocket socket = null;
+                try {
+                    socket = new DatagramSocket();
+                    socket.setBroadcast(true);
+                    socket.setSoTimeout(350);
+                    byte[] probe = "DESKPULSE_DISCOVER".getBytes("UTF-8");
+
+                    List<InetAddress> targets = new ArrayList<InetAddress>();
+                    try { targets.add(InetAddress.getByName("255.255.255.255")); } catch (Exception ignored) {}
+                    try {
+                        Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+                        while (ifaces != null && ifaces.hasMoreElements()) {
+                            NetworkInterface nif = ifaces.nextElement();
+                            if (!nif.isUp() || nif.isLoopback()) continue;
+                            for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                                InetAddress bc = ia.getBroadcast();
+                                if (bc instanceof Inet4Address && !targets.contains(bc)) {
+                                    targets.add(bc);
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {}
+
+                    for (int pass = 0; pass < 2; pass++) {
+                        for (InetAddress addr : targets) {
+                            try {
+                                DatagramPacket p = new DatagramPacket(probe, probe.length, addr, DISCOVERY_PORT);
+                                socket.send(p);
+                            } catch (Exception ignored) {}
+                        }
+                        long until = System.currentTimeMillis() + 750;
+                        byte[] buf = new byte[1024];
+                        while (System.currentTimeMillis() < until) {
+                            try {
+                                DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                                socket.receive(resp);
+                                String body = new String(resp.getData(), 0, resp.getLength(), "UTF-8").trim();
+                                if (body.startsWith("{") && body.contains("deskpulse-pc")) {
+                                    String key = resp.getAddress().getHostAddress();
+                                    found.put(key, body);
+                                }
+                            } catch (SocketTimeoutException ste) {
+                                // continue listening until window ends
+                            } catch (Exception ignored) {
+                                break;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (socket != null) {
+                        try { socket.close(); } catch (Exception ignored) {}
+                    }
+                }
+
+                StringBuilder arr = new StringBuilder("[");
+                boolean first = true;
+                for (String item : found.values()) {
+                    if (!first) arr.append(',');
+                    first = false;
+                    arr.append(item);
+                }
+                arr.append(']');
+                final String payload = arr.toString();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (webView != null) {
+                            webView.evaluateJavascript("window.__dpOnDiscoveredPcs && window.__dpOnDiscoveredPcs(" + payload + ");", null);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void connectToUrl(String url, boolean save) {
         String clean = normalizeUrl(url);
         if (clean.isEmpty()) {
@@ -406,6 +547,7 @@ public class MainActivity extends Activity {
                 .edit()
                 .putString(KEY_SERVER_URL, clean)
                 .apply();
+            rememberPcUrl(clean);
         }
         webView.loadUrl(clean);
     }
@@ -436,40 +578,69 @@ public class MainActivity extends Activity {
 
         String safeSaved = escapeJs(saved);
         String safeErr = escapeJs(errorMessage == null ? "" : errorMessage);
+        String savedPcsJson = getSavedPcsJson();
 
         String html = "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'/>"
             + "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'/>"
             + "<style>"
             + "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
-            + "body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.18),transparent 42%),radial-gradient(circle at 80% 90%,rgba(168,85,247,.16),transparent 45%),#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;}"
-            + ".card{width:100%;max-width:410px;background:rgba(15,23,42,.88);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:24px;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
-            + ".brand{display:flex;align-items:center;gap:12px;margin-bottom:16px;}"
+            + "body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.18),transparent 42%),radial-gradient(circle at 80% 90%,rgba(168,85,247,.16),transparent 45%),#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:16px;}"
+            + ".card{width:100%;max-width:420px;background:rgba(15,23,42,.9);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:22px;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
+            + ".brand{display:flex;align-items:center;gap:12px;margin-bottom:14px;}"
             + ".logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#38bdf8);display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:9px;box-shadow:0 4px 16px rgba(56,189,248,.4);}"
             + ".logo span{background:#fff;border-radius:2px;}"
-            + "h1{margin:0;font-size:20px;font-weight:700;}"
-            + ".sub{margin:2px 0 0;font-size:12.5px;color:#94a3b8;}"
-            + ".err{display:none;margin:12px 0;padding:10px 12px;border-radius:12px;background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.42);color:#fda4af;font-size:12.5px;line-height:1.4;}"
-            + "label{display:block;margin:14px 0 6px;font-size:12px;color:#cbd5e1;font-weight:600;}"
-            + "input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(2,6,23,.75);color:#f8fafc;font-size:14px;outline:none;}"
+            + "h1{margin:0;font-size:19px;font-weight:700;}"
+            + ".sub{margin:2px 0 0;font-size:12px;color:#94a3b8;}"
+            + ".err{display:none;margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.42);color:#fda4af;font-size:12px;line-height:1.4;}"
+            + ".sec-title{display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;font-size:12px;color:#bae6fd;font-weight:700;}"
+            + ".pc-list{display:flex;flex-direction:column;gap:7px;margin-bottom:10px;}"
+            + ".pc-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:13px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.34);color:#f8fafc;cursor:pointer;text-align:left;width:100%;}"
+            + ".pc-item:active{transform:scale(.98);}"
+            + ".pc-item.saved{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);}"
+            + ".pc-meta{min-width:0;flex:1;}"
+            + ".pc-name{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+            + ".pc-ip{font-size:11px;color:#94a3b8;margin-top:2px;}"
+            + ".pc-badge{font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(56,189,248,.22);color:#7dd3fc;flex-shrink:0;}"
+            + ".pin-box{display:none;margin:10px 0;padding:12px;border-radius:14px;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.42);}"
+            + "label{display:block;margin:12px 0 6px;font-size:12px;color:#cbd5e1;font-weight:600;}"
+            + "input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(2,6,23,.78);color:#f8fafc;font-size:14px;outline:none;}"
             + "input:focus{border-color:#38bdf8;}"
-            + ".btn{width:100%;margin-top:14px;padding:13px;border:none;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,#6366f1,#38bdf8);box-shadow:0 6px 20px rgba(56,189,248,.32);}"
-            + ".btn-sec{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none;color:#e2e8f0;margin-top:10px;}"
-            + ".tip{margin-top:16px;padding:12px;border-radius:12px;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.22);font-size:12px;color:#bae6fd;line-height:1.45;}"
+            + ".btn{width:100%;margin-top:10px;padding:12px;border:none;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,#6366f1,#38bdf8);box-shadow:0 6px 20px rgba(56,189,248,.32);}"
+            + ".btn-sec{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none;color:#e2e8f0;}"
+            + ".btn-mini{padding:5px 10px;border-radius:999px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:#7dd3fc;font-size:11px;font-weight:700;cursor:pointer;}"
+            + ".tip{margin-top:14px;padding:11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22);font-size:11.5px;color:#bae6fd;line-height:1.45;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><h1>DeskPulse Mobile v2.2</h1><div class='sub'>PC Command Deck · Touchpad · Mixer · Sync</div></div></div>"
+            + "<div><h1>DeskPulse Mobile v2.3</h1><div class='sub'>WLAN Auto-Scan · Click-Screen · Touchpad · KI</div></div></div>"
             + "<div id='errBox' class='err'></div>"
-            + "<label for='urlInp'>DeskPulse PC-Link (oder IP:Port)</label>"
+            + "<div class='sec-title'><span id='scanStatus'>🔍 Suche DeskPulse-PCs im WLAN…</span><button class='btn-mini' type='button' onclick='scanLan()'>Neu suchen</button></div>"
+            + "<div id='lanList' class='pc-list'></div>"
+            + "<div id='pinBox' class='pin-box'>"
+            + "<div style='font-size:12.5px;font-weight:700;margin-bottom:6px' id='pinTargetLbl'>6-stelligen Kopplungs-Code eingeben</div>"
+            + "<input id='pinInp' type='tel' inputmode='numeric' maxlength='6' placeholder='123456' style='text-align:center;font-size:20px;letter-spacing:6px;font-weight:700'/>"
+            + "<button class='btn' type='button' onclick='connectWithPin()'>⚡ Jetzt verbinden</button>"
+            + "</div>"
+            + "<div id='savedWrap' style='display:none'><div class='sec-title' style='color:#cbd5e1'><span>🕒 Zuletzt verbundene PCs</span></div><div id='savedList' class='pc-list'></div></div>"
+            + "<label for='urlInp'>Oder vollständiger PC-Link</label>"
             + "<input id='urlInp' type='url' placeholder='http://192.168.2.198:47821/?token=123456' autocomplete='off'/>"
-            + "<button class='btn' onclick='go()'>⚡ Mit PC verbinden</button>"
-            + "<button class='btn btn-sec' onclick='pasteClip()'>📋 Link aus Zwischenablage einfügen</button>"
-            + "<div class='tip'><b>Tipp:</b> Scanne den QR-Code in DeskPulse Studio auf deinem PC und tippe dort auf <b>„In App öffnen“</b> — dann koppelt sich die App sofort automatisch! Du kannst auch Fotos & Links direkt aus anderen Apps über <b>Teilen → DeskPulse</b> an deinen PC schicken.</div>"
+            + "<button class='btn' type='button' onclick='go()'>⚡ Mit PC verbinden</button>"
+            + "<button class='btn btn-sec' type='button' onclick='pasteClip()'>📋 Link aus Zwischenablage einfügen</button>"
+            + "<div class='tip'><b>Tipp:</b> Im selben WLAN erscheint dein PC oben automatisch — einfach antippen &amp; 6-stelligen Code eingeben! Falls dein PC nicht erscheint, klicke in DeskPulse Studio auf <b>🛡️ Firewall freigeben</b> oder scanne den QR-Code.</div>"
             + "</div><script>"
             + "const inp=document.getElementById('urlInp');inp.value='" + safeSaved + "';"
+            + "const savedPcs=" + savedPcsJson + ";"
             + "const err='" + safeErr + "';if(err){const b=document.getElementById('errBox');b.textContent=err;b.style.display='block';}"
+            + "let pickedPc=null;"
+            + "function renderSaved(){if(!savedPcs||!savedPcs.length)return;document.getElementById('savedWrap').style.display='block';const w=document.getElementById('savedList');w.innerHTML='';savedPcs.forEach(u=>{const b=document.createElement('button');b.className='pc-item saved';b.type='button';let host=u;try{host=new URL(u).host;}catch{}b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+host+'</div><div class=\"pc-ip\">Gespeicherter Zugang</div></div><span class=\"pc-badge\">1-Tap</span>';b.onclick=()=>DeskPulseAndroid.connect(u);w.appendChild(b);});}"
+            + "renderSaved();"
+            + "function scanLan(){document.getElementById('scanStatus').textContent='🔍 Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
+            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'2.3')+'</div></div><span class=\"pc-badge\">Verbinden</span>';b.onclick=()=>{const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
+            + "function connectWithPin(){if(!pickedPc)return;const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
             + "function go(){if(inp.value.trim())DeskPulseAndroid.connect(inp.value.trim());}"
             + "function pasteClip(){const t=DeskPulseAndroid.readClipboard();if(t){inp.value=t.trim();if(t.includes('token='))go();}}"
             + "inp.addEventListener('keydown',e=>{if(e.key==='Enter')go();});"
+            + "document.getElementById('pinInp').addEventListener('keydown',e=>{if(e.key==='Enter')connectWithPin();});"
+            + "setTimeout(scanLan,250);"
             + "</script></body></html>";
 
         webView.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
@@ -515,10 +686,15 @@ public class MainActivity extends Activity {
         public boolean isNativeApp() { return true; }
 
         @JavascriptInterface
-        public String getAppVersion() { return "2.2.0"; }
+        public String getAppVersion() { return "2.3.0"; }
 
         @JavascriptInterface
-        public int getVersionCode() { return 3; }
+        public int getVersionCode() { return 4; }
+
+        @JavascriptInterface
+        public void discoverPcs() {
+            runLanDiscovery();
+        }
 
         @JavascriptInterface
         public void installApkUpdate(final String relativeOrAbsUrl) {

@@ -118,9 +118,11 @@ contextBridge.exposeInMainWorld('deskpulse', {
   phoneSyncPickShareFile: () => ipcRenderer.invoke('phone-sync:pick-share-file'),
   phoneSyncUnshareFile: (id) => ipcRenderer.invoke('phone-sync:unshare-file', id),
   phoneSyncPushClipboard: (text) => ipcRenderer.invoke('phone-sync:push-clipboard', text),
+  phoneSyncAllowFirewall: () => ipcRenderer.invoke('phone-sync:allow-firewall'),
 
-  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Sprachsteuerung)
+  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Sprachsteuerung, Vision & Live-Call)
   aiAsk: (prompt, extraContext) => ipcRenderer.invoke('ai:ask', prompt, extraContext),
+  aiTestConnection: (overrideSettings) => ipcRenderer.invoke('ai:test-connection', overrideSettings),
   aiVoiceListen: (timeoutSec) => ipcRenderer.invoke('ai:voice-listen', timeoutSec),
   aiClassifyDesktop: () => ipcRenderer.invoke('ai:classify-desktop'),
   aiApplySortPlan: (assignments) => ipcRenderer.invoke('ai:apply-sort-plan', assignments),
@@ -131,6 +133,8 @@ contextBridge.exposeInMainWorld('deskpulse', {
   // 3. Animierte Live-Wallpaper, Online-Bibliothek, Multi-Monitor & Audio-Visualizer
   wallpaperGetCatalog: () => ipcRenderer.invoke('wallpaper:catalog'),
   wallpaperGetMonitors: () => ipcRenderer.invoke('wallpaper:monitors'),
+  wallpaperGetHistory: () => ipcRenderer.invoke('wallpaper:history'),
+  wallpaperClearHistory: () => ipcRenderer.invoke('wallpaper:clear-history'),
   wallpaperBrowseOnline: (opts) => ipcRenderer.invoke('wallpaper:browse-online', opts),
   wallpaperSelect: (wallpaperIdOrItem, targetMonitorId) => ipcRenderer.invoke('wallpaper:select', wallpaperIdOrItem, targetMonitorId),
   wallpaperToggleMonitor: (monitorId, enabled) => ipcRenderer.invoke('wallpaper:toggle-monitor', monitorId, enabled),

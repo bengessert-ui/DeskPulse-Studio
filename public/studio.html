@@ -12,7 +12,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v2.1 · Win11</span>
+        <span class="brand-tag">v2.3 · Win11</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -572,9 +572,10 @@
           <div id="wpDownloadStatus" style="font-size:12px; color:#7dd3fc; display:none;"></div>
           <div class="wp-source-bar" id="wpSourceBar">
             <button class="wp-cat-pill active" data-source="motionbgs">🔥 MotionBGs (Animierte Videos)</button>
+            <button class="wp-cat-pill" data-source="history">🕒 Verlauf (Zuletzt genutzt)</button>
             <button class="wp-cat-pill" data-source="wallhaven">🖼️ Wallhaven (4K Bibliothek)</button>
             <button class="wp-cat-pill" data-source="curated">🎬 Kuratierte HD-Loops</button>
-            <button class="wp-cat-pill" data-source="shaders">⚡ 60fps Shader</button>
+            <button class="wp-cat-pill" data-source="shaders">⚡ 60fps Shader (16)</button>
             <button class="wp-cat-pill" data-source="custom">📁 Eigene Uploads</button>
           </div>
           <div class="wp-search-row" id="wpSearchRow">
@@ -735,6 +736,7 @@
                   <button class="btn" id="btnPhoneShareFile">📤 Datei ans Handy</button>
                   <button class="btn" id="btnPhoneCopyUrl">Link kopieren</button>
                   <button class="btn" id="btnPhoneRegenCode">Neuer Code</button>
+                  <button class="btn" id="btnPhoneFirewall" title="Gibt Port 47821/47822 in der Windows-Firewall frei, falls das Handy nicht verbinden kann">🛡️ Firewall freigeben</button>
                 </div>
                 <div id="phoneEventsLog" style="font-size:11.5px; color:#94a3b8;"></div>
               </div>
@@ -784,9 +786,12 @@
                   <option value="openrouter">OpenRouter (Alle Modelle)</option>
                 </select>
                 <input class="text-input" id="inpAiKey" type="password" placeholder="Optionaler API-Key..." style="width:190px;" />
-                <button class="btn" id="btnAiSaveKey">Speichern</button>
+                <button class="btn btn-primary" id="btnAiSaveKey">Speichern</button>
+                <button class="btn" id="btnAiTestKey">✓ Key testen</button>
+                <button class="btn" id="btnAiOpenAssist" title="Öffnet den Live-Call & Screen-Vision KI-Assistenten (Alt+A)">📞 Live-Call / Assist</button>
               </div>
             </div>
+            <div id="aiKeyTestStatus" style="display:none; font-size:12px; padding:7px 10px; border-radius:9px;"></div>
             <div id="aiKeyHelpBox" style="padding:10px 12px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.24); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:12px; color:#cbd5e1;"></div>
 
             <div class="control-row">

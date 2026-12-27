@@ -19,9 +19,9 @@
       display: flex;
       flex-direction: column;
       border-radius: calc(var(--dp-radius, 16px) + 2px);
-      background: linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.96), rgba(var(--dp-header-rgb), 0.95));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, var(--dp-border));
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58), 0 0 24px color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      background: linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.97), rgba(var(--dp-header-rgb), 0.96));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 46%, var(--dp-border));
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62), 0 0 28px color-mix(in srgb, var(--dp-accent) 22%, transparent);
       overflow: hidden;
     }
 
@@ -29,210 +29,134 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 14px;
+      padding: 11px 13px;
       border-bottom: 1px solid var(--dp-border);
-      background: rgba(var(--dp-header-rgb), 0.72);
+      background: rgba(var(--dp-header-rgb), 0.78);
     }
 
-    .assist-brand {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-    }
-
+    .assist-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .assist-orb {
-      width: 30px;
-      height: 30px;
-      border-radius: 10px;
+      width: 30px; height: 30px; border-radius: 10px;
       background: linear-gradient(135deg, var(--dp-accent), #a855f7);
-      color: var(--dp-on-accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-      font-weight: 800;
+      color: var(--dp-on-accent); display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 800; flex-shrink: 0;
       box-shadow: 0 0 16px color-mix(in srgb, var(--dp-accent) 55%, transparent);
     }
+    .assist-title { font-size: 13.5px; font-weight: 700; color: var(--dp-text); line-height: 1.15; }
+    .assist-sub { font-size: 10.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .assist-title {
-      font-size: 13.5px;
-      font-weight: 700;
-      color: var(--dp-text);
-      line-height: 1.15;
-    }
-
-    .assist-sub {
-      font-size: 10.5px;
-      color: var(--dp-muted);
-    }
-
-    .head-actions {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-
+    .head-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .icon-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1);
-      color: var(--dp-text);
-      font-size: 13px;
-      cursor: pointer;
-      display: flex;
+      height: 28px; min-width: 28px; padding: 0 7px; border-radius: 8px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1); color: var(--dp-text);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+    }
+    .icon-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .icon-btn.active { background: color-mix(in srgb, var(--dp-accent) 24%, transparent); border-color: var(--dp-accent); color: var(--dp-accent); }
+    .icon-btn.call-live { background: rgba(34, 197, 94, 0.22); border-color: #22c55e; color: #86efac; }
+    .icon-btn.call-end { background: rgba(244, 63, 94, 0.24); border-color: #f43f5e; color: #fda4af; }
+
+    /* Live Voice Call Overlay Stage */
+    .call-stage {
+      display: none;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      gap: 10px;
+      padding: 18px 14px;
+      border-bottom: 1px solid var(--dp-border);
+      background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--dp-accent) 20%, transparent), rgba(0, 0, 0, 0.28) 70%);
+    }
+    .call-stage.open { display: flex; }
+
+    .voice-orb {
+      width: 72px; height: 72px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--dp-accent) 36%, #8b5cf6 78%, #1e1b4b 100%);
+      box-shadow: 0 0 28px color-mix(in srgb, var(--dp-accent) 65%, transparent);
+      display: flex; align-items: center; justify-content: center; font-size: 26px;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .voice-orb.listening { animation: orbListen 1.25s ease-in-out infinite; }
+    .voice-orb.speaking { animation: orbSpeak 0.65s ease-in-out infinite; }
+    .voice-orb.thinking { animation: orbThink 1.6s linear infinite; }
+    @keyframes orbListen {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 24px color-mix(in srgb, var(--dp-accent) 55%, transparent); }
+      50% { transform: scale(1.12); box-shadow: 0 0 42px rgba(34, 197, 94, 0.78); }
+    }
+    @keyframes orbSpeak {
+      0%, 100% { transform: scale(1.02); box-shadow: 0 0 28px rgba(168, 85, 247, 0.7); }
+      50% { transform: scale(1.16); box-shadow: 0 0 48px color-mix(in srgb, var(--dp-accent) 88%, transparent); }
+    }
+    @keyframes orbThink {
+      0% { transform: scale(0.96) rotate(0deg); }
+      50% { transform: scale(1.06) rotate(180deg); }
+      100% { transform: scale(0.96) rotate(360deg); }
     }
 
-    .icon-btn:hover {
-      background: var(--dp-tint-hover);
-      border-color: var(--dp-accent);
-      transform: translateY(-1px);
-    }
-
-    .icon-btn.active {
-      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
-      border-color: var(--dp-accent);
-      color: var(--dp-accent);
-    }
+    .call-status { font-size: 12.5px; font-weight: 700; color: var(--dp-text); }
+    .call-controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
     .quick-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 10px 12px 6px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex; flex-wrap: wrap; gap: 5px;
+      padding: 8px 11px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     }
-
     .q-chip {
-      padding: 5px 9px;
-      border-radius: 999px;
-      border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1);
-      color: var(--dp-text);
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      padding: 4px 8px; border-radius: 999px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10.5px; font-weight: 600;
+      cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
     }
-
-    .q-chip:hover {
-      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
-      border-color: var(--dp-accent);
-      transform: translateY(-1px);
-    }
+    .q-chip:hover { background: color-mix(in srgb, var(--dp-accent) 18%, transparent); border-color: var(--dp-accent); transform: translateY(-1px); }
 
     .chat-log {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      user-select: text;
+      flex: 1; overflow-y: auto; padding: 11px;
+      display: flex; flex-direction: column; gap: 8px; user-select: text;
     }
-
     .chat-log::-webkit-scrollbar { width: 5px; }
     .chat-log::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
 
     .msg {
-      padding: 9px 11px;
-      border-radius: 12px;
-      font-size: 12.5px;
-      line-height: 1.48;
-      white-space: pre-wrap;
-      word-break: break-word;
-      user-select: text;
+      padding: 9px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.48;
+      white-space: pre-wrap; word-break: break-word; user-select: text;
       animation: dpTabIn 0.2s ease both;
     }
-
     .msg.user {
-      align-self: flex-end;
-      max-width: 86%;
+      align-self: flex-end; max-width: 86%;
       background: color-mix(in srgb, var(--dp-accent) 22%, rgba(15, 23, 42, 0.6));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent);
-      color: var(--dp-text);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent); color: var(--dp-text);
     }
-
     .msg.bot {
-      align-self: flex-start;
-      max-width: 96%;
-      background: var(--dp-tint-1);
-      border: 1px solid var(--dp-border);
-      color: var(--dp-text);
+      align-self: flex-start; max-width: 96%;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); color: var(--dp-text);
     }
-
-    .msg-meta {
-      font-size: 10px;
-      color: var(--dp-muted);
-      margin-bottom: 4px;
-      font-weight: 600;
-    }
+    .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 600; }
 
     .input-bar {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 10px 12px;
-      border-top: 1px solid var(--dp-border);
-      background: var(--dp-footer-bg);
+      display: flex; align-items: center; gap: 6px;
+      padding: 9px 11px; border-top: 1px solid var(--dp-border); background: var(--dp-footer-bg);
     }
-
     .prompt-input {
-      flex: 1;
-      min-width: 0;
-      padding: 9px 11px;
-      border-radius: 10px;
-      border: 1px solid var(--dp-border);
-      background: var(--dp-input-bg);
-      color: var(--dp-text);
-      font-size: 12.5px;
-      outline: none;
-      user-select: text;
+      flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--dp-border); background: var(--dp-input-bg); color: var(--dp-text);
+      font-size: 12.5px; outline: none; user-select: text;
     }
-
-    .prompt-input:focus {
-      border-color: var(--dp-accent);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 22%, transparent);
-    }
-
+    .prompt-input:focus { border-color: var(--dp-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 22%, transparent); }
     .send-btn {
-      padding: 8px 13px;
-      border-radius: 10px;
-      border: none;
-      background: var(--dp-accent);
-      color: var(--dp-on-accent);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: transform 0.14s ease, filter 0.14s ease;
+      padding: 8px 12px; border-radius: 10px; border: none;
+      background: var(--dp-accent); color: var(--dp-on-accent);
+      font-size: 12px; font-weight: 700; cursor: pointer;
     }
-
-    .send-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .send-btn:hover { filter: brightness(1.1); }
     .send-btn:disabled { opacity: 0.5; cursor: default; }
 
     .mic-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1);
-      color: var(--dp-text);
-      font-size: 15px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      width: 33px; height: 33px; border-radius: 10px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1); color: var(--dp-text);
+      font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;
     }
-    .mic-btn.listening {
-      background: rgba(244, 63, 94, 0.24);
-      border-color: #f43f5e;
-      color: #fda4af;
-      animation: dpPulseGlow 1.1s infinite;
-    }
+    .mic-btn.active { background: color-mix(in srgb, var(--dp-accent) 22%, transparent); border-color: var(--dp-accent); color: var(--dp-accent); }
+    .mic-btn.listening { background: rgba(244, 63, 94, 0.24); border-color: #f43f5e; color: #fda4af; animation: dpPulseGlow 1.1s infinite; }
   </style>
 </head>
 <body>
@@ -242,35 +166,46 @@
         <div class="assist-orb">✨</div>
         <div>
           <div class="assist-title">DeskPulse KI-Assist</div>
-          <div class="assist-sub" id="modeSubtitle">Computer-Assistent · Alt+A</div>
+          <div class="assist-sub" id="modeSubtitle">Live-Call · Screen Vision · Alt+A</div>
         </div>
       </div>
       <div class="head-actions">
-        <button class="icon-btn" id="btnTts" title="Antworten vorlesen an/aus">🔊</button>
-        <button class="icon-btn" id="btnSettings" title="KI-Einstellungen & API-Key im Studio öffnen">⚙️</button>
-        <button class="icon-btn" id="btnClear" title="Verlauf leeren">🗑️</button>
+        <button class="icon-btn call-live" id="btnLiveCall" title="Hands-Free Live-Voice-Call starten / beenden">📞 Call</button>
+        <button class="icon-btn active" id="btnVision" title="Bildschirm-Erkennung (KI sieht deinen Monitor bei jeder Frage)">👁️</button>
+        <button class="icon-btn active" id="btnTts" title="Antworten vorlesen an/aus">🔊</button>
+        <button class="icon-btn" id="btnSettings" title="KI-Einstellungen & API-Key">⚙️</button>
         <button class="icon-btn" id="btnClose" title="Schließen (Esc)">✕</button>
       </div>
     </div>
 
+    <div class="call-stage" id="callStage">
+      <div class="voice-orb listening" id="voiceOrb">🎙️</div>
+      <div class="call-status" id="callStatusText">Live-Call aktiv – Sprich einfach los…</div>
+      <div class="call-controls">
+        <button class="icon-btn active" id="btnCallVision">👁️ Screen-Vision: AN</button>
+        <button class="icon-btn" id="btnCallInterrupt">⏹ Unterbrechen</button>
+        <button class="icon-btn call-end" id="btnCallHangup">📵 Auflegen</button>
+      </div>
+    </div>
+
     <div class="quick-bar">
-      <button class="q-chip" data-prompt="Wie ist mein Systemstatus?">📊 System-Check</button>
-      <button class="q-chip" data-prompt="Desktop aufräumen">🧹 Clean Desktop</button>
-      <button class="q-chip" data-prompt="Desktop sortieren">✨ Auto-Sort</button>
-      <button class="q-chip" data-prompt="Screenshot erstellen">📸 Screenshot</button>
-      <button class="q-chip" data-prompt="Kontrollfeld öffnen">🎛️ Kontrollfeld</button>
+      <button class="q-chip" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁️ Bildschirm analysieren</button>
+      <button class="q-chip" data-prompt="Wie ist mein Systemstatus?">📊 Status</button>
+      <button class="q-chip" data-prompt="Desktop aufräumen">🧹 Clean</button>
+      <button class="q-chip" data-prompt="Öffne Spotify">🎵 Spotify</button>
       <button class="q-chip" data-prompt="Gaming-Modus">🎮 Gaming</button>
+      <button class="q-chip" data-prompt="Screenshot erstellen">📸 Snap</button>
     </div>
 
     <div class="chat-log" id="chatLog">
       <div class="msg bot">
-        <div class="msg-meta">DeskPulse KI-Assist</div>Hallo! Ich bin dein integrierter Windows-Computer-Assistent. Stell mir Fragen, rechne Werte um, lass Texte zusammenfassen oder steuere deinen PC direkt per Text &amp; Stimme (🎙️).
+        <div class="msg-meta">DeskPulse KI-Assist · Screen Vision + Live-Call</div>Hallo! Starte oben per <b>📞 Call</b> einen echten Sprach-Call, aktiviere <b>👁️ Bildschirm-Erkennung</b> oder steuere deinen PC direkt per Sprache &amp; Text (Apps öffnen, Lautstärke, Themes, Desktop sortieren, Fragen).
       </div>
     </div>
 
     <div class="input-bar">
-      <button class="mic-btn" id="btnMic" title="Per Sprache fragen (Deutsch)">🎙️</button>
-      <input class="prompt-input" id="promptInput" placeholder="Frage stellen oder PC-Befehl eingeben…" autocomplete="off" />
+      <button class="mic-btn" id="btnMic" title="Einmalig per Sprache fragen">🎙️</button>
+      <input class="prompt-input" id="promptInput" placeholder="Frage stellen, Bildschirm prüfen oder PC steuern…" autocomplete="off" />
       <button class="send-btn" id="btnSend">Senden</button>
     </div>
   </div>
@@ -282,11 +217,25 @@
     const btnSend = document.getElementById('btnSend');
     const btnMic = document.getElementById('btnMic');
     const btnTts = document.getElementById('btnTts');
+    const btnVision = document.getElementById('btnVision');
+    const btnLiveCall = document.getElementById('btnLiveCall');
+    const callStage = document.getElementById('callStage');
+    const voiceOrb = document.getElementById('voiceOrb');
+    const callStatusText = document.getElementById('callStatusText');
+    const btnCallVision = document.getElementById('btnCallVision');
     const modeSubtitle = document.getElementById('modeSubtitle');
 
-    let ttsEnabled = false;
+    let ttsEnabled = true;
+    let visionEnabled = true;
+    let liveCallActive = false;
     let listening = false;
     let busy = false;
+
+    function syncVisionUi() {
+      btnVision.classList.toggle('active', visionEnabled);
+      btnCallVision.classList.toggle('active', visionEnabled);
+      btnCallVision.textContent = visionEnabled ? '👁️ Screen-Vision: AN' : '👁️ Screen-Vision: AUS';
+    }
 
     function applyTheme(state) {
       if (!state || !state.settings) return;
@@ -307,7 +256,9 @@
       root.style.setProperty('--dp-border', theme.borderColor);
       root.style.setProperty('--dp-radius', `${s.borderRadius || 16}px`);
 
-      const prov = s.aiApiKey ? (s.aiProvider === 'openai' ? 'OpenAI API' : s.aiProvider === 'openrouter' ? 'OpenRouter API' : 'Google Gemini API') : 'Lokal (Offline)';
+      const prov = s.aiApiKey
+        ? (s.aiProvider === 'openai' ? 'OpenAI Vision' : s.aiProvider === 'openrouter' ? 'OpenRouter Vision' : 'Gemini Vision Live')
+        : 'Lokal (Offline)';
       modeSubtitle.textContent = `${prov} · Alt+A`;
     }
 
@@ -328,61 +279,143 @@
       return div;
     }
 
-    function speakText(text) {
-      if (!ttsEnabled || !window.speechSynthesis) return;
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(String(text || '').replace(/[*_`#]/g, '').slice(0, 420));
-        u.lang = 'de-DE';
-        u.rate = 1.05;
-        window.speechSynthesis.speak(u);
-      } catch {}
+    function speakAsync(text) {
+      return new Promise((resolve) => {
+        if ((!ttsEnabled && !liveCallActive) || !window.speechSynthesis) return resolve();
+        try {
+          window.speechSynthesis.cancel();
+          const clean = String(text || '').replace(/[*_`#]/g, '').slice(0, 600);
+          if (!clean) return resolve();
+          const u = new SpeechSynthesisUtterance(clean);
+          u.lang = 'de-DE';
+          u.rate = 1.06;
+          u.onend = () => resolve();
+          u.onerror = () => resolve();
+          window.speechSynthesis.speak(u);
+          // Safety max timer so call loop never stalls
+          setTimeout(resolve, Math.min(24000, Math.max(4000, clean.length * 85)));
+        } catch {
+          resolve();
+        }
+      });
     }
 
-    async function sendPrompt(rawText) {
+    function setCallVisual(mode, label) {
+      voiceOrb.className = 'voice-orb ' + mode;
+      voiceOrb.textContent = mode === 'listening' ? '🎙️' : mode === 'speaking' ? '🔊' : '✨';
+      callStatusText.textContent = label;
+    }
+
+    async function sendPrompt(rawText, forceVision = false) {
       const text = String(rawText !== undefined ? rawText : promptInput.value).trim();
       if (!text || busy) return;
       promptInput.value = '';
       busy = true;
       btnSend.disabled = true;
-      appendMsg('user', text);
-      const thinking = appendMsg('bot', 'Denkt nach…', 'DeskPulse KI');
+      const useVis = forceVision || visionEnabled;
+      appendMsg('user', text, useVis ? 'Du · 👁️ mit Bildschirm' : 'Du');
+      const thinking = appendMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'Denkt nach…', 'DeskPulse KI');
+      if (liveCallActive) setCallVisual('thinking', useVis ? '👁️ Analysiere Bildschirm & überlege…' : '✨ Denkt nach…');
+
+      let answer = 'Erledigt.';
       try {
-        const res = await window.deskpulse.aiAsk(text);
-        const modeTag = res && res.mode && res.mode !== 'local' ? `KI (${res.provider || res.mode})` : 'DeskPulse KI (Lokal)';
-        const answer = (res && res.answer) ? res.answer : 'Erledigt.';
+        const res = await window.deskpulse.aiAsk(text, { includeScreen: useVis });
+        const modeTag = res && res.mode === 'online'
+          ? `KI (${res.provider}${res.usedVision ? ' · 👁️ Vision' : ''})`
+          : 'DeskPulse KI (Lokal)';
+        answer = (res && res.answer) ? res.answer : 'Erledigt.';
         thinking.querySelector('.msg-meta').textContent = modeTag;
         thinking.lastChild.textContent = answer;
-        speakText(answer);
       } catch (e) {
-        thinking.lastChild.textContent = 'Fehler: ' + (e && e.message ? e.message : 'Unbekannt');
+        answer = 'Fehler: ' + (e && e.message ? e.message : 'Unbekannt');
+        thinking.lastChild.textContent = answer;
       } finally {
         busy = false;
         btnSend.disabled = false;
         chatLog.scrollTop = chatLog.scrollHeight;
-        promptInput.focus();
+      }
+
+      if (liveCallActive) {
+        setCallVisual('speaking', '🔊 KI spricht…');
+        await speakAsync(answer);
+      } else if (ttsEnabled) {
+        speakAsync(answer);
       }
     }
+
+    async function runLiveCallLoop() {
+      while (liveCallActive) {
+        setCallVisual('listening', '🎙️ Ich höre zu – sprich einfach los…');
+        listening = true;
+        btnMic.classList.add('listening');
+        let speechRes = null;
+        try {
+          speechRes = await window.deskpulse.aiVoiceListen(10);
+        } catch {}
+        listening = false;
+        btnMic.classList.remove('listening');
+        if (!liveCallActive) break;
+
+        if (speechRes && speechRes.ok && speechRes.text && speechRes.text.trim()) {
+          const spoken = speechRes.text.trim();
+          if (/^(auflegen|stopp|beenden|tschüss|call\s+beenden)/i.test(spoken)) {
+            stopLiveCall();
+            speakAsync('Alles klar, bis gleich!');
+            break;
+          }
+          await sendPrompt(spoken, visionEnabled);
+        } else {
+          setCallVisual('listening', '🎙️ Warte auf deine Stimme…');
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+    }
+
+    function startLiveCall() {
+      if (liveCallActive) return;
+      liveCallActive = true;
+      callStage.classList.add('open');
+      btnLiveCall.className = 'icon-btn call-end';
+      btnLiveCall.textContent = '📵 Beenden';
+      runLiveCallLoop();
+    }
+
+    function stopLiveCall() {
+      liveCallActive = false;
+      callStage.classList.remove('open');
+      btnLiveCall.className = 'icon-btn call-live';
+      btnLiveCall.textContent = '📞 Call';
+      if (window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+    }
+
+    btnLiveCall.onclick = () => (liveCallActive ? stopLiveCall() : startLiveCall());
+    document.getElementById('btnCallHangup').onclick = stopLiveCall;
+    document.getElementById('btnCallInterrupt').onclick = () => {
+      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch {} }
+    };
+    btnVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
+    btnCallVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
+    syncVisionUi();
 
     btnSend.onclick = () => sendPrompt();
     promptInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); sendPrompt(); }
-      if (e.key === 'Escape') { window.deskpulse.closeAiAssist(); }
+      if (e.key === 'Escape') { stopLiveCall(); window.deskpulse.closeAiAssist(); }
     });
     document.querySelectorAll('.q-chip').forEach((c) => {
-      c.onclick = () => sendPrompt(c.dataset.prompt);
+      c.onclick = () => sendPrompt(c.dataset.prompt, c.dataset.vision === '1');
     });
 
     btnTts.onclick = () => {
       ttsEnabled = !ttsEnabled;
       btnTts.classList.toggle('active', ttsEnabled);
-      if (!ttsEnabled && window.speechSynthesis) {
-        try { window.speechSynthesis.cancel(); } catch {}
-      }
+      if (!ttsEnabled && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch {} }
     };
 
     btnMic.onclick = async () => {
-      if (listening) return;
+      if (listening || liveCallActive) return;
       listening = true;
       btnMic.classList.add('listening');
       promptInput.placeholder = '🎙️ Ich höre zu (Deutsch)…';
@@ -390,28 +423,28 @@
         const res = await window.deskpulse.aiVoiceListen(9);
         if (res && res.ok && res.text) {
           promptInput.value = res.text;
-          await sendPrompt(res.text);
+          await sendPrompt(res.text, visionEnabled);
         } else {
-          appendMsg('bot', (res && res.error) || 'Keine Sprache erkannt. Bitte erneut versuchen.', 'Spracherkennung');
+          appendMsg('bot', (res && res.error) || 'Keine Sprache erkannt.', 'Spracherkennung');
         }
       } catch {
         appendMsg('bot', 'Spracherkennung nicht verfügbar.', 'Spracherkennung');
       } finally {
         listening = false;
         btnMic.classList.remove('listening');
-        promptInput.placeholder = 'Frage stellen oder PC-Befehl eingeben…';
+        promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
       }
     };
 
     document.getElementById('btnSettings').onclick = () => {
+      stopLiveCall();
       window.deskpulse.openStudio('smart-sync');
       window.deskpulse.closeAiAssist();
     };
-    document.getElementById('btnClear').onclick = () => {
-      chatLog.innerHTML = '';
-      appendMsg('bot', 'Verlauf geleert. Wie kann ich dir helfen?', 'DeskPulse KI-Assist');
+    document.getElementById('btnClose').onclick = () => {
+      stopLiveCall();
+      window.deskpulse.closeAiAssist();
     };
-    document.getElementById('btnClose').onclick = () => window.deskpulse.closeAiAssist();
 
     window.deskpulse.onStateChanged(applyTheme);
     window.deskpulse.onPanelOpen(() => {
@@ -421,8 +454,10 @@
       setTimeout(() => promptInput.focus(), 60);
     });
     window.deskpulse.onPanelClose(() => {
-      panel.classList.remove('is-open');
-      panel.classList.add('is-closing');
+      if (!liveCallActive) {
+        panel.classList.remove('is-open');
+        panel.classList.add('is-closing');
+      }
     });
     window.deskpulse.getState().then(applyTheme);
   </script>

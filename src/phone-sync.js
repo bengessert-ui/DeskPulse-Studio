@@ -1,11 +1,14 @@
 'use strict';
 
 const http = require('http');
+const dgram = require('dgram');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
+
+const DISCOVERY_PORT = 47822;
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES = 70 * 1024 * 1024; // Allow base64 overhead up to ~50 MB raw
@@ -1046,8 +1049,8 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Android-App v2.2 (.apk)</div>
-          <p class="apk-banner-sub">Touchpad, Lautstärketasten für PC-Volume, Share-Sheet-Drop &amp; Homescreen-Start.</p>
+          <div class="apk-banner-title">DeskPulse Android-App v2.3 (.apk)</div>
+          <p class="apk-banner-sub">WLAN Auto-Erkennung, Click-to-Tap PC-Screen, Touchpad, Lautstärketasten &amp; Share-Drop.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
       </div>
@@ -1112,6 +1115,19 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
         </div>
       </div>
 
+      <div class="card" id="remoteThemeCard">
+        <div class="card-head">
+          <h2 class="card-title">🎨 Themes &amp; Live-Wallpaper</h2>
+          <button class="btn subtle sm" id="btnRefreshThemes" style="flex:0">Laden</button>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-bottom:6px">Desktop-Theme</div>
+        <div class="chip-row" id="mobileThemeChips" style="margin-bottom:10px">
+          <span class="muted">Tippe „Laden“ für Designs &amp; Wallpaper.</span>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-bottom:6px">Live-Wallpaper</div>
+        <div class="chip-row" id="mobileWpChips"></div>
+      </div>
+
       <div class="card" id="remoteMixerCard">
         <div class="card-head">
           <h2 class="card-title">🎛️ Audio-Geräte &amp; App-Mixer</h2>
@@ -1153,8 +1169,10 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
             <button class="btn subtle sm" id="btnScreenLive" style="flex:0">▶ Live</button>
           </div>
         </div>
-        <div class="screen-preview-box" id="screenPreviewWrap" style="display:none">
-          <img id="screenPreviewImg" alt="PC Bildschirmvorschau">
+        <div class="screen-preview-box" id="screenPreviewWrap" style="display:none;cursor:crosshair">
+          <img id="screenPreviewImg" alt="PC Bildschirmvorschau" style="cursor:crosshair">
+          <div id="screenTapHint" style="position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.78);border:1px solid rgba(56,189,248,.4);font-size:10.5px;color:#bae6fd;pointer-events:none">👆 Aufs Bild tippen = direkt dort klicken</div>
+          <div id="screenTapDot" style="position:absolute;width:22px;height:22px;border-radius:50%;border:2px solid #38bdf8;background:rgba(56,189,248,.35);transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;transition:transform .24s ease,opacity .24s ease"></div>
         </div>
         <div class="touchpad" id="touchpad">
           <div style="font-size:26px;opacity:.55;pointer-events:none">🖱️</div>
@@ -1282,10 +1300,10 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       <div class="card" id="aiMobileCard">
         <div class="card-head">
           <h2 class="card-title">🤖 DeskPulse KI-Assistent</h2>
-          <span class="badge">PC-Kontext</span>
+          <button class="chip active" id="btnAiScreenVision" type="button" style="padding:4px 9px;font-size:11px">👁️ PC-Screen</button>
         </div>
         <div class="ai-log" id="aiLog">
-          <div class="ai-msg bot">Frag mich etwas oder steuere deinen PC (z. B. „Desktop aufräumen“, „Wie viele Kacheln?“, „19% von 350“).</div>
+          <div class="ai-msg bot">Frag mich etwas, lass mich deinen PC-Bildschirm analysieren (👁️) oder steuere deinen PC (z. B. „Desktop aufräumen“, „Lautstärke 40%“, „Öffne YouTube“).</div>
         </div>
         <div style="display:flex;gap:8px">
           <input type="text" id="aiPromptInput" placeholder="Frage oder PC-Befehl…">
@@ -1315,7 +1333,7 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.2.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.3.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -1806,6 +1824,49 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
   document.getElementById('btnRefreshMixer').addEventListener('click', loadAudioMixer);
 
+  // ---- MOBILE THEME & LIVE-WALLPAPER SWITCHER ----
+  async function loadThemesAndWallpapers() {
+    const tWrap = document.getElementById('mobileThemeChips');
+    const wWrap = document.getElementById('mobileWpChips');
+    if (!tWrap || !wWrap) return;
+    tWrap.innerHTML = '<span class="muted">Lade Designs…</span>';
+    try {
+      const res = await api('/api/themes-wallpapers');
+      tWrap.innerHTML = '';
+      (res.themes || []).forEach(th => {
+        const b = document.createElement('button');
+        b.className = 'chip' + (res.activeThemeId === th.id ? ' active' : '');
+        b.textContent = th.name || th.id;
+        b.addEventListener('click', async () => {
+          vibrate(14);
+          await api('/api/apply-theme-wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ themeId: th.id }) });
+          showToast('Theme: ' + (th.name || th.id));
+          loadThemesAndWallpapers();
+        });
+        tWrap.appendChild(b);
+      });
+      wWrap.innerHTML = '';
+      (res.wallpapers || []).forEach(wp => {
+        const b = document.createElement('button');
+        b.className = 'chip' + (res.activeWallpaperId === wp.id ? ' active' : '');
+        b.textContent = (wp.type === 'video' ? '🎬 ' : '✨ ') + (wp.name || wp.id);
+        b.addEventListener('click', async () => {
+          vibrate(14);
+          await api('/api/apply-theme-wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wallpaperId: wp.id }) });
+          showToast('Wallpaper: ' + (wp.name || wp.id));
+          loadThemesAndWallpapers();
+          setTimeout(pollTelemetry, 350);
+        });
+        wWrap.appendChild(b);
+      });
+      if (!wWrap.children.length) wWrap.innerHTML = '<span class="muted">Keine Wallpaper verfügbar.</span>';
+    } catch (e) {
+      tWrap.innerHTML = '<span class="muted">Fehler: ' + e.message + '</span>';
+    }
+  }
+  const btnRefreshThemes = document.getElementById('btnRefreshThemes');
+  if (btnRefreshThemes) btnRefreshThemes.addEventListener('click', loadThemesAndWallpapers);
+
   // ---- TOUCHPAD, SCREEN PREVIEW & KEYBOARD ----
   const touchpad = document.getElementById('touchpad');
   const tpSens = document.getElementById('tpSens');
@@ -1904,6 +1965,40 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     const img = document.getElementById('screenPreviewImg');
     wrap.style.display = 'flex';
     img.src = '/api/screen-preview?token=' + encodeURIComponent(TOKEN) + '&t=' + Date.now();
+  }
+  const screenImg = document.getElementById('screenPreviewImg');
+  if (screenImg) {
+    screenImg.addEventListener('click', async (e) => {
+      const rect = screenImg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const natW = screenImg.naturalWidth || rect.width;
+      const natH = screenImg.naturalHeight || rect.height;
+      const boxRatio = rect.width / rect.height;
+      const imgRatio = natW / natH;
+      let renderW = rect.width, renderH = rect.height, offX = 0, offY = 0;
+      if (imgRatio > boxRatio) {
+        renderH = rect.width / imgRatio;
+        offY = (rect.height - renderH) / 2;
+      } else {
+        renderW = rect.height * imgRatio;
+        offX = (rect.width - renderW) / 2;
+      }
+      const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - offX) / renderW));
+      const yRatio = Math.max(0, Math.min(1, (e.clientY - rect.top - offY) / renderH));
+      const dot = document.getElementById('screenTapDot');
+      if (dot) {
+        dot.style.left = (e.clientX - rect.left) + 'px';
+        dot.style.top = (e.clientY - rect.top) + 'px';
+        dot.style.opacity = '1';
+        dot.style.transform = 'translate(-50%,-50%) scale(1.15)';
+        setTimeout(() => { dot.style.opacity = '0'; dot.style.transform = 'translate(-50%,-50%) scale(.4)'; }, 260);
+      }
+      vibrate(15);
+      try {
+        await api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'abs-click', xRatio, yRatio, button: 'left' }) });
+        setTimeout(refreshScreenPreview, 360);
+      } catch (err) { showToast(err.message, true); }
+    });
   }
   document.getElementById('btnScreenSnap').addEventListener('click', () => { vibrate(12); refreshScreenPreview(); });
   document.getElementById('btnScreenLive').addEventListener('click', () => {
@@ -2140,17 +2235,29 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   // ---- MOBILE AI & NOTIFY & STATUS ----
   const aiLog = document.getElementById('aiLog');
   const aiPromptInput = document.getElementById('aiPromptInput');
+  const btnAiScreenVision = document.getElementById('btnAiScreenVision');
+  let aiIncludeScreen = true;
+  if (btnAiScreenVision) {
+    btnAiScreenVision.addEventListener('click', () => {
+      aiIncludeScreen = !aiIncludeScreen;
+      btnAiScreenVision.classList.toggle('active', aiIncludeScreen);
+      btnAiScreenVision.textContent = aiIncludeScreen ? '👁️ PC-Screen' : '👁️ Aus';
+      showToast(aiIncludeScreen ? 'KI sieht deinen PC-Bildschirm' : 'Bildschirm-Vision pausiert');
+    });
+  }
   async function sendAiPrompt() {
     const prompt = aiPromptInput.value.trim();
     if (!prompt) return;
     aiPromptInput.value = '';
     const uDiv = document.createElement('div'); uDiv.className = 'ai-msg user'; uDiv.textContent = prompt;
     aiLog.appendChild(uDiv); aiLog.scrollTop = aiLog.scrollHeight;
+    const waitDiv = document.createElement('div'); waitDiv.className = 'ai-msg bot'; waitDiv.textContent = aiIncludeScreen ? '👁️ Analysiere PC-Bildschirm & denke nach…' : '✨ Denke nach…';
+    aiLog.appendChild(waitDiv); aiLog.scrollTop = aiLog.scrollHeight;
     try {
-      const res = await api('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
-      const bDiv = document.createElement('div'); bDiv.className = 'ai-msg bot'; bDiv.textContent = (res && res.answer) || 'Fertig.';
-      aiLog.appendChild(bDiv); aiLog.scrollTop = aiLog.scrollHeight;
-    } catch (e) { showToast(e.message, true); }
+      const res = await api('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, includeScreen: aiIncludeScreen }) });
+      waitDiv.textContent = (res && res.answer) || 'Fertig.';
+      aiLog.scrollTop = aiLog.scrollHeight;
+    } catch (e) { waitDiv.remove(); showToast(e.message, true); }
   }
   document.getElementById('btnAiSend').addEventListener('click', sendAiPrompt);
   aiPromptInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendAiPrompt(); } });
@@ -2272,6 +2379,7 @@ class PhoneSyncServer extends EventEmitter {
   constructor(options = {}) {
     super();
     this.server = null;
+    this.discoverySocket = null;
     this.running = false;
     this.ip = detectBestLanIp(options.preferredIp);
     this.port = Number(options.port) || 47821;
@@ -2345,6 +2453,8 @@ class PhoneSyncServer extends EventEmitter {
       'onPowerAction',
       'onSleepTimer',
       'onDeskPulseToggle',
+      'onGetThemesAndWallpapers',
+      'onApplyThemeOrWallpaper',
       'onAiAsk',
       'onNotifyFromPhone',
       'onDeviceStatus',
@@ -3002,12 +3112,12 @@ class PhoneSyncServer extends EventEmitter {
 
       // App Version Check for In-App Android APK Auto-Update
       if (method === 'GET' && pathname === '/api/app-version') {
-        let pkgVer = '2.2.0';
+        let pkgVer = '2.3.0';
         try { pkgVer = require('../package.json').version || pkgVer; } catch {}
         return this._writeJson(res, 200, {
           ok: true,
-          versionName: '2.2.0',
-          versionCode: 3,
+          versionName: '2.3.0',
+          versionCode: 4,
           desktopVersion: pkgVer,
           apkAvailable: Boolean(resolveApkPath()),
           apkUrl: '/download/deskpulse-mobile.apk',
@@ -3127,12 +3237,32 @@ class PhoneSyncServer extends EventEmitter {
         return this._writeJson(res, 200, { ok: true, ...(r || {}) });
       }
 
-      // Mobile AI Assistant
+      // Mobile Theme & Live-Wallpaper Switcher
+      if (method === 'GET' && pathname === '/api/themes-wallpapers') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const data = this.callbacks.onGetThemesAndWallpapers
+          ? await this.callbacks.onGetThemesAndWallpapers()
+          : { themes: [], wallpapers: [] };
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/apply-theme-wallpaper') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onApplyThemeOrWallpaper
+          ? await this.callbacks.onApplyThemeOrWallpaper(body || {})
+          : { ok: false };
+        this._recordEvent('remote', body && body.themeId ? ('Theme: ' + body.themeId) : ('Wallpaper: ' + (body && body.wallpaperId || '')), clientIp);
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // Mobile AI Assistant (with optional PC Screen Vision)
       if (method === 'POST' && pathname === '/api/ai') {
         const body = await this._readJsonBody(req, 64 * 1024);
         const prompt = String(body.prompt || '').trim().slice(0, 1200);
         if (!prompt) return this._writeJson(res, 400, { ok: false, error: 'Leere Anfrage.' });
-        const r = this.callbacks.onAiAsk ? await this.callbacks.onAiAsk(prompt) : { ok: false, answer: 'KI nicht verfügbar.' };
+        const r = this.callbacks.onAiAsk
+          ? await this.callbacks.onAiAsk(prompt, { includeScreen: Boolean(body.includeScreen) })
+          : { ok: false, answer: 'KI nicht verfügbar.' };
         return this._writeJson(res, 200, { ok: true, ...(r || {}) });
       }
 
@@ -3145,6 +3275,44 @@ class PhoneSyncServer extends EventEmitter {
           error: err.message || 'Interner Serverfehler.',
         });
       }
+    }
+  }
+
+  _startDiscoveryResponder() {
+    this._stopDiscoveryResponder();
+    try {
+      const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      sock.on('error', () => {
+        try { sock.close(); } catch {}
+        if (this.discoverySocket === sock) this.discoverySocket = null;
+      });
+      sock.on('message', (msg, rinfo) => {
+        try {
+          const text = msg.toString('utf8').trim();
+          if (text !== 'DESKPULSE_DISCOVER') return;
+          const reply = Buffer.from(JSON.stringify({
+            type: 'deskpulse-pc',
+            pcName: this.pcName,
+            ip: this.ip,
+            port: this.port,
+            version: '2.3.0',
+          }), 'utf8');
+          sock.send(reply, rinfo.port, rinfo.address, () => {});
+        } catch {}
+      });
+      sock.bind(DISCOVERY_PORT, '0.0.0.0', () => {
+        try { sock.setBroadcast(true); } catch {}
+      });
+      this.discoverySocket = sock;
+    } catch {
+      this.discoverySocket = null;
+    }
+  }
+
+  _stopDiscoveryResponder() {
+    if (this.discoverySocket) {
+      try { this.discoverySocket.close(); } catch {}
+      this.discoverySocket = null;
     }
   }
 
@@ -3234,6 +3402,7 @@ class PhoneSyncServer extends EventEmitter {
     this.port = typeof addr === 'object' && addr ? addr.port : basePort;
     this.running = true;
     this._refreshUrlAndQr();
+    this._startDiscoveryResponder();
 
     this._heartbeatTimer = setInterval(() => {
       for (const [cid, client] of this.sseClients.entries()) {
@@ -3295,6 +3464,7 @@ class PhoneSyncServer extends EventEmitter {
     const srv = this.server;
     this.server = null;
     this.running = false;
+    this._stopDiscoveryResponder();
     this._refreshUrlAndQr();
 
     if (srv) {

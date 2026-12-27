@@ -19,6 +19,7 @@ const {
 } = require('./auto-theme');
 const {
   askAssistant,
+  testAiConnection,
   classifyDesktopItems,
   getContextSuggestions
 } = require('./ai-engine');
@@ -309,6 +310,15 @@ function createModulesManager(ctx) {
         } else if (p.action === 'click') {
           const btn = ['left', 'right', 'middle', 'double'].includes(p.button) ? p.button : 'left';
           sendRemoteInputLine(`CLICK ${btn}`);
+        } else if (p.action === 'abs-click') {
+          const xr = Math.max(0, Math.min(1, Number(p.xRatio) || 0));
+          const yr = Math.max(0, Math.min(1, Number(p.yRatio) || 0));
+          const btn = ['left', 'right', 'double'].includes(p.button) ? p.button : 'left';
+          const prim = screen.getPrimaryDisplay();
+          const phys = screen.dipToScreenRect(null, prim.bounds);
+          const ax = Math.round(phys.x + xr * phys.width);
+          const ay = Math.round(phys.y + yr * phys.height);
+          sendRemoteInputLine(`ABSCLICK ${ax} ${ay} ${btn}`);
         } else if (p.action === 'scroll') {
           const delta = Math.max(-1200, Math.min(1200, Math.round(Number(p.delta) || 0)));
           if (delta !== 0) sendRemoteInputLine(`SCROLL ${delta}`);
@@ -405,24 +415,61 @@ function createModulesManager(ctx) {
         }
         return { key, active: false };
       },
-      onAiAsk: async (prompt) => {
-        const s = store.state.settings || {};
-        const context = {
-          clipboard: (() => { try { return clipboard.readText().slice(0, 1500); } catch { return ''; } })(),
-          media: typeof getLastMediaInfo === 'function' ? getLastMediaInfo() : null,
-          fenceCount: (store.state.fences || []).length,
-          dockCount: (store.state.dockItems || []).length
+      onAiAsk: async (prompt, opts = {}) => {
+        return runUnifiedAiPrompt(prompt, { includeScreen: Boolean(opts && opts.includeScreen) });
+      },
+      onGetThemesAndWallpapers: () => {
+        const userDataDir = app.getPath('userData');
+        const themes = Object.values((store.state && store.state.themes) || getEnrichedState().themes || {}).map((t) => ({
+          id: t.id,
+          name: t.name,
+          accentColor: t.accentColor
+        }));
+        const history = getMergedWallpaperHistory(userDataDir).slice(0, 14).map((w) => ({
+          id: w.id,
+          name: w.name,
+          source: w.source || w.category || 'Live'
+        }));
+        return {
+          activeThemeId: store.state.settings.themeId,
+          activeWallpaperId: store.state.settings.liveWallpaperId,
+          themes,
+          wallpapers: history
         };
-        const res = await askAssistant({ prompt, context, settings: s });
-        if (res && res.action && res.action.type) {
-          const aType = res.action.type;
-          if (aType === 'clean-desktop' || aType === 'toggle-fences') toggleCleanDesktop().catch(() => {});
-          else if (aType === 'new-fence' || aType === 'draw-fence') createFenceNearCursor();
-          else if (aType === 'open-studio') openStudio(res.action.tab || 'dashboard');
-          else if (aType === 'open-snap') openSnapOverlay().catch(() => {});
-          else if (aType === 'open-shelf') toggleShelf(true);
+      },
+      onApplyThemeOrWallpaper: async (payload = {}) => {
+        if (payload.themeId) {
+          store.applyTheme(payload.themeId);
+          broadcastState();
+          return { ok: true, themeId: payload.themeId };
         }
-        return res;
+        if (payload.wallpaperId) {
+          const userDataDir = app.getPath('userData');
+          const item = getWallpaperById(userDataDir, payload.wallpaperId);
+          if (item) {
+            const selected = parseSelectedMonitorIds();
+            const perMap = parsePerMonitorWallpaperMap();
+            const perIdx = parsePerIndexWallpaperMap();
+            const displays = getSortedDisplays();
+            for (const d of displays) {
+              if (selected.includes(d.id)) {
+                perMap[d.id] = item.id;
+                perIdx[String(d.index - 1)] = item.id;
+              }
+            }
+            store.updateSettings({
+              liveWallpaperEnabled: true,
+              liveWallpaperId: item.id,
+              liveWallpaperPerMonitorMap: JSON.stringify(perMap),
+              liveWallpaperPerIndexMap: JSON.stringify(perIdx)
+            });
+            store.recordWallpaperHistory(item, 'Alle');
+            await syncWallpaperWindows(false);
+            broadcastState();
+            return { ok: true, wallpaperId: item.id };
+          }
+        }
+        return { ok: false };
       },
       onStatusChange: (status) => {
         sendToAllUiWindows('phone-sync:status-changed', status);
@@ -562,16 +609,57 @@ function createModulesManager(ctx) {
     }
   }
 
-  function getWallpaperIdForDisplay(dispId) {
-    const map = parsePerMonitorWallpaperMap();
-    const s = store.state.settings || {};
-    return map[String(dispId)] || s.liveWallpaperId || 'online-cyberpunk-tokyo-rain';
+  function parsePerIndexWallpaperMap() {
+    const raw = String((store.state.settings && store.state.settings.liveWallpaperPerIndexMap) || '').trim();
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+      return {};
+    }
   }
 
-  function buildWallpaperPayload(dispId = null) {
+  function getWallpaperIdForDisplay(dispId, dispIndex0 = null) {
+    const map = parsePerMonitorWallpaperMap();
+    const idxMap = parsePerIndexWallpaperMap();
+    const s = store.state.settings || {};
+    if (dispId && map[String(dispId)]) return map[String(dispId)];
+    if (dispIndex0 !== null && idxMap[String(dispIndex0)]) return idxMap[String(dispIndex0)];
+    return s.liveWallpaperId || 'online-cyberpunk-tokyo-rain';
+  }
+
+  function getMergedWallpaperHistory(userDataDir) {
+    const saved = Array.isArray(store.state.wallpaperHistory) ? store.state.wallpaperHistory : [];
+    const catalog = getWallpaperCatalog(userDataDir);
+    const catalogById = new Map(catalog.map((c) => [c.id, c]));
+    const merged = [];
+    const seen = new Set();
+
+    for (const h of saved) {
+      if (!h || !h.id || seen.has(h.id)) continue;
+      seen.add(h.id);
+      const live = catalogById.get(h.id);
+      merged.push(live ? { ...h, ...live, usedAt: h.usedAt || Date.now(), monitorLabel: h.monitorLabel || '' } : h);
+    }
+    // Also include all previously downloaded online/custom wallpapers so user's past picks appear immediately!
+    for (const item of catalog) {
+      if (!item || !item.id || seen.has(item.id)) continue;
+      if ((item.type === 'online-video' || item.type === 'online-image') && item.cached) {
+        seen.add(item.id);
+        merged.push({ ...item, usedAt: item.savedAt || Date.now() });
+      } else if (item.type === 'custom-video' || item.type === 'custom-image') {
+        seen.add(item.id);
+        merged.push({ ...item, usedAt: item.addedAt ? Date.parse(item.addedAt) || Date.now() : Date.now() });
+      }
+    }
+    return merged;
+  }
+
+  function buildWallpaperPayload(dispId = null, dispIndex0 = null) {
     const s = store.state.settings || {};
     const userDataDir = app.getPath('userData');
-    const wpId = dispId ? getWallpaperIdForDisplay(dispId) : (s.liveWallpaperId || 'online-cyberpunk-tokyo-rain');
+    const wpId = dispId ? getWallpaperIdForDisplay(dispId, dispIndex0) : (s.liveWallpaperId || 'online-cyberpunk-tokyo-rain');
     const item = getWallpaperById(userDataDir, wpId) || getWallpaperById(userDataDir, 'aurora-borealis');
     return {
       id: item ? item.id : 'aurora-borealis',
@@ -585,8 +673,8 @@ function createModulesManager(ctx) {
       dimOpacity: typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.08,
       visualizerEnabled: !!s.audioVisualizerEnabled,
       visualizerStyle: s.audioVisualizerStyle || 'bars',
-      visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.85,
-      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.25,
+      visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.9,
+      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.4,
       paused: wallpaperPaused,
       mediaState: getLastMediaInfo()
     };
@@ -698,7 +786,8 @@ function createModulesManager(ctx) {
     for (const dispInfo of displays) {
       const disp = dispInfo.display;
       const dispKey = dispInfo.id;
-      const payload = buildWallpaperPayload(dispKey);
+      const dispIdx0 = dispInfo.index - 1;
+      const payload = buildWallpaperPayload(dispKey, dispIdx0);
       let win = wallpaperWindows.get(dispKey);
       if (!win || win.isDestroyed()) {
         win = new BrowserWindow({
@@ -731,12 +820,17 @@ function createModulesManager(ctx) {
 
         win.webContents.once('did-finish-load', async () => {
           if (win.isDestroyed()) return;
-          // Show inactive once so Chromium compositor wakes up (document.hidden -> false), then immediately pin behind SHELLDLL_DefView!
           win.showInactive();
           await pinWallpaperWin(win, disp);
           if (!win.isDestroyed()) {
-            win.webContents.send('wallpaper:config', buildWallpaperPayload(dispKey));
+            win.webContents.send('wallpaper:config', buildWallpaperPayload(dispKey, dispIdx0));
           }
+          // Re-send config cleanly after SetParent compositor settle so video & visualizer always start!
+          setTimeout(() => {
+            if (!win.isDestroyed()) {
+              win.webContents.send('wallpaper:config', buildWallpaperPayload(dispKey, dispIdx0));
+            }
+          }, 480);
           syncAudioMeter();
         });
 
@@ -1276,6 +1370,162 @@ function createModulesManager(ctx) {
     screenshotHubWatcher.start();
   }
 
+  async function captureActiveScreenBase64() {
+    if (!desktopCapturer) return '';
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 1280, height: 720 }
+      });
+      if (!sources || !sources.length) return '';
+      const cursorDisp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const src = sources.find((s) => String(s.display_id) === String(cursorDisp.id))
+        || sources.find((s) => String(s.display_id) === String(screen.getPrimaryDisplay().id))
+        || sources[0];
+      if (!src || !src.thumbnail || src.thumbnail.isEmpty()) return '';
+      return src.thumbnail.toJPEG(74).toString('base64');
+    } catch {
+      return '';
+    }
+  }
+
+  async function executeAiAction(action) {
+    if (!action || !action.type) return;
+    const t = String(action.type).toLowerCase();
+    const val = action.value !== undefined ? String(action.value) : '';
+    const s = store.state.settings || {};
+
+    if (t === 'clean-desktop' || t === 'toggle-fences') {
+      await toggleCleanDesktop().catch(() => {});
+    } else if (t === 'new-fence' || t === 'draw-fence') {
+      createFenceNearCursor();
+    } else if (t === 'open-studio') {
+      openStudio(action.tab || val || 'dashboard');
+    } else if (t === 'open-snap') {
+      await openSnapOverlay().catch(() => {});
+    } else if (t === 'open-shelf') {
+      toggleShelf(true);
+    } else if (t === 'open-control-center') {
+      openStudio('smart-sync');
+    } else if (t === 'screenshot' || (t === 'system-action' && action.id === 'snipping-tool')) {
+      await runSystemAction('screenshot').catch(() => {});
+    } else if (t === 'lock-pc') {
+      await runSystemAction('lock').catch(() => {});
+    } else if (t === 'toggle-gaming-mode') {
+      store.updateSettings({ gamingMode: !s.gamingMode });
+      broadcastState();
+    } else if (t === 'toggle-wallpaper') {
+      store.updateSettings({ liveWallpaperEnabled: !s.liveWallpaperEnabled });
+      await syncWallpaperWindows(false);
+      broadcastState();
+    } else if (t === 'toggle-visualizer') {
+      const next = !s.audioVisualizerEnabled;
+      store.updateSettings({ audioVisualizerEnabled: next, liveWallpaperEnabled: next ? true : s.liveWallpaperEnabled });
+      await syncWallpaperWindows(false);
+      broadcastState();
+    } else if (t === 'media' && val) {
+      if (val === 'mute' && typeof toggleMasterMute === 'function') await toggleMasterMute().catch(() => {});
+      else await sendMediaKey(val).catch(() => {});
+    } else if (t === 'set-volume') {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(val) || 50)));
+      await setMasterVolume(pct).catch(() => {});
+    } else if (t === 'sleep-timer') {
+      const mins = Number(val) || 0;
+      if (sleepTimerHandle) { clearTimeout(sleepTimerHandle); sleepTimerHandle = null; }
+      if (mins > 0) {
+        const clamped = Math.max(1, Math.min(480, Math.round(mins)));
+        sleepTimerEndsAt = Date.now() + clamped * 60 * 1000;
+        sleepTimerHandle = setTimeout(() => {
+          sleepTimerHandle = null;
+          sleepTimerEndsAt = null;
+          runSystemAction('shutdown').catch(() => {});
+        }, clamped * 60 * 1000);
+      } else {
+        sleepTimerEndsAt = null;
+      }
+    } else if (t === 'apply-theme') {
+      const themeId = action.themeId || val;
+      if (themeId) {
+        store.applyTheme(themeId);
+        broadcastState();
+      }
+    } else if (t === 'open-url' && /^https?:\/\//i.test(val)) {
+      shell.openExternal(val).catch(() => {});
+    } else if (t === 'open-app' && val) {
+      const key = val.toLowerCase().trim();
+      const windir = process.env.WINDIR || 'C:\\Windows';
+      const quickMap = {
+        explorer: path.join(windir, 'explorer.exe'),
+        notepad: path.join(windir, 'System32', 'notepad.exe'),
+        calc: path.join(windir, 'System32', 'calc.exe'),
+        taskmgr: path.join(windir, 'System32', 'Taskmgr.exe'),
+        terminal: 'wt.exe',
+        settings: 'ms-settings:',
+        spotify: 'spotify:',
+        discord: 'discord:',
+        steam: 'steam://open/main'
+      };
+      // Check pinned dock items first for exact match (Opera GX, Discord, OBS, etc.)
+      const pinMatch = (store.state.dockItems || []).find(
+        (d) => (d.name || '').toLowerCase().includes(key) || (d.path || '').toLowerCase().includes(key)
+      );
+      if (pinMatch && pinMatch.path) {
+        shell.openPath(pinMatch.path).catch(() => {});
+      } else if (quickMap[key]) {
+        if (quickMap[key].includes(':')) shell.openExternal(quickMap[key]).catch(() => {});
+        else shell.openPath(quickMap[key]).catch(() => {});
+      }
+    } else if (t === 'undo-sort') {
+      const snap = autoSortUndoStack.pop();
+      if (snap && Array.isArray(snap.fences)) {
+        store.state.fences = JSON.parse(JSON.stringify(snap.fences));
+        store.save();
+        syncFenceWindows();
+        await syncDesktopCleanState();
+        broadcastState();
+      }
+    }
+  }
+
+  async function runUnifiedAiPrompt(prompt, extraContext = {}) {
+    const s = store.state.settings || {};
+    if (s.aiEnabled === false) {
+      return { ok: false, answer: 'Der KI-Assistent ist derzeit im Studio deaktiviert.', mode: 'disabled' };
+    }
+    const visualIntentRe = /(bildschirm|screen|siehst\s+du|schau\s+mal|guck\s+mal|hilf\s+mir\s+hier|was\s+ist\s+(?:das|hier)|was\s+steht|erklär\s+mir\s+das|fehler|error|im\s+fenster|auf\s+dem\s+monitor|was\s+läuft)/i;
+    const wantScreen = Boolean(
+      (extraContext && extraContext.includeScreen) ||
+      (s.aiApiKey && visualIntentRe.test(String(prompt || '')))
+    );
+    let screenImageBase64 = '';
+    if (wantScreen && s.aiApiKey) {
+      screenImageBase64 = await captureActiveScreenBase64();
+    }
+    let stats = null;
+    try {
+      if (typeof getProTelemetry === 'function') stats = await getProTelemetry();
+    } catch {}
+
+    const context = {
+      themeId: s.themeId,
+      gamingMode: !!s.gamingMode,
+      clipboard: (() => { try { return clipboard.readText().slice(0, 2000); } catch { return ''; } })(),
+      media: typeof getLastMediaInfo === 'function' ? getLastMediaInfo() : null,
+      fenceCount: (store.state.fences || []).length,
+      fenceTitles: (store.state.fences || []).map((f) => f.title),
+      widgetCount: (store.state.widgets || []).filter((w) => w.enabled).length,
+      dockCount: (store.state.dockItems || []).length,
+      stats,
+      screenImageBase64,
+      ...(extraContext || {})
+    };
+    const res = await askAssistant({ prompt, context, settings: s });
+    if (res && res.action) {
+      await executeAiAction(res.action);
+    }
+    return res;
+  }
+
   // =========================================================================
   // IPC REGISTRATION
   // =========================================================================
@@ -1372,30 +1622,27 @@ function createModulesManager(ctx) {
       return phoneSyncServer.pushPcClipboard(val || '');
     });
 
+    ipcMain.handle('phone-sync:allow-firewall', async () => {
+      const port = Number((store.state.settings && store.state.settings.phoneSyncPort) || 47821);
+      return new Promise((resolve) => {
+        const cmd = `netsh advfirewall firewall delete rule name="DeskPulse Phone-Sync TCP" >nul 2>&1 & netsh advfirewall firewall delete rule name="DeskPulse Phone-Sync UDP" >nul 2>&1 & netsh advfirewall firewall add rule name="DeskPulse Phone-Sync TCP" dir=in action=allow protocol=TCP localport=${port} profile=any & netsh advfirewall firewall add rule name="DeskPulse Phone-Sync UDP" dir=in action=allow protocol=UDP localport=47822 profile=any`;
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-Command', `Start-Process cmd.exe -ArgumentList '/c ${cmd.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait`],
+          { windowsHide: true, timeout: 25000 },
+          (err) => resolve({ ok: !err, error: err ? err.message : '' })
+        );
+      });
+    });
+
     // 2. AI Assistant & Desktop Sorter IPCs
     ipcMain.handle('ai:ask', async (_e, prompt, extraContext = {}) => {
-      const s = store.state.settings || {};
-      if (s.aiEnabled === false) {
-        return { ok: false, answer: 'Der KI-Assistent ist derzeit im Studio deaktiviert.', mode: 'disabled' };
-      }
-      const context = {
-        clipboard: (() => { try { return clipboard.readText().slice(0, 2000); } catch { return ''; } })(),
-        media: getLastMediaInfo(),
-        fenceCount: (store.state.fences || []).length,
-        dockCount: (store.state.dockItems || []).length,
-        ...(extraContext || {})
-      };
-      const res = await askAssistant({ prompt, context, settings: s });
-      // Optional direct DeskPulse command execution
-      if (res && res.action && res.action.type) {
-        const aType = res.action.type;
-        if (aType === 'clean-desktop') toggleCleanDesktop().catch(() => {});
-        else if (aType === 'new-fence') createFenceNearCursor();
-        else if (aType === 'open-studio') openStudio(res.action.tab || 'dashboard');
-        else if (aType === 'open-snap') openSnapOverlay().catch(() => {});
-        else if (aType === 'open-shelf') toggleShelf(true);
-      }
-      return res;
+      return runUnifiedAiPrompt(prompt, extraContext);
+    });
+
+    ipcMain.handle('ai:test-connection', async (_e, overrideSettings = null) => {
+      const merged = { ...(store.state.settings || {}), ...(overrideSettings || {}) };
+      return testAiConnection(merged);
     });
 
     ipcMain.handle('ai:voice-listen', (_e, timeoutSec = 9) => {
@@ -1527,8 +1774,8 @@ function createModulesManager(ctx) {
     // 2C. Seamless In-App Auto-Updater (Desktop & Android)
     ipcMain.handle('updater:version', () => ({
       version: app.getVersion(),
-      androidApkVersion: '2.2.0',
-      androidVersionCode: 3
+      androidApkVersion: '2.3.0',
+      androidVersionCode: 4
     }));
     ipcMain.handle('updater:check', async () => {
       return checkForUpdates(app.getVersion());
@@ -1558,19 +1805,34 @@ function createModulesManager(ctx) {
 
     ipcMain.handle('wallpaper:monitors', () => {
       const selected = new Set(parseSelectedMonitorIds());
-      const perMap = parsePerMonitorWallpaperMap();
-      const defaultId = (store.state.settings && store.state.settings.liveWallpaperId) || 'online-cyberpunk-tokyo-rain';
-      return getSortedDisplays().map((d) => ({
-        id: d.id,
-        index: d.index,
-        isPrimary: d.isPrimary,
-        label: d.label,
-        posLabel: d.posLabel,
-        width: d.width,
-        height: d.height,
-        enabled: selected.has(d.id),
-        wallpaperId: perMap[d.id] || defaultId
-      }));
+      const userDataDir = app.getPath('userData');
+      return getSortedDisplays().map((d) => {
+        const wpId = getWallpaperIdForDisplay(d.id, d.index - 1);
+        const wpItem = getWallpaperById(userDataDir, wpId);
+        return {
+          id: d.id,
+          index: d.index,
+          isPrimary: d.isPrimary,
+          label: d.label,
+          posLabel: d.posLabel,
+          width: d.width,
+          height: d.height,
+          enabled: selected.has(d.id),
+          wallpaperId: wpId,
+          wallpaperName: wpItem ? wpItem.name : wpId
+        };
+      });
+    });
+
+    ipcMain.handle('wallpaper:history', () => {
+      return getMergedWallpaperHistory(app.getPath('userData'));
+    });
+
+    ipcMain.handle('wallpaper:clear-history', () => {
+      store.state.wallpaperHistory = [];
+      store.save();
+      broadcastState();
+      return { ok: true };
     });
 
     ipcMain.handle('wallpaper:browse-online', async (_e, opts = {}) => {
@@ -1619,23 +1881,37 @@ function createModulesManager(ctx) {
       const patch = { liveWallpaperEnabled: true };
       const selected = new Set(parseSelectedMonitorIds());
       const perMap = parsePerMonitorWallpaperMap();
+      const perIdx = parsePerIndexWallpaperMap();
+      const displays = getSortedDisplays();
+      let monitorLabel = 'Alle Monitore';
 
       if (targetMonitorId && targetMonitorId !== 'all') {
         const monKey = String(targetMonitorId);
+        const dispObj = displays.find((d) => d.id === monKey);
         selected.add(monKey);
         perMap[monKey] = item.id;
+        if (dispObj) {
+          perIdx[String(dispObj.index - 1)] = item.id;
+          monitorLabel = dispObj.label;
+        }
         patch.liveWallpaperSelectedMonitors = Array.from(selected).join(',');
         patch.liveWallpaperPerMonitorMap = JSON.stringify(perMap);
+        patch.liveWallpaperPerIndexMap = JSON.stringify(perIdx);
         patch.liveWallpaperId = item.id;
       } else {
         patch.liveWallpaperId = item.id;
-        for (const monKey of selected) {
-          perMap[monKey] = item.id;
+        for (const d of displays) {
+          if (selected.has(d.id)) {
+            perMap[d.id] = item.id;
+            perIdx[String(d.index - 1)] = item.id;
+          }
         }
         patch.liveWallpaperPerMonitorMap = JSON.stringify(perMap);
+        patch.liveWallpaperPerIndexMap = JSON.stringify(perIdx);
       }
 
       store.updateSettings(patch);
+      store.recordWallpaperHistory(item, monitorLabel);
       await syncWallpaperWindows(false);
       if (store.state.settings.autoThemeWallpaperSync) {
         runAutoThemeEvaluation(true);

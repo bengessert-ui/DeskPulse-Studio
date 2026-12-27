@@ -447,8 +447,9 @@ function createDefaultConfig() {
       aiProvider: 'local',
       aiApiKey: '',
       aiEndpoint: '',
-      aiModel: 'gemini-2.5-flash',
+      aiModel: 'gemini-flash-latest',
       aiContextSuggestions: true,
+      aiScreenVisionDefault: true,
 
       // 3. Animierte Live-Wallpaper & Audio-Visualizer
       liveWallpaperEnabled: false,
@@ -456,13 +457,14 @@ function createDefaultConfig() {
       liveWallpaperMonitor: 'primary',
       liveWallpaperSelectedMonitors: '',
       liveWallpaperPerMonitorMap: '',
+      liveWallpaperPerIndexMap: '',
       liveWallpaperPauseFullscreen: true,
       liveWallpaperSlideshowMin: 0,
       liveWallpaperDim: 0.08,
       audioVisualizerEnabled: false,
       audioVisualizerStyle: 'bars',
-      audioVisualizerOpacity: 0.85,
-      audioVisualizerSensitivity: 1.25,
+      audioVisualizerOpacity: 0.9,
+      audioVisualizerSensitivity: 1.4,
 
       // 4. Dynamische Auto-Themes (Tag/Nacht & Wallpaper-Sync)
       autoThemeWallpaperSync: false,
@@ -496,6 +498,7 @@ function createDefaultConfig() {
     fences: [],
     fenceRules: [],
     shelfItems: [],
+    wallpaperHistory: [],
     widgets: createDefaultWidgets(),
     dockItems: getDefaultPinnedApps()
   };
@@ -805,6 +808,37 @@ class ConfigStore {
     this.state.dockItems.splice(toIdx, 0, moved);
     this.save();
     return this.state.dockItems;
+  }
+
+  recordWallpaperHistory(item, monitorLabel = '') {
+    if (!item || !item.id) return this.state.wallpaperHistory || [];
+    if (!Array.isArray(this.state.wallpaperHistory)) this.state.wallpaperHistory = [];
+    const entry = {
+      id: item.id,
+      name: item.name || item.id,
+      type: item.type || 'online-video',
+      shaderId: item.shaderId || '',
+      fallbackShaderId: item.fallbackShaderId || 'aurora-borealis',
+      source: item.source || item.category || 'Live',
+      category: item.category || 'Live',
+      resolution: item.resolution || 'HD',
+      accentHint: item.accentHint || '#38bdf8',
+      previewGradient: item.previewGradient || '',
+      thumbnailUrl: item.thumbnailUrl || '',
+      previewVideoUrl: item.previewVideoUrl || '',
+      videoUrl: item.videoUrl || '',
+      imageUrl: item.imageUrl || '',
+      filePath: item.filePath || '',
+      cached: Boolean(item.cached || item.filePath),
+      monitorLabel: monitorLabel || '',
+      usedAt: Date.now()
+    };
+    this.state.wallpaperHistory = [
+      entry,
+      ...this.state.wallpaperHistory.filter((h) => h && h.id !== entry.id)
+    ].slice(0, 48);
+    this.save();
+    return this.state.wallpaperHistory;
   }
 }
 

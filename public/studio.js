@@ -869,6 +869,7 @@ function renderState(state) {
 // DESKPULSE 2.0 MODULES STUDIO CONTROLLERS
 // =========================================================================
 let wpCatalogData = { categories: [], items: [] };
+let wpHistoryItems = [];
 let wpOnlineItems = [];
 let wpOnlinePage = 1;
 let wpOnlineHasMore = false;
@@ -1024,7 +1025,8 @@ function renderWallpaperMonitors() {
     const sub = document.createElement('div');
     sub.style.fontSize = '11px';
     sub.style.color = '#94a3b8';
-    sub.textContent = `${mon.width}×${mon.height}px · ${isTarget ? '🎯 Ausgewähltes Ziel' : 'Klicken zum Zuweisen'}`;
+    const activeWpLabel = mon.wallpaperName ? `🎬 ${mon.wallpaperName}` : '';
+    sub.textContent = `${mon.width}×${mon.height}px · ${activeWpLabel ? activeWpLabel + ' · ' : ''}${isTarget ? '🎯 Ausgewähltes Ziel' : 'Klicken zum Zuweisen'}`;
 
     card.onclick = () => {
       wpTargetMonitorId = wpTargetMonitorId === mon.id ? 'all' : mon.id;
@@ -1077,6 +1079,9 @@ async function loadWallpaperCatalog() {
   if (window.deskpulse.wallpaperGetCatalog) {
     wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
   }
+  if (window.deskpulse.wallpaperGetHistory) {
+    wpHistoryItems = (await window.deskpulse.wallpaperGetHistory()) || [];
+  }
   if ((wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') && !wpOnlineItems.length && !wpOnlineLoading) {
     await fetchOnlineWallpapers();
   } else {
@@ -1116,6 +1121,9 @@ function renderWallpaperGallery() {
       };
       catBar.appendChild(pill);
     }
+  } else if (wpActiveSource === 'history') {
+    if (pagRow) pagRow.style.display = 'none';
+    items = wpHistoryItems || [];
   } else if (wpActiveSource === 'curated') {
     const cats = ['Alle', 'Cyberpunk', 'Anime', 'Gaming', 'Neon', 'Aurora', 'Weltraum', 'Natur', 'Lo-Fi', 'Abstract'];
     for (const cat of cats) {
@@ -1140,6 +1148,9 @@ function renderWallpaperGallery() {
     items = wpOnlineItems;
     if (pagRow) pagRow.style.display = wpOnlineHasMore ? 'flex' : 'none';
     if (pageInfo) pageInfo.textContent = `Seite ${wpOnlinePage} · ${wpOnlineItems.length} Live-Wallpaper geladen`;
+  } else if (wpActiveSource === 'history') {
+    if (pagRow) pagRow.style.display = 'none';
+    items = wpHistoryItems || [];
   } else if (wpActiveSource === 'curated') {
     if (pagRow) pagRow.style.display = 'none';
     const all = (wpCatalogData.items || []).filter((i) => i.type === 'online-video' || i.type === 'online-image');
@@ -1162,7 +1173,9 @@ function renderWallpaperGallery() {
   if (!items.length) {
     grid.innerHTML = wpActiveSource === 'custom'
       ? '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Noch keine eigenen Wallpaper hochgeladen – klicke oben auf „⬆️ Eigenes hochladen“ (.mp4, .webm, .gif, .jpg, .png).</div>'
-      : '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Keine Treffer gefunden – probiere einen anderen Suchbegriff oder wähle eine andere Kategorie.</div>';
+      : wpActiveSource === 'history'
+        ? '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Noch kein Verlauf vorhanden – jedes Wallpaper, das du aktivierst, wird automatisch hier gespeichert.</div>'
+        : '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Keine Treffer gefunden – probiere einen anderen Suchbegriff oder wähle eine andere Kategorie.</div>';
     return;
   }
 
@@ -1249,6 +1262,9 @@ function renderWallpaperGallery() {
         await loadWallpaperMonitors();
         if (window.deskpulse.wallpaperGetCatalog) {
           wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
+        }
+        if (window.deskpulse.wallpaperGetHistory) {
+          wpHistoryItems = (await window.deskpulse.wallpaperGetHistory()) || [];
         }
         renderWallpaperGallery();
         showToast(res && res.fallback ? 'Offline-Fallback: Shader gestartet' : `„${item.name}“ auf ${targetHint} aktiv!`);
@@ -1674,6 +1690,12 @@ document.getElementById('btnPhoneRegenCode')?.addEventListener('click', async ()
   renderPhoneSyncStatus(st);
   showToast('Neuer 6-stelliger Kopplungs-Code erstellt!');
 });
+document.getElementById('btnPhoneFirewall')?.addEventListener('click', async () => {
+  if (!window.deskpulse.phoneSyncAllowFirewall) return;
+  showToast('Öffne Windows-Firewall-Freigabe…');
+  const res = await window.deskpulse.phoneSyncAllowFirewall();
+  showToast(res && res.ok ? '🛡️ WLAN-Ports 47821 & 47822 in Firewall freigegeben!' : 'Firewall-Freigabe abgebrochen');
+});
 document.getElementById('chkPsClip')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ phoneSyncClipboard: e.target.checked }));
 document.getElementById('chkPsDrop')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ phoneSyncFileDrop: e.target.checked }));
 document.getElementById('chkPsRemote')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ phoneSyncRemoteControl: e.target.checked }));
@@ -1727,13 +1749,41 @@ document.getElementById('selAiProvider')?.addEventListener('change', (e) => {
   renderAiKeyHelp(e.target.value);
   window.deskpulse.updateSettings({ aiProvider: e.target.value });
 });
-document.getElementById('btnAiSaveKey')?.addEventListener('click', () => {
+document.getElementById('btnAiSaveKey')?.addEventListener('click', async () => {
   const key = (document.getElementById('inpAiKey')?.value || '').trim();
   const provider = document.getElementById('selAiProvider')?.value || 'local';
   const resolvedProv = key && provider === 'local' ? 'gemini' : provider;
-  window.deskpulse.updateSettings({ aiApiKey: key, aiProvider: resolvedProv });
+  await window.deskpulse.updateSettings({ aiApiKey: key, aiProvider: resolvedProv });
   renderAiKeyHelp(resolvedProv);
-  showToast('KI-Konfiguration gespeichert');
+  showToast('KI-Konfiguration gespeichert – teste Verbindung…');
+  document.getElementById('btnAiTestKey')?.click();
+});
+document.getElementById('btnAiTestKey')?.addEventListener('click', async () => {
+  if (!window.deskpulse.aiTestConnection) return;
+  const stEl = document.getElementById('aiKeyTestStatus');
+  const key = (document.getElementById('inpAiKey')?.value || '').trim();
+  const provider = document.getElementById('selAiProvider')?.value || 'local';
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.style.background = 'rgba(56,189,248,0.12)';
+    stEl.style.color = '#7dd3fc';
+    stEl.textContent = '⏳ Teste API-Verbindung…';
+  }
+  const res = await window.deskpulse.aiTestConnection({ aiApiKey: key, aiProvider: key && provider === 'local' ? 'gemini' : provider });
+  if (stEl) {
+    if (res && res.ok) {
+      stEl.style.background = 'rgba(34,197,94,0.16)';
+      stEl.style.color = '#86efac';
+      stEl.textContent = `✅ ${res.message || 'API-Verbindung erfolgreich!'}`;
+    } else {
+      stEl.style.background = 'rgba(244,63,94,0.16)';
+      stEl.style.color = '#fda4af';
+      stEl.textContent = `❌ Fehler: ${res?.error || 'Verbindung fehlgeschlagen'}`;
+    }
+  }
+});
+document.getElementById('btnAiOpenAssist')?.addEventListener('click', () => {
+  if (window.deskpulse.toggleAiAssist) window.deskpulse.toggleAiAssist();
 });
 document.getElementById('btnAiScanDesktop')?.addEventListener('click', async () => {
   const plan = await window.deskpulse.aiClassifyDesktop();

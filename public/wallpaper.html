@@ -204,10 +204,10 @@
         // Visualizer config
         visualizerEnabled: false,
         visualizerStyle: 'bars', // 'bars' | 'wave' | 'ring' | 'mirror'
-        visualizerOpacity: 0.82,
-        visualizerHeight: 180,
+        visualizerOpacity: 0.88,
+        visualizerHeight: 240,
         visualizerPosition: 'bottom',
-        visualizerSensitivity: 1.0,
+        visualizerSensitivity: 1.35,
         visualizerAudioInput: 'auto', // 'auto' | 'smtc' | 'mic'
 
         // Pause & Lifecycle
@@ -1623,7 +1623,7 @@
               const chBoost = 0.65 + 0.55 * Math.pow(stereoChan, 0.75);
               target = clamp((bassEnv + midEnv + highEnv) * drive * chBoost * sens, 0.03, 1.0);
             } else {
-              target = 0.025 + 0.015 * Math.sin(t * 1.3 + norm * Math.PI * 2);
+              target = 0.055 + 0.025 * Math.sin(t * 1.6 + norm * Math.PI * 2);
             }
             const cur = spectrum[i];
             spectrum[i] = target > cur ? lerp(cur, target, smoothUp) : lerp(cur, target, smoothDown);
@@ -1715,23 +1715,23 @@
         const style = state.visualizerStyle || 'bars';
 
         if (style === 'bars') {
-          const marginX = Math.max(24, w * 0.04);
+          const marginX = Math.max(24, w * 0.035);
           const usableW = w - marginX * 2;
           const barSlot = usableW / NUM_BINS;
-          const barW = Math.max(3, barSlot * 0.62);
-          const baseY = state.visualizerPosition === 'top' ? maxH + 24 : h - 18;
+          const barW = Math.max(4, barSlot * 0.64);
+          const baseY = state.visualizerPosition === 'top' ? maxH + 28 : h - 74;
 
           const grad = ctx.createLinearGradient(0, baseY - maxH, 0, baseY);
-          grad.addColorStop(0, pal.secondary(0.95));
-          grad.addColorStop(0.5, pal.rgba(0.92));
-          grad.addColorStop(1, pal.rgba(0.22));
+          grad.addColorStop(0, pal.secondary(0.98));
+          grad.addColorStop(0.5, pal.rgba(0.95));
+          grad.addColorStop(1, pal.rgba(0.32));
 
-          ctx.shadowColor = pal.rgba(0.55);
-          ctx.shadowBlur = 14;
+          ctx.shadowColor = pal.rgba(0.65);
+          ctx.shadowBlur = 16;
 
           for (let i = 0; i < NUM_BINS; i++) {
             const val = spectrum[i];
-            const bh = Math.max(3, val * maxH);
+            const bh = Math.max(5, val * maxH);
             const x = marginX + i * barSlot + (barSlot - barW) * 0.5;
             const y = baseY - bh;
 
@@ -1741,12 +1741,12 @@
             ctx.fill();
 
             // Peak-hold glowing cap
-            const peakY = baseY - Math.max(4, peaks[i] * maxH) - 4;
-            ctx.fillStyle = pal.tertiary(0.92);
-            ctx.fillRect(x, peakY, barW, 2.5);
+            const peakY = baseY - Math.max(6, peaks[i] * maxH) - 4;
+            ctx.fillStyle = pal.tertiary(0.96);
+            ctx.fillRect(x, peakY, barW, 3);
           }
         } else if (style === 'wave') {
-          const baseY = state.visualizerPosition === 'center' ? h * 0.5 : h - maxH * 0.35;
+          const baseY = state.visualizerPosition === 'center' ? h * 0.5 : h - 86 - maxH * 0.22;
           const drawWavePass = (ampScale, phaseOffset, strokeStyle, fillGrad, lineW) => {
             ctx.beginPath();
             const stepX = w / (NUM_BINS - 1);
@@ -1835,7 +1835,7 @@
             ctx.stroke();
           }
         } else if (style === 'mirror') {
-          const centerY = state.visualizerPosition === 'center' ? h * 0.5 : h - maxH * 0.65 - 24;
+          const centerY = state.visualizerPosition === 'center' ? h * 0.5 : h - maxH * 0.58 - 78;
           const halfH = maxH * 0.5;
           const marginX = Math.max(28, w * 0.06);
           const usableW = w - marginX * 2;

@@ -68,6 +68,9 @@ public static class DeskPulseRemoteInput {
   [DllImport("user32.dll", SetLastError = true)]
   private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+  [DllImport("user32.dll")]
+  private static extern bool SetCursorPos(int X, int Y);
+
   private static void SendMouse(uint flags, int dx, int dy, int wheelData) {
     INPUT[] arr = new INPUT[1];
     arr[0].type = INPUT_MOUSE;
@@ -184,6 +187,25 @@ public static class DeskPulseRemoteInput {
         Thread.Sleep(45);
         SendMouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0);
         SendMouse(MOUSEEVENTF_LEFTUP, 0, 0, 0);
+      } else if (cmd.StartsWith("ABSCLICK ")) {
+        string[] p = cmd.Split(' ');
+        int ax, ay;
+        if (p.Length >= 4 && int.TryParse(p[1], out ax) && int.TryParse(p[2], out ay)) {
+          SetCursorPos(ax, ay);
+          Thread.Sleep(15);
+          string btn = p[3];
+          if (btn == "right") {
+            SendMouse(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0);
+            SendMouse(MOUSEEVENTF_RIGHTUP, 0, 0, 0);
+          } else if (btn == "double") {
+            SendMouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0); SendMouse(MOUSEEVENTF_LEFTUP, 0, 0, 0);
+            Thread.Sleep(45);
+            SendMouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0); SendMouse(MOUSEEVENTF_LEFTUP, 0, 0, 0);
+          } else {
+            SendMouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0);
+            SendMouse(MOUSEEVENTF_LEFTUP, 0, 0, 0);
+          }
+        }
       } else if (cmd.StartsWith("SCROLL ")) {
         int delta;
         if (int.TryParse(cmd.Substring(7).Trim(), out delta)) {

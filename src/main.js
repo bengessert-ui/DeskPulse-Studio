@@ -1392,6 +1392,9 @@ function ensureAppBarReservation(position, reservePx) {
           sendAppBarIgnoreFg();
           placeDockWindowRaw();
           setTimeout(() => { if (!fullscreenActive) placeDockWindowRaw(); }, 120);
+          if (evt.ready && modulesMgr && store && store.state.settings.liveWallpaperEnabled) {
+            setTimeout(() => { if (modulesMgr) modulesMgr.syncWallpaperWindows(true).catch(() => {}); }, 250);
+          }
         }
       } catch {}
     }
@@ -2851,9 +2854,9 @@ function setupIpc() {
       'snapToGrid', 'snapToFences', 'gridSize', 'dockAlign', 'startMenuAlign',
       'phoneSyncEnabled', 'phoneSyncPort', 'phoneSyncToken', 'phoneSyncClipboard',
       'phoneSyncFileDrop', 'phoneSyncRemoteControl', 'phoneSyncNotifications', 'phoneSyncDropTarget',
-      'aiEnabled', 'aiProvider', 'aiApiKey', 'aiEndpoint', 'aiModel', 'aiContextSuggestions',
+      'aiEnabled', 'aiProvider', 'aiApiKey', 'aiEndpoint', 'aiModel', 'aiContextSuggestions', 'aiScreenVisionDefault',
       'liveWallpaperEnabled', 'liveWallpaperId', 'liveWallpaperMonitor', 'liveWallpaperSelectedMonitors',
-      'liveWallpaperPerMonitorMap', 'liveWallpaperPauseFullscreen',
+      'liveWallpaperPerMonitorMap', 'liveWallpaperPerIndexMap', 'liveWallpaperPauseFullscreen',
       'liveWallpaperDim', 'audioVisualizerEnabled', 'audioVisualizerStyle', 'audioVisualizerOpacity',
       'audioVisualizerSensitivity',
       'autoThemeWallpaperSync', 'autoThemeScheduleEnabled', 'autoThemeDayHour', 'autoThemeNightHour',

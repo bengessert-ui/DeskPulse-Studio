@@ -5,8 +5,14 @@ const http = require('http');
 const https = require('https');
 const path = require('path');
 
-const API_TIMEOUT_MS = 15000;
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const API_TIMEOUT_MS = 28000;
+const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3-flash-preview'
+];
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 const CATEGORIES = [
@@ -783,11 +789,31 @@ function buildSystemPrompt(context = {}) {
   ctxBits.push(`Lokale Zeit: ${now.toLocaleString('de-DE')}`);
 
   return (
-    'Du bist der integrierte KI-Assistent von DeskPulse Studio (Windows 11 Desktop-Fences, Dock, Widgets, Spotlight, Control Center, Auto-Theme). ' +
-    'Antworte präzise, hilfreich und kompakt auf Deutsch (oder in der Sprache des Nutzers). ' +
-    'Nutze klare Stichpunkte wenn sinnvoll und vermeide unnötiges Füllmaterial.\n' +
+    'Du bist der integrierte KI-Computer-Assistent von DeskPulse Studio auf Windows 11 (mit Sprach-Call, Live-Bildschirm-Erkennung und PC-Steuerung). ' +
+    'Antworte präzise, natürlich, freundlich und kompakt auf Deutsch (oder in der Sprache des Nutzers). ' +
+    'Wenn ein Screenshot vom Bildschirm mitgesendet wird, beschreibe bzw. löse direkt genau das, was sichtbar ist. ' +
+    'Wenn der Nutzer eine direkte PC-Aktion wünscht, hänge als ALLERLETZTE Zeile exakt eine Aktion an (ohne Markdown-Codeblock): ' +
+    'DP_ACTION:{"type":"<typ>","value":"<wert>"} ' +
+    'Erlaubte Typen: ' +
+    'clean-desktop, toggle-gaming-mode, toggle-wallpaper, toggle-visualizer, open-snap, open-shelf, open-control-center, open-spotlight, open-studio, screenshot, classify-desktop, undo-sort, lock-pc, ' +
+    'media (value: play-pause|next|prev|mute), set-volume (value: 0-100), sleep-timer (value: Minuten), ' +
+    'open-app (value: z.B. spotify|discord|opera|chrome|explorer|notepad|calc|taskmgr|settings|terminal|steam|obs), ' +
+    'open-url (value: vollständige https:// URL), apply-theme (value: glass-dark|midnight-neon|obsidian-oled|nordic-light|cyberpunk-neon|emerald-carbon|studio-warm|minimal-clean).\n' +
     `Aktueller DeskPulse-Kontext: ${ctxBits.join(' | ')}`
   );
+}
+
+function extractInlineAction(rawText) {
+  const str = String(rawText || '').trim();
+  const match = str.match(/(?:^|\n)\s*DP_ACTION:\s*(\{[^\n]+\})\s*$/i);
+  if (!match) return { text: str, action: null };
+  let action = null;
+  try {
+    const parsed = JSON.parse(match[1]);
+    if (parsed && typeof parsed.type === 'string') action = parsed;
+  } catch {}
+  const cleaned = str.slice(0, match.index).trim();
+  return { text: cleaned || 'Erledigt!', action };
 }
 
 function postJson(targetUrl, headers, payload, timeoutMs = API_TIMEOUT_MS) {
@@ -865,37 +891,65 @@ function detectProvider(settings = {}) {
   return 'gemini';
 }
 
-async function callGeminiApi(prompt, systemPrompt, settings) {
+async function callGeminiApi(prompt, systemPrompt, settings, imageBase64 = '') {
   const apiKey = String(settings.aiApiKey).trim();
-  const model = String(settings.aiModel || DEFAULT_GEMINI_MODEL).trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const configured = String(settings.aiModel || '').trim();
+  // Prefer configured model unless it is the retired gemini-2.5-flash; always keep automatic fallback chain!
+  const candidateModels = [];
+  if (configured && configured !== 'gemini-2.5-flash') candidateModels.push(configured);
+  for (const m of GEMINI_FALLBACK_MODELS) {
+    if (!candidateModels.includes(m)) candidateModels.push(m);
+  }
+
+  const userParts = [{ text: prompt }];
+  if (imageBase64 && typeof imageBase64 === 'string' && imageBase64.length > 100) {
+    userParts.push({
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: imageBase64.replace(/^data:[^;]+;base64,/, '')
+      }
+    });
+  }
 
   const payload = {
     system_instruction: { parts: [{ text: systemPrompt }] },
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    contents: [{ role: 'user', parts: userParts }],
     generationConfig: {
       temperature: 0.6,
-      maxOutputTokens: 700
+      maxOutputTokens: 900
     }
   };
 
-  const data = await postJson(url, { 'x-goog-api-key': apiKey }, payload, API_TIMEOUT_MS);
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.map((p) => p.text || '').join('').trim();
-  if (!text) {
-    throw new Error('Leere Antwort von der Gemini API');
+  let lastErr = null;
+  for (const model of candidateModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    try {
+      const data = await postJson(url, { 'x-goog-api-key': apiKey }, payload, API_TIMEOUT_MS);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map((p) => p.text || '').join('').trim();
+      if (!rawText) throw new Error('Leere Antwort von der Gemini API');
+      const { text, action } = extractInlineAction(rawText);
+      return {
+        ok: true,
+        mode: 'online',
+        provider: 'gemini',
+        model,
+        usedVision: Boolean(imageBase64),
+        action,
+        answer: text
+      };
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err && err.message || '');
+      // Retry next model only if model not found / retired (404 / no longer available)
+      if (/HTTP 404|no longer available|not found/i.test(msg)) continue;
+      throw err;
+    }
   }
-  return {
-    ok: true,
-    mode: 'gemini',
-    provider: 'gemini',
-    model,
-    action: null,
-    answer: text
-  };
+  throw lastErr || new Error('Kein kompatibles Gemini-Modell erreichbar');
 }
 
-async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
+async function callOpenAiCompatibleApi(prompt, systemPrompt, settings, imageBase64 = '') {
   const apiKey = String(settings.aiApiKey).trim();
   const isOpenRouter = String(settings.aiProvider || '').toLowerCase() === 'openrouter' || /^sk-or-/i.test(apiKey);
   const defaultModel = isOpenRouter ? 'google/gemini-2.0-flash-001' : DEFAULT_OPENAI_MODEL;
@@ -909,14 +963,21 @@ async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
     endpoint = `${endpoint.replace(/\/+$/, '')}/chat/completions`;
   }
 
+  const userContent = imageBase64 && typeof imageBase64 === 'string' && imageBase64.length > 100
+    ? [
+        { type: 'text', text: prompt },
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64.replace(/^data:[^;]+;base64,/, '')}` } }
+      ]
+    : prompt;
+
   const payload = {
     model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: prompt }
+      { role: 'user', content: userContent }
     ],
     temperature: 0.6,
-    max_tokens: 700
+    max_tokens: 900
   };
 
   const extraHeaders = isOpenRouter ? { 'HTTP-Referer': 'https://github.com/bengessert-ui/DeskPulse-Studio', 'X-Title': 'DeskPulse Studio' } : {};
@@ -926,18 +987,48 @@ async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
     payload,
     API_TIMEOUT_MS
   );
-  const text = String(data?.choices?.[0]?.message?.content || '').trim();
-  if (!text) {
+  const rawText = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!rawText) {
     throw new Error('Leere Antwort vom OpenAI-kompatiblen Endpunkt');
   }
+  const { text, action } = extractInlineAction(rawText);
   return {
     ok: true,
-    mode: isOpenRouter ? 'openrouter' : 'openai',
+    mode: 'online',
     provider: isOpenRouter ? 'openrouter' : 'openai',
     model,
-    action: null,
+    usedVision: Boolean(imageBase64),
+    action,
     answer: text
   };
+}
+
+async function testAiConnection(settings = {}) {
+  const safeSettings = settings && typeof settings === 'object' ? settings : {};
+  const apiKey = typeof safeSettings.aiApiKey === 'string' ? safeSettings.aiApiKey.trim() : '';
+  if (!apiKey) {
+    return { ok: true, provider: 'local', model: 'deskpulse-local', message: 'Lokal (Offline-Smart-Modus aktiv)' };
+  }
+  const provider = detectProvider(safeSettings);
+  const t0 = Date.now();
+  try {
+    const res = (provider === 'openai' || provider === 'openrouter')
+      ? await callOpenAiCompatibleApi('Antworte nur mit OK.', 'Antworte extrem kurz.', safeSettings)
+      : await callGeminiApi('Antworte nur mit OK.', 'Antworte extrem kurz.', safeSettings);
+    return {
+      ok: true,
+      provider: res.provider,
+      model: res.model,
+      latencyMs: Date.now() - t0,
+      message: `Verbunden mit ${res.provider} (${res.model}) in ${Date.now() - t0} ms`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      provider,
+      error: err && err.message ? err.message : 'Verbindung fehlgeschlagen'
+    };
+  }
 }
 
 /**
@@ -965,15 +1056,16 @@ async function askAssistant({ prompt, context = {}, settings = {} } = {}) {
     return runLocalAssistant(safePrompt, context);
   }
 
-  // Online API Mode (Gemini or OpenAI-compatible) with safe fallback on network/API failure
+  // Online API Mode (Gemini or OpenAI-compatible + optional Multimodal Screen Vision!)
   const systemPrompt = buildSystemPrompt(context);
   const provider = detectProvider(safeSettings);
+  const imageBase64 = (context && typeof context.screenImageBase64 === 'string') ? context.screenImageBase64 : '';
 
   try {
     if (provider === 'openai' || provider === 'openrouter') {
-      return await callOpenAiCompatibleApi(safePrompt, systemPrompt, safeSettings);
+      return await callOpenAiCompatibleApi(safePrompt, systemPrompt, safeSettings, imageBase64);
     }
-    return await callGeminiApi(safePrompt, systemPrompt, safeSettings);
+    return await callGeminiApi(safePrompt, systemPrompt, safeSettings, imageBase64);
   } catch (err) {
     const localFallback = runLocalAssistant(safePrompt, context);
     return {
@@ -1488,6 +1580,7 @@ function getContextSuggestions({ dockItems = [], fences = [], recentFiles = [], 
 
 module.exports = {
   askAssistant,
+  testAiConnection,
   classifyDesktopItems,
   getContextSuggestions
 };
