@@ -1,9 +1,9 @@
 <div align="center">
 
-# ⚡ DeskPulse Studio v2.0
+# ⚡ DeskPulse Studio v2.1
 
 **Die moderne All-in-One Desktop-Customization-Suite für Windows 11**  
-*Desktop-Kacheln (Fences & Live-Ordner-Portals) · Glas-Taskleiste · Animierte Live-Wallpaper & Audio-Visualizer · Lokaler Smartphone-Sync · KI-Widgets · Per-App-Audiomixer · Multi-Monitor Snap-Zonen · Dynamic Shelf*
+*Desktop-Kacheln (Fences & Live-Ordner-Portals) · Glas-Taskleiste · Multi-Monitor Live-Wallpaper & WASAPI Audio-Visualizer · Smartphone-Sync + Android-APK · KI-Widgets mit Sprachsteuerung · Per-App-Audiomixer · Multi-Monitor Snap-Zonen · Dynamic Shelf*
 
 [![Release](https://img.shields.io/github/v/release/bengessert-ui/DeskPulse-Studio?style=for-the-badge&color=38bdf8&label=Download)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
@@ -14,21 +14,25 @@
 
 ---
 
-## ✨ Highlights & Vorschau
+## ✨ Live-Vorschau & Animationen
 
 DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgradig anpassbare Glas-Oberfläche — mit **100 % einzeln ein- und ausschaltbaren Modulen** und **0 % Hintergrund-Overhead**, wenn ein Modul deaktiviert ist.
+
+| 🎬 Studio Feature-Tour (Alle Module im Überblick) | 🌌 Live-Wallpaper & Echtzeit-WASAPI-Audio-Visualizer |
+| :---: | :---: |
+| ![DeskPulse Studio Feature-Tour](docs/screenshots/demo-studio-tour.gif) | ![Live-Wallpaper & Echtzeit-Audio-Visualizer](docs/screenshots/demo-live-wallpaper.gif) |
 
 ### 🎛️ DeskPulse Studio Dashboard
 ![DeskPulse Studio Dashboard](docs/screenshots/studio-dashboard.png)
 
 <details open>
-<summary><b>📸 Weitere Screenshots aus DeskPulse Studio 2.0 ansehen</b></summary>
+<summary><b>📸 Weitere Screenshots aus DeskPulse Studio v2.1 ansehen</b></summary>
 
-| Animierte Live-Wallpaper & Visualizer | Multi-Monitor Snap-Zonen & Ordner-Portals |
+| Multi-Monitor Live-Wallpaper & MotionBGs Online-Bibliothek | Multi-Monitor Snap-Zonen & Ordner-Portals |
 | :---: | :---: |
 | ![Live-Wallpaper Studio](docs/screenshots/live-wallpaper.png) | ![Snap & Shelf Studio](docs/screenshots/snap-shelf.png) |
 
-| Lokaler Smartphone-Sync & KI-Assistent | Desktop-Widgets & Glas-Taskleiste |
+| Lokaler Smartphone-Sync (+ Android-APK) & KI-Assistent | 14 Premium Desktop-Widgets |
 | :---: | :---: |
 | ![Smartphone-Sync & KI](docs/screenshots/smart-sync.png) | ![Desktop Widgets](docs/screenshots/widgets-overview.png) |
 
@@ -49,10 +53,11 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 - **Vollbild- & Gaming-Schutz:** Blendet die Taskleiste bei Spielen, YouTube/Twitch-Vollbild und exklusiven Vollbild-Apps flackerfrei aus — und holt sie per `Windows`-Taste sofort wieder hervor.
 - **🎚️ Per-App-Lautstärkemixer & 1-Klick-Audio-Wechsel:** Steuere Discord, Spotify, Browser und Spiele getrennt direkt im **Kontrollfeld (`Alt+C`)** und wechsle mit einem Klick zwischen Headset, FxSound, Voicemeeter oder Lautsprechern.
 
-### 🌌 Animierte Live-Wallpaper & Reaktiver Audio-Visualizer
-- **26+ kuratierte Wallpaper:** 10 integrierte, hardwarebeschleunigte **60fps-Shader** (*Aurora Borealis, Cyberpunk Grid, Deep Space Nebula, Digital Rain, Liquid Plasma, Starfield Warp, Midnight Rain, Bioluminescent Ocean, Geometric Prism, Lo-Fi Sunset*) + **16 kuratierte Online-HD-Video-Loops** mit lokalem Cache.
+### 🌌 Animierte Multi-Monitor Live-Wallpaper & Echtzeit-Audio-Visualizer
+- **Gezielte Monitorauswahl:** Wähle jeden angeschlossenen Monitor einzeln per Schalter an oder aus und weise jedem Monitor auf Wunsch ein eigenes Live-Wallpaper zu.
+- **Große Online-Live-Wallpaper-Bibliothek & Suche:** Durchsuche **MotionBGs** (tausende animierte 1080p/4K-Videos für Anime, Cyberpunk, Gaming, Autos, Space, Natur, Lo-Fi mit Live-Hover-Vorschau), **Wallhaven** (1 Mio.+ 4K-Wallpaper), kuratierte HD-Loops sowie 10 integrierte **60fps-Shader**.
 - **⬆️ Eigener Upload:** Lade eigene `.mp4`, `.webm`, `.gif`, `.jpg`, `.png` oder `.webp` Dateien direkt ins Studio hoch.
-- **🎵 Reaktiver Audio-Visualizer:** 4 Stile (*Frequenz-Balken, Neon-Welle, Puls-Ring, Spiegel-Spektrum*) synchron zur laufenden Medienwiedergabe.
+- **🎵 Echter WASAPI Echtzeit-Audio-Visualizer:** Liest das echte Windows-System-Audio (Spotify, Opera GX, YouTube, Discord, Games, FxSound, Voicemeeter) mit 30fps live aus — 4 Stile (*Frequenz-Balken, Neon-Welle, Puls-Ring, Spiegel-Spektrum*) ohne Mikrofon-Zwang.
 - **Win11 24H2/25H2/26H2 Raised-Desktop-kompatibel:** Pinnt sich pixelgenau hinter `SHELLDLL_DefView` (Desktop-Icons bleiben immer klickbar!) und pausiert bei Vollbild/Spielen automatisch auf **0 % GPU/CPU**.
 
 ### 🎨 Dynamische Auto-Themes & 8 Kuratierte Designs
@@ -60,12 +65,13 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 - **Wallpaper-Farb-Sync:** Extrahiert automatisch die dominante Akzentfarbe deines Windows- oder Live-Wallpapers.
 - **🌗 Tag-/Nacht-Automatik:** Wechselt nach deinen Wunsch-Uhrzeiten automatisch zwischen hellem Tag-Theme und dunklem OLED-Nacht-Theme.
 
-### 📱 Smartphone-Sync im lokalen WLAN (0 % Cloud, 0 App-Zwang)
-- **Sofort per QR-Code:** Scanne den QR-Code im Studio oder Widget mit deiner Handy-Kamera (im selben WLAN) — öffnet sofort eine dunkle, responsive Mobile-Web-App direkt im Handy-Browser.
-- **Funktionen:** Bidirektionale Zwischenablage (Echtzeit-SSE), kabelloser Datei- & Foto-Drop bis 50 MB (direkt auf Desktop, Downloads oder in eine Kachel), PC-Dateien ans Handy senden, Medien-/Lautstärke-Fernbedienung, Handy-Akkuanzeige & **🔔 Handy anklingeln**!
+### 📱 Smartphone-Sync im lokalen WLAN + Native Android-App (.apk)
+- **Sofort per QR-Code & 1-Klick-APK-Download:** Scanne den QR-Code im Studio oder Widget mit deiner Handy-Kamera — öffnet sofort die Sync-Web-App mit direktem **📲 DeskPulse-Mobile.apk Download-Button** und **⚡ In App öffnen** Auto-Pairing!
+- **Funktionen:** Bidirektionale Zwischenablage (Echtzeit-SSE + native Android-Clipboard-Bridge), kabelloser Datei- & Foto-Drop bis 50 MB, PC-Dateien ans Handy senden, Medien-/Lautstärke-Fernbedienung, nativer Akku-Sync & **🔔 Handy anklingeln**!
 
-### 🤖 Smarte KI-Widgets & Desktop-Sortier-Assistent
-- **100 % Offline-fähig + optionale API:** Funktioniert ohne API-Key komplett lokal (Rechner, Einheitenumrechner, Datums-/KW-Abfragen, Text-Tools, DeskPulse-Befehle) und lässt sich auf Wunsch mit deinem eigenen **Gemini-** oder **OpenAI-API-Key** verbinden.
+### 🤖 Smarte KI-Widgets mit Sprachsteuerung & Desktop-Sortier-Assistent
+- **🎙️ Deutsche Sprachsteuerung & Vorlesen:** Sprich direkt im KI-Widget per Offline-Windows-Spracherkennung (`de-DE`) mit dem Assistenten (Fragen, Rechnungen, *„Desktop sortieren“*, *„Clean Desktop“*) und lass dir Antworten auf Wunsch vorlesen.
+- **100 % Offline-fähig + optionale API:** Funktioniert ohne API-Key komplett lokal und lässt sich optional mit deinem eigenen **Gemini-** oder **OpenAI-API-Key** verbinden.
 - **✨ 1-Klick Desktop-Sortierer:** Analysiert unsortierte Desktop-Icons und sortiert sie nach Bestätigung passend in deine Kacheln.
 - **Spotlight-Integration (`Alt+Space`):** Tippe `? <Frage>` oder `ai <Frage>` für sofortige Antworten direkt in Spotlight.
 
@@ -94,12 +100,14 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ---
 
-## 📥 Download & Installation
+## 📥 Download & Installation (Immer neueste Version)
 
-Lade einfach die neueste Version direkt unter [**GitHub Releases**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest) herunter:
+> **⬇️ [Direkt zur neuesten Release-Version auf GitHub (`releases/latest`)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)**  
+> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
 
-- **Empfohlen (Setup-Installer):** `DeskPulse Studio Setup 2.0.0.exe` — installiert DeskPulse Studio mit Startmenü- & Desktop-Verknüpfung (kein Admin-Zwang).
-- **Portable Version:** `DeskPulse-Studio-Portable.exe` — direkt ausführbar ohne Installation.
+- **Empfohlen (Windows Setup-Installer):** [**Neuestes Setup herunterladen**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest) — installiert DeskPulse Studio mit Startmenü- & Desktop-Verknüpfung (kein Admin-Zwang).
+- **Portable Version (ohne Installation):** [**`DeskPulse-Studio-Portable.exe` (Direkt-Download)**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest/download/DeskPulse-Studio-Portable.exe)
+- **Android Companion App (Smartphone-Sync):** [**`DeskPulse-Mobile.apk` (Direkt-Download)**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest/download/DeskPulse-Mobile.apk) — auch direkt per QR-Code lokal im WLAN herunterladbar!
 
 ---
 

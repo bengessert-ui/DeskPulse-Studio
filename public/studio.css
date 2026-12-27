@@ -814,12 +814,78 @@ select:focus, .text-input:focus {
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
 }
 .wp-preview {
-  height: 86px;
+  height: 112px;
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 8px;
+  padding: 7px;
+  overflow: hidden;
+  background: #070b16;
+}
+.wp-preview img.wp-thumb-img,
+.wp-preview video.wp-hover-vid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.wp-preview video.wp-hover-vid {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.wp-card:hover .wp-preview video.wp-hover-vid.playing {
+  opacity: 1;
+}
+.wp-preview .wp-pill-badge {
+  position: relative;
+  z-index: 2;
+}
+.wp-monitors-grid {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wp-mon-card {
+  flex: 1;
+  min-width: 185px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.wp-mon-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(255, 255, 255, 0.07);
+}
+.wp-mon-card.targeted {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
+}
+.wp-mon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wp-source-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.wp-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 .wp-pill-badge {
   font-size: 10px;

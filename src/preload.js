@@ -114,18 +114,22 @@ contextBridge.exposeInMainWorld('deskpulse', {
   phoneSyncUnshareFile: (id) => ipcRenderer.invoke('phone-sync:unshare-file', id),
   phoneSyncPushClipboard: (text) => ipcRenderer.invoke('phone-sync:push-clipboard', text),
 
-  // 2. Smarte KI-Widgets & Sortier-Assistent
+  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Sprachsteuerung)
   aiAsk: (prompt, extraContext) => ipcRenderer.invoke('ai:ask', prompt, extraContext),
+  aiVoiceListen: (timeoutSec) => ipcRenderer.invoke('ai:voice-listen', timeoutSec),
   aiClassifyDesktop: () => ipcRenderer.invoke('ai:classify-desktop'),
   aiApplySortPlan: (assignments) => ipcRenderer.invoke('ai:apply-sort-plan', assignments),
   aiGetContextSuggestions: () => ipcRenderer.invoke('ai:context-suggestions'),
 
-  // 3. Animierte Live-Wallpaper & Audio-Visualizer
+  // 3. Animierte Live-Wallpaper, Online-Bibliothek, Multi-Monitor & Audio-Visualizer
   wallpaperGetCatalog: () => ipcRenderer.invoke('wallpaper:catalog'),
-  wallpaperSelect: (wallpaperId) => ipcRenderer.invoke('wallpaper:select', wallpaperId),
-  wallpaperImportCustom: () => ipcRenderer.invoke('wallpaper:import-custom'),
+  wallpaperGetMonitors: () => ipcRenderer.invoke('wallpaper:monitors'),
+  wallpaperBrowseOnline: (opts) => ipcRenderer.invoke('wallpaper:browse-online', opts),
+  wallpaperSelect: (wallpaperIdOrItem, targetMonitorId) => ipcRenderer.invoke('wallpaper:select', wallpaperIdOrItem, targetMonitorId),
+  wallpaperToggleMonitor: (monitorId, enabled) => ipcRenderer.invoke('wallpaper:toggle-monitor', monitorId, enabled),
+  wallpaperImportCustom: (targetMonitorId) => ipcRenderer.invoke('wallpaper:import-custom', targetMonitorId),
   wallpaperDeleteCustom: (id) => ipcRenderer.invoke('wallpaper:delete-custom', id),
-  wallpaperDownloadOnline: (id) => ipcRenderer.invoke('wallpaper:download', id),
+  wallpaperDownloadOnline: (idOrItem) => ipcRenderer.invoke('wallpaper:download', idOrItem),
   wallpaperClearCache: () => ipcRenderer.invoke('wallpaper:clear-cache'),
 
   // 4. Dynamische Auto-Themes
@@ -267,6 +271,11 @@ contextBridge.exposeInMainWorld('deskpulse', {
     const handler = (_event, info) => callback(info);
     ipcRenderer.on('wallpaper:download-progress', handler);
     return () => ipcRenderer.removeListener('wallpaper:download-progress', handler);
+  },
+  onWallpaperAudioLevel: (callback) => {
+    const handler = (_event, lvl) => callback(lvl);
+    ipcRenderer.on('wallpaper:audio-level', handler);
+    return () => ipcRenderer.removeListener('wallpaper:audio-level', handler);
   },
   onShelfChanged: (callback) => {
     const handler = (_event, payload) => callback(payload);

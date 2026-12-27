@@ -1275,6 +1275,45 @@
           return;
         }
 
+        // Mode A2: Real-Time Windows WASAPI CoreAudio System Audio Meter (from audio-meter.ps1)
+        const nowMs = Date.now();
+        if (state.liveMeter && (nowMs - state.liveMeter.ts) < 1600) {
+          const p = clamp(state.liveMeter.p || 0, 0, 1);
+          const s = clamp(state.liveMeter.s || p, 0, 1);
+          const l = clamp(state.liveMeter.l || p, 0, 1);
+          const r = clamp(state.liveMeter.r || p, 0, 1);
+          const b = clamp(state.liveMeter.b || 0, 0, 1);
+          const drive = Math.pow(Math.max(p, s * 0.92), 0.72) * 1.18;
+          let sum = 0, bassSum = 0, midSum = 0, highSum = 0;
+
+          for (let i = 0; i < NUM_BINS; i++) {
+            const norm = i / (NUM_BINS - 1);
+            const stereoChan = norm < 0.5 ? l : r;
+            let target;
+            if (drive > 0.012) {
+              const bassEnv = Math.exp(-norm * 3.8) * (0.55 + 0.65 * b + 0.35 * Math.abs(Math.sin(t * 5.2 + i * 0.25)));
+              const midEnv = Math.exp(-Math.pow((norm - 0.38) * 3.1, 2)) * (0.52 + 0.48 * Math.abs(Math.sin(t * 7.8 + i * 0.61) * Math.cos(t * 3.4 - i * 0.27)));
+              const highEnv = Math.exp(-Math.pow((norm - 0.78) * 3.5, 2)) * (0.34 + 0.54 * Math.abs(Math.sin(t * 11.4 + i * 1.17)));
+              const chBoost = 0.65 + 0.55 * Math.pow(stereoChan, 0.75);
+              target = clamp((bassEnv + midEnv + highEnv) * drive * chBoost * sens, 0.03, 1.0);
+            } else {
+              target = 0.025 + 0.015 * Math.sin(t * 1.3 + norm * Math.PI * 2);
+            }
+            const cur = spectrum[i];
+            spectrum[i] = target > cur ? lerp(cur, target, smoothUp) : lerp(cur, target, smoothDown);
+            sum += spectrum[i];
+            if (i < 12) bassSum += spectrum[i];
+            else if (i < 38) midSum += spectrum[i];
+            else highSum += spectrum[i];
+          }
+          state.audioEnergy = sum / NUM_BINS;
+          state.bassEnergy = bassSum / 12;
+          state.midEnergy = midSum / 26;
+          state.highEnergy = highSum / (NUM_BINS - 38);
+          updatePeaks(dt);
+          return;
+        }
+
         // Mode B: SMTC Playback + optional external audioLevel reactive spectrum
         const volScale = clamp(state.masterVolume, 0.2, 1.0);
         const hasExt = typeof state.externalAudioLevel === 'number' && !Number.isNaN(state.externalAudioLevel);
@@ -1600,7 +1639,7 @@
       // Zero-Overhead Pause / Resume & Unified Animation Loop
       // ---------------------------------------------------------------------------
       function needsAnimationLoop() {
-        if (state.paused || state.hidden) return false;
+        if (state.paused) return false;
         return state.mode === 'shader' || state.visualizerEnabled;
       }
 
@@ -1649,7 +1688,7 @@
         const shouldRun = needsAnimationLoop();
         if (!shouldRun) {
           stopAnimationLoop();
-          if (state.paused || state.hidden) {
+          if (state.paused) {
             try { bgVideo.pause(); } catch {}
             if (state.audioCtx && state.audioCtx.state === 'running') {
               state.audioCtx.suspend().catch(() => {});
@@ -1771,17 +1810,18 @@
             }
             bgVideo.playbackRate = state.playbackRate;
             activateLayer('video');
-            if (!state.paused && !state.hidden) {
+            if (!state.paused) {
               bgVideo.play().catch(() => {});
             }
           } else {
             fallbackToShader('missing-video-source');
           }
-        } else if (wpType === 'custom-image' || wpType === 'image') {
-          if (mediaSrc) {
-            if (state.sourceUrl !== mediaSrc || state.mode !== 'image') {
-              state.sourceUrl = mediaSrc;
-              bgImage.src = mediaSrc;
+        } else if (wpType === 'custom-image' || wpType === 'online-image' || wpType === 'image') {
+          const imgSrc = filePathToUrl(cfg.filePath || cfg.imageUrl || cfg.videoUrl || cfg.url || '');
+          if (imgSrc) {
+            if (state.sourceUrl !== imgSrc || state.mode !== 'image') {
+              state.sourceUrl = imgSrc;
+              bgImage.src = imgSrc;
             }
             activateLayer('image');
           } else {
@@ -1830,10 +1870,8 @@
       // Bootstrapping & IPC Wiring
       // ---------------------------------------------------------------------------
       window.addEventListener('resize', resizeCanvases, { passive: true });
-      document.addEventListener('visibilitychange', () => {
-        state.hidden = document.hidden;
-        syncAnimationLoop();
-      });
+      state.hidden = false;
+      state.liveMeter = null;
 
       // Optional postMessage bridge for Studio preview iframes
       window.addEventListener('message', (ev) => {
@@ -1890,6 +1928,13 @@
         }
         if (typeof api.onWallpaperPause === 'function') {
           api.onWallpaperPause((paused) => setPaused(paused));
+        }
+        if (typeof api.onWallpaperAudioLevel === 'function') {
+          api.onWallpaperAudioLevel((lvl) => {
+            if (lvl && typeof lvl === 'object') {
+              state.liveMeter = { ...lvl, ts: Date.now() };
+            }
+          });
         }
         if (typeof api.onMediaChanged === 'function') {
           api.onMediaChanged((info) => applyMediaInfo(info));

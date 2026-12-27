@@ -223,47 +223,48 @@ const ONLINE_WALLPAPERS = [
     description: 'Echte Zeitraffer-Aufnahme gruener und tuerkiser Polarlichter ueber islandischer Nachtlandschaft.',
     accentHint: '#10b981',
     previewGradient: 'linear-gradient(180deg, #020d14 0%, #064e3b 48%, #10b981 78%, #34d399 100%)',
+    thumbnailUrl: 'https://images.pexels.com/videos/852435/free-video-852435.jpg?auto=compress&cs=tinysrgb&w=640',
     videoUrl: 'https://videos.pexels.com/video-files/852435/852435-hd_1920_1080_30fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2020/02/15/32391-392249030_large.mp4'
-    ],
+    fallbackUrls: [],
     fallbackShaderId: 'aurora-borealis',
     resolution: '1080p HD',
     license: 'Pexels / CC0'
   },
   {
-    id: 'online-aurora-polar-sky',
-    name: 'Polar Aurora Reflections',
-    category: 'Aurora',
+    id: 'mb-8980',
+    name: 'Lucy’s Apartment (Cyberpunk)',
+    category: 'Cyberpunk',
     type: 'online-video',
-    description: 'Tanzende Nordlichter mit ruhiger Spiegelung in dunklem arktischem Wasser.',
-    accentHint: '#2dd4bf',
-    previewGradient: 'linear-gradient(160deg, #03111c 0%, #0f766e 50%, #2dd4bf 80%, #818cf8 100%)',
-    videoUrl: 'https://videos.pexels.com/video-files/3044474/3044474-hd_1920_1080_24fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2019/09/17/26980-361108515_large.mp4'
-    ],
-    fallbackShaderId: 'aurora-borealis',
+    source: 'MotionBGs',
+    description: 'Animiertes Cyberpunk-Edgerunners-Fenster mit Neon-Skyline und sanftem Lichtspiel.',
+    accentHint: '#f43f5e',
+    previewGradient: 'linear-gradient(135deg, #0d0521 0%, #701a75 50%, #f43f5e 100%)',
+    thumbnailUrl: 'https://motionbgs.com/i/c/546x308/media/8980/lucys-apartment.3840x2160.jpg',
+    previewVideoUrl: 'https://motionbgs.com/media/8980/lucys-apartment.960x540.mp4',
+    videoUrl: 'https://motionbgs.com/media/8980/lucys-apartment.1920x1080.mp4',
+    fallbackUrls: ['https://motionbgs.com/dl/hd/8980', 'https://motionbgs.com/media/8980/lucys-apartment.960x540.mp4'],
+    fallbackShaderId: 'cyberpunk-grid',
     resolution: '1080p HD',
-    license: 'Pexels / CC0'
+    license: 'MotionBGs'
   },
 
   // Weltraum (2)
   {
-    id: 'online-space-milky-way',
-    name: 'Milky Way Star Timelapse',
-    category: 'Weltraum',
+    id: 'mb-10477',
+    name: 'Ghost of Night City',
+    category: 'Cyberpunk',
     type: 'online-video',
-    description: 'Drehende Milchstrasse und kristallklarer Nachthimmel in gestochen scharfer HD-Aufloesung.',
-    accentHint: '#6366f1',
-    previewGradient: 'linear-gradient(135deg, #020617 0%, #1e1b4b 48%, #4f46e5 80%, #38bdf8 100%)',
-    videoUrl: 'https://videos.pexels.com/video-files/857195/857195-hd_1920_1080_25fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2019/06/18/24541-343454486_large.mp4'
-    ],
-    fallbackShaderId: 'deep-space-nebula',
+    source: 'MotionBGs',
+    description: 'Atmosphaerische 4K-Cyberpunk-Szene mit Regen, Neon-Spiegelungen und animierter Beleuchtung.',
+    accentHint: '#38bdf8',
+    previewGradient: 'linear-gradient(135deg, #020617 0%, #1e1b4b 50%, #38bdf8 100%)',
+    thumbnailUrl: 'https://motionbgs.com/i/c/546x308/media/10477/talia-yang-ghost-of-night-city.3840x2160.jpg',
+    previewVideoUrl: 'https://motionbgs.com/media/10477/talia-yang-ghost-of-night-city.960x540.mp4',
+    videoUrl: 'https://motionbgs.com/media/10477/talia-yang-ghost-of-night-city.1920x1080.mp4',
+    fallbackUrls: ['https://motionbgs.com/dl/hd/10477', 'https://motionbgs.com/media/10477/talia-yang-ghost-of-night-city.960x540.mp4'],
+    fallbackShaderId: 'cyberpunk-grid',
     resolution: '1080p HD',
-    license: 'Pexels / CC0'
+    license: 'MotionBGs'
   },
   {
     id: 'online-space-earth-orbit',
@@ -273,10 +274,9 @@ const ONLINE_WALLPAPERS = [
     description: 'Majestaetischer Blick aus dem Orbit auf die blaue Atmosphaere und leuchtende Stadtlichter der Erde.',
     accentHint: '#38bdf8',
     previewGradient: 'linear-gradient(150deg, #010409 0%, #0c4a6e 52%, #0284c7 80%, #7dd3fc 100%)',
+    thumbnailUrl: 'https://images.pexels.com/videos/854261/free-video-854261.jpg?auto=compress&cs=tinysrgb&w=640',
     videoUrl: 'https://videos.pexels.com/video-files/854261/854261-hd_1920_1080_30fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2020/08/11/46965-449623750_large.mp4'
-    ],
+    fallbackUrls: [],
     fallbackShaderId: 'starfield-warp',
     resolution: '1080p HD',
     license: 'Pexels / CC0'
@@ -386,20 +386,21 @@ const ONLINE_WALLPAPERS = [
 
   // Lo-Fi (2)
   {
-    id: 'online-lofi-rainy-window',
-    name: 'Lo-Fi Cozy Rain Window',
+    id: 'mb-4200',
+    name: 'Cyberpunk Cityscape Rain',
     category: 'Lo-Fi',
     type: 'online-video',
-    description: 'Gemuettlicher Abendregen an der Fensterscheibe mit warmen Strassenlichtern zum Fokussieren.',
-    accentHint: '#fb923c',
-    previewGradient: 'linear-gradient(160deg, #120d1d 0%, #3b1d38 48%, #c2410c 80%, #fdba74 100%)',
-    videoUrl: 'https://videos.pexels.com/video-files/2491284/2491284-hd_1920_1080_24fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2020/09/14/49897-459858720_large.mp4'
-    ],
+    source: 'MotionBGs',
+    description: 'Dunkle futuristische Skyline mit sanftem Regen und leuchtenden Stadtlichtern.',
+    accentHint: '#38bdf8',
+    previewGradient: 'linear-gradient(160deg, #120d1d 0%, #1e293b 48%, #38bdf8 100%)',
+    thumbnailUrl: 'https://motionbgs.com/i/c/546x308/media/4200/cyberpunk-cityscape.jpg',
+    previewVideoUrl: 'https://motionbgs.com/media/4200/cyberpunk-cityscape.960x540.mp4',
+    videoUrl: 'https://motionbgs.com/media/4200/cyberpunk-cityscape.1920x1080.mp4',
+    fallbackUrls: ['https://motionbgs.com/dl/hd/4200', 'https://motionbgs.com/media/4200/cyberpunk-cityscape.960x540.mp4'],
     fallbackShaderId: 'midnight-rain',
     resolution: '1080p HD',
-    license: 'Pexels / CC0'
+    license: 'MotionBGs'
   },
   {
     id: 'online-lofi-sunset-clouds',
@@ -409,15 +410,25 @@ const ONLINE_WALLPAPERS = [
     description: 'Sanft gleitende Abendwolken in Pastell-Orange, Rosa und Daemmerungs-Violett.',
     accentHint: '#f97316',
     previewGradient: 'linear-gradient(180deg, #1e1338 0%, #7c2d68 44%, #f97316 78%, #fde047 100%)',
+    thumbnailUrl: 'https://images.pexels.com/videos/855029/free-video-855029.jpg?auto=compress&cs=tinysrgb&w=640',
     videoUrl: 'https://videos.pexels.com/video-files/855029/855029-hd_1920_1080_30fps.mp4',
-    fallbackUrls: [
-      'https://cdn.pixabay.com/video/2019/11/04/28710-371510539_large.mp4'
-    ],
+    fallbackUrls: [],
     fallbackShaderId: 'lofi-sunset',
     resolution: '1080p HD',
     license: 'Pexels / CC0'
   }
 ];
+
+// Auto-enrich Pexels curated entries with verified real thumbnailUrl
+for (const wp of ONLINE_WALLPAPERS) {
+  if (!wp.thumbnailUrl && wp.videoUrl && wp.videoUrl.includes('videos.pexels.com/video-files/')) {
+    const m = wp.videoUrl.match(/video-files\/(\d+)\//);
+    if (m && m[1] !== '4990231') {
+      wp.thumbnailUrl = `https://images.pexels.com/videos/${m[1]}/free-video-${m[1]}.jpg?auto=compress&cs=tinysrgb&w=640`;
+    }
+  }
+  if (!wp.source) wp.source = 'Pexels HD';
+}
 
 function getDefaultUserDataDir() {
   if (process.env.APPDATA) {
@@ -783,13 +794,17 @@ function downloadSingleUrl(targetUrl, destPath, options = {}) {
       }
 
       const client = parsedUrl.protocol === 'http:' ? http : https;
+      const reqHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
+        Accept: 'video/mp4,video/webm,image/*,*/*;q=0.8'
+      };
+      if (parsedUrl.hostname.includes('motionbgs.com')) {
+        reqHeaders.Referer = 'https://motionbgs.com/';
+      }
       const req = client.get(
         parsedUrl,
         {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) DeskPulseStudio/1.0',
-            Accept: 'video/mp4,video/webm,video/*;q=0.9,*/*;q=0.5'
-          },
+          headers: reqHeaders,
           timeout: timeoutMs
         },
         (res) => {
@@ -926,11 +941,187 @@ function downloadSingleUrl(targetUrl, destPath, options = {}) {
   });
 }
 
+function getDownloadedManifestPath(userDataDir) {
+  return path.join(getCacheWallpapersDir(resolveUserDataDir(userDataDir)), 'downloaded-manifest.json');
+}
+
+function readDownloadedManifest(userDataDir) {
+  const p = getDownloadedManifestPath(userDataDir);
+  if (!fs.existsSync(p)) return [];
+  try {
+    const arr = JSON.parse(fs.readFileSync(p, 'utf8'));
+    return Array.isArray(arr) ? arr.filter((x) => x && x.id && x.filePath && fs.existsSync(x.filePath)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDownloadedItem(userDataDir, item, filePath) {
+  const list = readDownloadedManifest(userDataDir).filter((x) => x.id !== item.id);
+  list.unshift({
+    ...item,
+    cached: true,
+    filePath,
+    savedAt: Date.now()
+  });
+  try {
+    writeJsonAtomic(getDownloadedManifestPath(userDataDir), list.slice(0, 80));
+  } catch {}
+}
+
+function fetchTextFollow(targetUrl, maxRedirects = 5, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const go = (url, hops) => {
+      if (hops > maxRedirects) return reject(new Error('Zu viele Weiterleitungen'));
+      let parsed;
+      try { parsed = new URL(url); } catch (e) { return reject(e); }
+      const client = parsed.protocol === 'http:' ? http : https;
+      const req = client.get(parsed, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
+          Accept: 'text/html,application/json,*/*;q=0.8'
+        },
+        timeout: timeoutMs
+      }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
+          return go(new URL(res.headers.location, parsed).href, hops + 1);
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode}`));
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => resolve({ url: parsed.href, body }));
+      });
+      req.on('timeout', () => req.destroy(new Error('Timeout')));
+      req.on('error', reject);
+    };
+    go(targetUrl, 0);
+  });
+}
+
+const MB_CATEGORY_ACCENTS = {
+  cyberpunk: '#f43f5e',
+  anime: '#a855f7',
+  gaming: '#22c55e',
+  cars: '#f97316',
+  space: '#6366f1',
+  nature: '#10b981',
+  lofi: '#fb923c',
+  'sci-fi': '#38bdf8',
+  abstract: '#ec4899',
+  dark: '#94a3b8'
+};
+
+function parseMotionBgsHtml(html, categoryLabel = 'Live') {
+  const items = [];
+  const seen = new Set();
+  // Match anchor cards linking to /<slug> containing /media/<id>/<file>.jpg
+  const cardRe = /<a[^>]*title="([^"]+)"[^>]*href=\/?([a-z0-9-]+)[^>]*>([\s\S]{0,1400}?)<\/a>/gi;
+  let m;
+  while ((m = cardRe.exec(html)) !== null) {
+    const rawTitle = m[1].replace(/\s*live\s+wallpaper\s*$/i, '').trim();
+    const slug = m[2].trim();
+    const inner = m[3];
+    const mediaMatch = inner.match(/\/media\/(\d+)\/([^"'\s<>]+\.(?:jpg|jpeg|png))(?:\.webp)?/i);
+    if (!mediaMatch) continue;
+    const mediaId = mediaMatch[1];
+    const imgFile = mediaMatch[2];
+    const id = `mb-${mediaId}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const baseSlug = imgFile.replace(/\.(?:3840x2160|1920x1080|2560x1440)?\.(?:jpg|jpeg|png)$/i, '');
+    const is4k = /3840x2160/i.test(imgFile) || /4K/i.test(inner);
+    const catKey = String(categoryLabel || 'cyberpunk').toLowerCase();
+    items.push({
+      id,
+      name: rawTitle || slug.replace(/-/g, ' '),
+      category: categoryLabel,
+      type: 'online-video',
+      source: 'MotionBGs',
+      resolution: is4k ? '4K / 1080p HD' : '1080p HD',
+      description: 'Animiertes Live-Wallpaper (Hover fuer Vorschau, Klick fuer HD-Download)',
+      accentHint: MB_CATEGORY_ACCENTS[catKey] || '#38bdf8',
+      thumbnailUrl: `https://motionbgs.com/i/c/546x308/media/${mediaId}/${imgFile}`,
+      previewVideoUrl: `https://motionbgs.com/media/${mediaId}/${baseSlug}.960x540.mp4`,
+      videoUrl: `https://motionbgs.com/media/${mediaId}/${baseSlug}.1920x1080.mp4`,
+      fallbackUrls: [
+        `https://motionbgs.com/dl/hd/${mediaId}`,
+        `https://motionbgs.com/media/${mediaId}/${baseSlug}.960x540.mp4`
+      ],
+      fallbackShaderId: catKey === 'space' ? 'deep-space-nebula' : (catKey === 'nature' ? 'bioluminescent-ocean' : 'cyberpunk-grid')
+    });
+    if (items.length >= 24) break;
+  }
+  return items;
+}
+
+async function browseOnlineWallpapers({ source = 'motionbgs', category = 'cyberpunk', query = '', page = 1 } = {}) {
+  const safeQuery = String(query || '').trim();
+  const safeCat = String(category || 'cyberpunk').trim().toLowerCase();
+  const safePage = Math.max(1, Number(page) || 1);
+
+  if (source === 'wallhaven') {
+    const q = encodeURIComponent(safeQuery || safeCat || 'cyberpunk');
+    const url = `https://wallhaven.cc/api/v1/search?q=${q}&categories=111&purity=100&atleast=1920x1080&sorting=toplist&page=${safePage}`;
+    try {
+      const { body } = await fetchTextFollow(url, 4, 8000);
+      const parsed = JSON.parse(body);
+      const list = Array.isArray(parsed.data) ? parsed.data : [];
+      const items = list.slice(0, 24).map((d) => ({
+        id: `wh-${d.id}`,
+        name: `Wallhaven ${d.resolution || '4K'} #${d.id}`,
+        category: safeQuery || safeCat || '4K Online',
+        type: 'online-image',
+        source: 'Wallhaven 4K',
+        resolution: d.resolution || '4K UHD',
+        description: `Ultra-HD Hintergrund (${d.resolution || 'HD'}) · ${d.views || 0} Aufrufe`,
+        accentHint: (Array.isArray(d.colors) && d.colors[0]) || '#38bdf8',
+        thumbnailUrl: (d.thumbs && (d.thumbs.large || d.thumbs.original || d.thumbs.small)) || d.path,
+        imageUrl: d.path,
+        videoUrl: d.path,
+        fallbackShaderId: 'aurora-borealis'
+      }));
+      return { ok: true, source: 'wallhaven', items, page: safePage };
+    } catch (err) {
+      return { ok: false, source: 'wallhaven', items: [], error: err.message };
+    }
+  }
+
+  // Default: MotionBGs (Real animated MP4 live wallpapers!)
+  const slugTag = encodeURIComponent((safeQuery || safeCat || 'cyberpunk').toLowerCase().replace(/\s+/g, '-'));
+  const urlsToTry = safeQuery
+    ? [`https://motionbgs.com/tag:${slugTag}/`, `https://motionbgs.com/search?q=${encodeURIComponent(safeQuery)}`]
+    : [`https://motionbgs.com/tag:${slugTag}/`];
+
+  for (const url of urlsToTry) {
+    try {
+      const { body } = await fetchTextFollow(url, 5, 9000);
+      const items = parseMotionBgsHtml(body, safeQuery || safeCat);
+      if (items.length > 0) {
+        return { ok: true, source: 'motionbgs', items, page: safePage };
+      }
+    } catch {}
+  }
+
+  // Fallback to curated MotionBGs + Pexels videos if site search had no tag match
+  return {
+    ok: true,
+    source: 'motionbgs',
+    items: ONLINE_WALLPAPERS.filter((w) => w.thumbnailUrl),
+    page: safePage
+  };
+}
+
 async function downloadOnlineWallpaper(userDataDir, itemOrId, onProgress = null) {
   const resolvedUserData = resolveUserDataDir(userDataDir);
   const item =
     typeof itemOrId === 'string'
-      ? ONLINE_WALLPAPERS.find((w) => w.id === itemOrId)
+      ? (ONLINE_WALLPAPERS.find((w) => w.id === itemOrId) || readDownloadedManifest(resolvedUserData).find((w) => w.id === itemOrId))
       : itemOrId;
 
   if (!item || !item.id) {
@@ -943,8 +1134,19 @@ async function downloadOnlineWallpaper(userDataDir, itemOrId, onProgress = null)
     };
   }
 
-  const existingCached = getCachedFilePath(resolvedUserData, item.id);
+  const isImg = item.type === 'online-image';
+  const cacheDir = ensureDir(getCacheWallpapersDir(resolvedUserData));
+  const safeBase = sanitizeId(item.id);
+  const extFromUrl = isImg
+    ? ((String(item.imageUrl || item.videoUrl || '').match(/\.(png|webp|jpeg|jpg)(?:$|\?)/i) || [])[1] || 'jpg').toLowerCase()
+    : 'mp4';
+  const destPath = path.join(cacheDir, `${safeBase}.${extFromUrl}`);
+
+  const existingCached = fs.existsSync(destPath) && fs.statSync(destPath).size > 4096
+    ? destPath
+    : getCachedFilePath(resolvedUserData, item.id);
   if (existingCached) {
+    saveDownloadedItem(resolvedUserData, item, existingCached);
     if (typeof onProgress === 'function') {
       try {
         const size = fs.statSync(existingCached).size;
@@ -956,12 +1158,13 @@ async function downloadOnlineWallpaper(userDataDir, itemOrId, onProgress = null)
       cached: true,
       filePath: existingCached,
       fallbackShaderId: item.fallbackShaderId || 'aurora-borealis',
-      item
+      item: { ...item, cached: true, filePath: existingCached }
     };
   }
 
   const candidateUrls = [];
-  if (item.videoUrl) candidateUrls.push(item.videoUrl);
+  if (item.imageUrl && isImg) candidateUrls.push(item.imageUrl);
+  if (item.videoUrl && !candidateUrls.includes(item.videoUrl)) candidateUrls.push(item.videoUrl);
   if (Array.isArray(item.fallbackUrls)) {
     for (const u of item.fallbackUrls) {
       if (u && !candidateUrls.includes(u)) candidateUrls.push(u);
@@ -974,30 +1177,29 @@ async function downloadOnlineWallpaper(userDataDir, itemOrId, onProgress = null)
       cached: false,
       filePath: null,
       fallbackShaderId: item.fallbackShaderId || 'aurora-borealis',
-      error: 'Keine Video-URL hinterlegt.',
+      error: 'Keine Medien-URL hinterlegt.',
       item
     };
   }
 
-  const cacheDir = ensureDir(getCacheWallpapersDir(resolvedUserData));
-  const destPath = path.join(cacheDir, `${sanitizeId(item.id)}.mp4`);
   let lastError = 'Download fehlgeschlagen.';
 
   for (const candidateUrl of candidateUrls) {
     try {
       const res = await downloadSingleUrl(candidateUrl, destPath, {
         maxRedirects: 6,
-        timeoutMs: 25000,
+        timeoutMs: 30000,
         onProgress,
         itemId: item.id
       });
+      saveDownloadedItem(resolvedUserData, item, res.filePath);
       return {
         ok: true,
         cached: false,
         filePath: res.filePath,
         sizeBytes: res.sizeBytes,
         fallbackShaderId: item.fallbackShaderId || 'aurora-borealis',
-        item
+        item: { ...item, cached: true, filePath: res.filePath }
       };
     } catch (err) {
       lastError = err && err.message ? err.message : String(err);
@@ -1054,8 +1256,11 @@ function getWallpaperCatalog(userDataDir) {
     };
   });
 
+  const downloadedExtra = readDownloadedManifest(resolvedUserData).filter(
+    (d) => !online.some((o) => o.id === d.id)
+  );
   const custom = listCustomWallpapers(resolvedUserData);
-  return [...shaders, ...online, ...custom];
+  return [...downloadedExtra, ...online, ...shaders, ...custom];
 }
 
 function getWallpaperById(userDataDir, id) {
@@ -1071,6 +1276,7 @@ module.exports = {
   SUPPORTED_IMAGE_EXTENSIONS,
   BUILT_IN_SHADERS,
   ONLINE_WALLPAPERS,
+  browseOnlineWallpapers,
   getDefaultUserDataDir,
   getWallpapersDir,
   getCustomWallpapersDir,

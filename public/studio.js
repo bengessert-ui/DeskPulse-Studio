@@ -853,10 +853,29 @@ function renderState(state) {
 // DESKPULSE 2.0 MODULES STUDIO CONTROLLERS
 // =========================================================================
 let wpCatalogData = { categories: [], items: [] };
-let wpActiveCategory = 'Alle';
+let wpOnlineItems = [];
+let wpOnlineLoading = false;
+let wpActiveSource = 'motionbgs'; // 'motionbgs' | 'wallhaven' | 'curated' | 'shaders' | 'custom'
+let wpActiveCategory = 'cyberpunk';
+let wpSearchQuery = '';
+let wpMonitorsList = [];
+let wpTargetMonitorId = 'all'; // 'all' or specific displayId
 let snapLayoutsCache = null;
 let lastAiSortPlan = null;
 let lastPhoneStatus = null;
+
+const MOTIONBGS_TAGS = [
+  { id: 'cyberpunk', label: 'Cyberpunk' },
+  { id: 'anime', label: 'Anime' },
+  { id: 'gaming', label: 'Gaming' },
+  { id: 'cars', label: 'Autos' },
+  { id: 'space', label: 'Weltraum' },
+  { id: 'nature', label: 'Natur' },
+  { id: 'lofi', label: 'Lo-Fi' },
+  { id: 'sci-fi', label: 'Sci-Fi' },
+  { id: 'abstract', label: 'Abstract' },
+  { id: 'dark', label: 'Dark / OLED' }
+];
 
 function setElChecked(id, val) {
   const el = document.getElementById(id);
@@ -888,11 +907,10 @@ function syncV2ModulesUi(state) {
 
   // Live Wallpaper & Visualizer & Auto-Theme
   setElChecked('chkWpEnabled', s.liveWallpaperEnabled);
-  setElVal('selWpMonitor', s.liveWallpaperMonitor || 'primary');
   setElChecked('chkWpPauseFs', s.liveWallpaperPauseFullscreen !== false);
   setElChecked('chkVizEnabled', s.audioVisualizerEnabled);
   setElVal('selVizStyle', s.audioVisualizerStyle || 'bars');
-  const vizPct = Math.round((s.audioVisualizerOpacity ?? 0.78) * 100);
+  const vizPct = Math.round((s.audioVisualizerOpacity ?? 0.85) * 100);
   setElVal('slVizOpacity', vizPct);
   const valVizOp = document.getElementById('valVizOpacity');
   if (valVizOp) valVizOp.textContent = `${vizPct}%`;
@@ -933,38 +951,165 @@ function syncV2ModulesUi(state) {
   renderFenceRulesList(state);
 }
 
-// --- Live Wallpaper Gallery ---
-async function loadWallpaperCatalog() {
-  if (!window.deskpulse.wallpaperGetCatalog) return;
-  wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
+// --- Live Wallpaper Gallery (Per-Monitor + Online MotionBGs/Wallhaven Browser) ---
+async function loadWallpaperMonitors() {
+  if (!window.deskpulse.wallpaperGetMonitors) return;
+  wpMonitorsList = await window.deskpulse.wallpaperGetMonitors();
+  renderWallpaperMonitors();
+}
+
+function renderWallpaperMonitors() {
+  const grid = document.getElementById('wpMonitorsGrid');
+  const btnAll = document.getElementById('btnWpTargetAll');
+  if (btnAll) {
+    btnAll.className = wpTargetMonitorId === 'all' ? 'btn btn-primary' : 'btn';
+  }
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (const mon of wpMonitorsList || []) {
+    const isTarget = wpTargetMonitorId === mon.id;
+    const card = document.createElement('div');
+    card.className = 'wp-mon-card' + (isTarget ? ' targeted' : '');
+
+    const head = document.createElement('div');
+    head.className = 'wp-mon-head';
+    const title = document.createElement('strong');
+    title.style.fontSize = '12.5px';
+    title.textContent = mon.label;
+
+    const sw = document.createElement('label');
+    sw.className = 'switch';
+    sw.onclick = (e) => e.stopPropagation();
+    const inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.checked = !!mon.enabled;
+    inp.onchange = async () => {
+      await window.deskpulse.wallpaperToggleMonitor(mon.id, inp.checked);
+      await loadWallpaperMonitors();
+      showToast(inp.checked ? `Live-Wallpaper auf ${mon.label} aktiviert` : `Live-Wallpaper auf ${mon.label} aus`);
+    };
+    const sl = document.createElement('span');
+    sl.className = 'switch-slider';
+    sw.append(inp, sl);
+    head.append(title, sw);
+
+    const sub = document.createElement('div');
+    sub.style.fontSize = '11px';
+    sub.style.color = '#94a3b8';
+    sub.textContent = `${mon.width}×${mon.height}px · ${isTarget ? '🎯 Ausgewähltes Ziel' : 'Klicken zum Zuweisen'}`;
+
+    card.onclick = () => {
+      wpTargetMonitorId = wpTargetMonitorId === mon.id ? 'all' : mon.id;
+      renderWallpaperMonitors();
+      renderWallpaperGallery();
+    };
+    card.append(head, sub);
+    grid.appendChild(card);
+  }
+}
+
+async function fetchOnlineWallpapers() {
+  if (!window.deskpulse.wallpaperBrowseOnline) return;
+  wpOnlineLoading = true;
   renderWallpaperGallery();
+  try {
+    const res = await window.deskpulse.wallpaperBrowseOnline({
+      source: wpActiveSource,
+      category: wpActiveCategory,
+      query: wpSearchQuery
+    });
+    wpOnlineItems = (res && Array.isArray(res.items)) ? res.items : [];
+  } catch {
+    wpOnlineItems = [];
+  } finally {
+    wpOnlineLoading = false;
+    renderWallpaperGallery();
+  }
+}
+
+async function loadWallpaperCatalog() {
+  await loadWallpaperMonitors();
+  if (window.deskpulse.wallpaperGetCatalog) {
+    wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
+  }
+  if ((wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') && !wpOnlineItems.length && !wpOnlineLoading) {
+    await fetchOnlineWallpapers();
+  } else {
+    renderWallpaperGallery();
+  }
 }
 
 function renderWallpaperGallery() {
+  const srcBar = document.getElementById('wpSourceBar');
+  const searchRow = document.getElementById('wpSearchRow');
   const catBar = document.getElementById('wpCatBar');
   const grid = document.getElementById('wpGalleryGrid');
-  if (!catBar || !grid || !wpCatalogData.items.length) return;
+  if (!catBar || !grid) return;
 
-  catBar.innerHTML = '';
-  for (const cat of wpCatalogData.categories || ['Alle']) {
-    const pill = document.createElement('button');
-    pill.className = 'wp-cat-pill' + (wpActiveCategory === cat ? ' active' : '');
-    pill.textContent = cat;
-    pill.onclick = () => {
-      wpActiveCategory = cat;
-      renderWallpaperGallery();
-    };
-    catBar.appendChild(pill);
+  if (srcBar) {
+    srcBar.querySelectorAll('.wp-cat-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.source === wpActiveSource);
+    });
+  }
+  if (searchRow) {
+    searchRow.style.display = (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') ? 'flex' : 'none';
   }
 
-  const activeId = appState?.settings?.liveWallpaperId || '';
-  const items = wpActiveCategory === 'Alle'
-    ? wpCatalogData.items
-    : wpCatalogData.items.filter((i) => i.category === wpActiveCategory);
+  // Category pills per source
+  catBar.innerHTML = '';
+  if (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') {
+    for (const tag of MOTIONBGS_TAGS) {
+      const pill = document.createElement('button');
+      pill.className = 'wp-cat-pill' + (wpActiveCategory === tag.id && !wpSearchQuery ? ' active' : '');
+      pill.textContent = tag.label;
+      pill.onclick = () => {
+        wpActiveCategory = tag.id;
+        wpSearchQuery = '';
+        const inp = document.getElementById('inpWpSearch');
+        if (inp) inp.value = '';
+        fetchOnlineWallpapers();
+      };
+      catBar.appendChild(pill);
+    }
+  } else if (wpActiveSource === 'curated') {
+    const cats = ['Alle', 'Cyberpunk', 'Anime', 'Gaming', 'Neon', 'Aurora', 'Weltraum', 'Natur', 'Lo-Fi', 'Abstract'];
+    for (const cat of cats) {
+      const pill = document.createElement('button');
+      pill.className = 'wp-cat-pill' + (wpActiveCategory === cat ? ' active' : '');
+      pill.textContent = cat;
+      pill.onclick = () => { wpActiveCategory = cat; renderWallpaperGallery(); };
+      catBar.appendChild(pill);
+    }
+  }
+
+  // Determine items to render
+  let items = [];
+  if (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') {
+    if (wpOnlineLoading) {
+      grid.innerHTML = '<div style="grid-column:1/-1; color:#7dd3fc; font-size:13px; padding:20px; text-align:center;">⏳ Lade Live-Wallpaper aus der Online-Bibliothek…</div>';
+      return;
+    }
+    items = wpOnlineItems;
+  } else if (wpActiveSource === 'curated') {
+    const all = (wpCatalogData.items || []).filter((i) => i.type === 'online-video' || i.type === 'online-image');
+    items = (wpActiveCategory === 'Alle' || !all.some((i) => i.category === wpActiveCategory))
+      ? all
+      : all.filter((i) => i.category === wpActiveCategory);
+  } else if (wpActiveSource === 'shaders') {
+    items = (wpCatalogData.items || []).filter((i) => i.type === 'shader');
+  } else if (wpActiveSource === 'custom') {
+    items = (wpCatalogData.items || []).filter((i) => i.type === 'custom-video' || i.type === 'custom-image');
+  }
+
+  const targetMonObj = wpTargetMonitorId !== 'all' ? (wpMonitorsList || []).find((m) => m.id === wpTargetMonitorId) : null;
+  const activeId = targetMonObj ? targetMonObj.wallpaperId : (appState?.settings?.liveWallpaperId || '');
+  const targetHint = targetMonObj ? targetMonObj.label : 'Alle aktiven Monitore';
 
   grid.innerHTML = '';
   if (!items.length) {
-    grid.innerHTML = '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:12px;">Noch keine Wallpaper in dieser Kategorie – nutze „Eigenes hochladen“ oben rechts!</div>';
+    grid.innerHTML = wpActiveSource === 'custom'
+      ? '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Noch keine eigenen Wallpaper hochgeladen – klicke oben auf „⬆️ Eigenes hochladen“ (.mp4, .webm, .gif, .jpg, .png).</div>'
+      : '<div style="grid-column:1/-1; color:#94a3b8; font-size:12.5px; padding:16px;">Keine Treffer gefunden – probiere einen anderen Suchbegriff oder wähle eine andere Kategorie.</div>';
     return;
   }
 
@@ -977,17 +1122,56 @@ function renderWallpaperGallery() {
     prev.className = 'wp-preview';
     prev.style.background = item.previewGradient || `linear-gradient(135deg, #0f172a, ${item.accentHint || '#38bdf8'})`;
 
+    // Real thumbnail image for online & custom wallpapers
+    const thumbSrc = item.thumbnailUrl || (item.type === 'custom-image' && item.filePath ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '');
+    if (thumbSrc) {
+      const img = document.createElement('img');
+      img.className = 'wp-thumb-img';
+      img.src = thumbSrc;
+      img.loading = 'lazy';
+      img.alt = item.name || '';
+      img.onerror = () => img.remove();
+      prev.appendChild(img);
+    }
+
+    // Hover live-video preview for animated videos!
+    const hoverVidSrc = item.previewVideoUrl || (item.type === 'custom-video' && item.filePath ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '') || (item.cached && item.filePath && item.type === 'online-video' ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '');
+    if (hoverVidSrc) {
+      let vidEl = null;
+      card.addEventListener('mouseenter', () => {
+        if (!vidEl) {
+          vidEl = document.createElement('video');
+          vidEl.className = 'wp-hover-vid';
+          vidEl.muted = true;
+          vidEl.loop = true;
+          vidEl.playsInline = true;
+          vidEl.preload = 'none';
+          vidEl.src = hoverVidSrc;
+          prev.appendChild(vidEl);
+        }
+        vidEl.play().then(() => vidEl && vidEl.classList.add('playing')).catch(() => {});
+      });
+      card.addEventListener('mouseleave', () => {
+        if (vidEl) {
+          vidEl.pause();
+          vidEl.classList.remove('playing');
+        }
+      });
+    }
+
     const typeLabel = item.type === 'shader'
       ? '⚡ 60fps Shader'
       : item.type === 'online-video'
-        ? (item.cached ? '✓ Online HD (Lokal)' : '☁️ Online HD')
-        : '📁 Eigenes Medium';
+        ? (item.cached ? '✓ HD Video (Lokal)' : `🎬 ${item.resolution || 'HD Video'}`)
+        : item.type === 'online-image'
+          ? `🖼️ ${item.resolution || '4K Bild'}`
+          : '📁 Eigenes Medium';
     const b1 = document.createElement('span');
     b1.className = 'wp-pill-badge';
     b1.textContent = typeLabel;
     const b2 = document.createElement('span');
     b2.className = 'wp-pill-badge';
-    b2.textContent = item.category || 'Live';
+    b2.textContent = item.source || item.category || 'Live';
     prev.append(b1, b2);
 
     const meta = document.createElement('div');
@@ -995,22 +1179,26 @@ function renderWallpaperGallery() {
     const st = document.createElement('strong');
     st.textContent = item.name;
     const sp = document.createElement('span');
-    sp.textContent = item.description || '';
+    sp.textContent = item.description || `${item.source || 'Online'} · Ziel: ${targetHint}`;
     meta.append(st, sp);
 
     const acts = document.createElement('div');
     acts.className = 'wp-actions';
     const useBtn = document.createElement('button');
     useBtn.className = isCurrent ? 'btn btn-primary' : 'btn';
-    useBtn.textContent = isCurrent ? '✓ Aktiv' : 'Aktivieren';
+    useBtn.textContent = isCurrent ? '✓ Aktiv' : (targetMonObj ? `Auf ${targetMonObj.posLabel}` : 'Aktivieren');
     useBtn.onclick = async (e) => {
       e.stopPropagation();
       useBtn.disabled = true;
-      useBtn.textContent = item.type === 'online-video' && !item.cached ? 'Lädt...' : 'Startet...';
+      useBtn.textContent = (item.type === 'online-video' || item.type === 'online-image') && !item.cached ? 'Lädt HD…' : 'Startet…';
       try {
-        const res = await window.deskpulse.wallpaperSelect(item.id);
-        await loadWallpaperCatalog();
-        showToast(res && res.fallback ? 'Offline-Fallback: Shader gestartet' : `Live-Wallpaper „${item.name}“ aktiv!`);
+        const res = await window.deskpulse.wallpaperSelect(item, wpTargetMonitorId);
+        await loadWallpaperMonitors();
+        if (window.deskpulse.wallpaperGetCatalog) {
+          wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
+        }
+        renderWallpaperGallery();
+        showToast(res && res.fallback ? 'Offline-Fallback: Shader gestartet' : `„${item.name}“ auf ${targetHint} aktiv!`);
       } finally {
         useBtn.disabled = false;
       }
@@ -1037,20 +1225,48 @@ function renderWallpaperGallery() {
   }
 }
 
+document.getElementById('btnWpTargetAll')?.addEventListener('click', () => {
+  wpTargetMonitorId = 'all';
+  renderWallpaperMonitors();
+  renderWallpaperGallery();
+});
+
+document.querySelectorAll('#wpSourceBar .wp-cat-pill').forEach((btn) => {
+  btn.onclick = () => {
+    wpActiveSource = btn.dataset.source;
+    wpSearchQuery = '';
+    const inp = document.getElementById('inpWpSearch');
+    if (inp) inp.value = '';
+    if (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') {
+      if (!MOTIONBGS_TAGS.some((t) => t.id === wpActiveCategory)) wpActiveCategory = 'cyberpunk';
+      fetchOnlineWallpapers();
+    } else {
+      wpActiveCategory = 'Alle';
+      renderWallpaperGallery();
+    }
+  };
+});
+
+document.getElementById('btnWpSearch')?.addEventListener('click', () => {
+  const inp = document.getElementById('inpWpSearch');
+  wpSearchQuery = (inp?.value || '').trim();
+  fetchOnlineWallpapers();
+});
+document.getElementById('inpWpSearch')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btnWpSearch')?.click();
+});
+
 // Wallpaper & Auto-Theme Event Bindings
 document.getElementById('chkWpEnabled')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ liveWallpaperEnabled: e.target.checked });
   showToast(e.target.checked ? 'Live-Wallpaper aktiviert' : 'Live-Wallpaper deaktiviert');
-});
-document.getElementById('selWpMonitor')?.addEventListener('change', (e) => {
-  window.deskpulse.updateSettings({ liveWallpaperMonitor: e.target.value });
 });
 document.getElementById('chkWpPauseFs')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ liveWallpaperPauseFullscreen: e.target.checked });
 });
 document.getElementById('chkVizEnabled')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ audioVisualizerEnabled: e.target.checked });
-  showToast(e.target.checked ? 'Audio-Visualizer aktiviert' : 'Audio-Visualizer deaktiviert');
+  showToast(e.target.checked ? 'Echtzeit-Audio-Visualizer aktiviert' : 'Audio-Visualizer deaktiviert');
 });
 document.getElementById('selVizStyle')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ audioVisualizerStyle: e.target.value });
@@ -1062,9 +1278,9 @@ document.getElementById('slVizOpacity')?.addEventListener('input', (e) => {
   queueSettingsUpdate({ audioVisualizerOpacity: v / 100 });
 });
 document.getElementById('btnWpUpload')?.addEventListener('click', async () => {
-  const res = await window.deskpulse.wallpaperImportCustom();
+  const res = await window.deskpulse.wallpaperImportCustom(wpTargetMonitorId);
   if (res && res.ok) {
-    wpActiveCategory = 'Eigene';
+    wpActiveSource = 'custom';
     await loadWallpaperCatalog();
     showToast(`„${res.item.name}“ hochgeladen & aktiviert!`);
   }

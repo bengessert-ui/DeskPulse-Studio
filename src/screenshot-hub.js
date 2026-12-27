@@ -20,8 +20,8 @@ const VIDEO_EXTENSIONS = new Set(['.mp4', '.mkv', '.webm']);
 const MEDIA_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS]);
 
 const THUMB_CACHE_MAX = 40;
-const THUMB_WIDTH = 220;
-const THUMB_JPEG_QUALITY = 78;
+const THUMB_WIDTH = 420;
+const THUMB_JPEG_QUALITY = 88;
 const DEFAULT_SCAN_LIMIT = 24;
 const DEFAULT_WATCH_DEBOUNCE_MS = 800;
 const MAX_VIDEO_SUBDIRS = 60;
@@ -268,7 +268,7 @@ function formatSizeMb(bytes) {
 }
 
 /**
- * Generates or retrieves a cached JPEG thumbnail data-URL (220px width, quality 78)
+ * Generates or retrieves a cached JPEG thumbnail data-URL (420px width, quality 88)
  * using an LRU Map capped at 40 entries keyed by `<path>:<mtimeMs>`.
  *
  * @param {string} filePath
@@ -325,8 +325,10 @@ function clearThumbnailCache() {
  * Scans discovered capture folders and returns the latest screenshots and video clips
  * sorted newest-first (`mtimeMs` descending).
  *
- * @param {string[]} [customDirs=[]]
- * @param {number} [limit=24]
+ * Accepts either `(customDirs, limit)` or `({ customDirs, limit })`.
+ *
+ * @param {string[] | { customDirs?: string[], limit?: number } | number} [arg1=[]]
+ * @param {number} [arg2=24]
  * @returns {{
  *   items: Array<
  *     | { id: string, name: string, path: string, kind: 'image', ext: string, sizeMb: number, mtimeMs: number, folderName: string, thumb: string }
@@ -336,7 +338,20 @@ function clearThumbnailCache() {
  *   scannedAt: number
  * }}
  */
-function scanMediaCaptures(customDirs = [], limit = DEFAULT_SCAN_LIMIT) {
+function scanMediaCaptures(arg1 = [], arg2 = DEFAULT_SCAN_LIMIT) {
+  let customDirs = [];
+  let limit = DEFAULT_SCAN_LIMIT;
+
+  if (arg1 && typeof arg1 === 'object' && !Array.isArray(arg1)) {
+    customDirs = Array.isArray(arg1.customDirs) ? arg1.customDirs : [];
+    limit = arg1.limit !== undefined ? arg1.limit : DEFAULT_SCAN_LIMIT;
+  } else if (typeof arg1 === 'number') {
+    limit = arg1;
+  } else {
+    customDirs = Array.isArray(arg1) ? arg1 : [];
+    limit = arg2 !== undefined ? arg2 : DEFAULT_SCAN_LIMIT;
+  }
+
   const maxItems = Math.max(1, Math.min(200, Number(limit) || DEFAULT_SCAN_LIMIT));
   const folders = discoverCaptureFolders(customDirs);
   const seenFiles = new Set();

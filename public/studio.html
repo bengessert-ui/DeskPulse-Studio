@@ -12,7 +12,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v2.0 · Win11</span>
+        <span class="brand-tag">v2.1 · Win11</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -431,15 +431,15 @@
               </label>
             </div>
 
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Monitor-Auswahl</strong>
-                <span>Nur Hauptmonitor (spart Ressourcen) oder auf allen angeschlossenen Monitoren</span>
+            <div class="control-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <div class="control-label">
+                  <strong>🖥️ Gezielte Monitorauswahl (Pro Monitor einzeln steuerbar)</strong>
+                  <span>Aktiviere Live-Wallpaper pro Monitor per Schalter und klicke einen Monitor an, um ihm ein eigenes Wallpaper zuzuweisen</span>
+                </div>
+                <button class="btn" id="btnWpTargetAll" style="font-size:11.5px; padding:6px 11px;">Alle aktiven Monitore</button>
               </div>
-              <select id="selWpMonitor">
-                <option value="primary">Nur Hauptmonitor</option>
-                <option value="all">Alle Monitore</option>
-              </select>
+              <div class="wp-monitors-grid" id="wpMonitorsGrid"></div>
             </div>
 
             <div class="control-row">
@@ -455,8 +455,8 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Reaktiver Audio-Visualizer</strong>
-                <span>Zeigt pulsierende Musik-Balken, Wellen oder Ringe synchron zur Wiedergabe</span>
+                <strong>Reaktiver Echtzeit-Audio-Visualizer (WASAPI System-Audio)</strong>
+                <span>Reagiert live auf echte PC-Musik & Spiele (Spotify, Opera GX, YouTube, Discord, FxSound, Voicemeeter)</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkVizEnabled" />
@@ -526,8 +526,19 @@
             </div>
           </div>
 
-          <div class="section-title">Online- & Shader-Bibliothek (Klick zum Aktivieren)</div>
+          <div class="section-title">Online-Live-Wallpaper-Bibliothek (MotionBGs · Wallhaven 4K · Kuratiert · Shader)</div>
           <div id="wpDownloadStatus" style="font-size:12px; color:#7dd3fc; display:none;"></div>
+          <div class="wp-source-bar" id="wpSourceBar">
+            <button class="wp-cat-pill active" data-source="motionbgs">🔥 MotionBGs (Animierte Videos)</button>
+            <button class="wp-cat-pill" data-source="wallhaven">🖼️ Wallhaven (4K Bibliothek)</button>
+            <button class="wp-cat-pill" data-source="curated">🎬 Kuratierte HD-Loops</button>
+            <button class="wp-cat-pill" data-source="shaders">⚡ 60fps Shader</button>
+            <button class="wp-cat-pill" data-source="custom">📁 Eigene Uploads</button>
+          </div>
+          <div class="wp-search-row" id="wpSearchRow">
+            <input class="text-input" id="inpWpSearch" placeholder="Online suchen (z. B. anime, cyberpunk, cars, gaming, space, rain, nature)..." style="flex:1; min-width:220px;" />
+            <button class="btn btn-primary" id="btnWpSearch">🔍 Suchen</button>
+          </div>
           <div class="wp-cat-bar" id="wpCatBar"></div>
           <div class="wp-grid" id="wpGalleryGrid"></div>
         </section>
@@ -654,8 +665,8 @@
           <div class="panel-box">
             <div class="control-row">
               <div class="control-label">
-                <strong>📱 Smartphone-Sync (Lokales WLAN – 0% Cloud)</strong>
-                <span>QR-Code scannen für geteilte Zwischenablage, kabellosen Datei-/Foto-Drop, Medien-Fernbedienung & Handy anklingeln</span>
+                <strong>📱 Smartphone-Sync (Lokales WLAN – inkl. Android-App .apk Download)</strong>
+                <span>QR-Code scannen öffnet die Sync-Seite mit direktem 1-Klick-Download für die DeskPulse Android-APK, Zwischenablage, Datei-Drop & Handy anklingeln</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkPhoneSyncEnabled" />

@@ -1,11 +1,12 @@
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { PhoneSyncServer } = require('./phone-sync');
 const {
   WALLPAPER_CATEGORIES,
   getWallpaperCatalog,
   getWallpaperById,
+  browseOnlineWallpapers,
   importCustomWallpaper,
   deleteCustomWallpaper,
   downloadOnlineWallpaper,
@@ -88,6 +89,8 @@ function createModulesManager(ctx) {
   let phoneSyncServer = null;
   const wallpaperWindows = new Map(); // displayId -> BrowserWindow
   let wallpaperPaused = false;
+  let audioMeterProc = null;
+  let voiceProc = null;
   let autoThemeTimer = null;
   let folderPortalManager = null;
   let desktopRulesWatcher = null;
@@ -236,30 +239,127 @@ function createModulesManager(ctx) {
   }
 
   // =========================================================================
-  // 3. LIVE-WALLPAPER & REACTIVE AUDIO-VISUALIZER
+  // 3. LIVE-WALLPAPER (PER-MONITOR) & REAL COREAUDIO VISUALIZER
   // =========================================================================
-  function buildWallpaperPayload() {
+  function getSortedDisplays() {
+    const primary = screen.getPrimaryDisplay();
+    const all = screen.getAllDisplays().slice().sort((a, b) => (a.bounds.x - b.bounds.x) || (a.bounds.y - b.bounds.y));
+    return all.map((d, idx) => {
+      const isPrimary = d.id === primary.id;
+      let posLabel = isPrimary ? 'Hauptmonitor' : (d.bounds.x < primary.bounds.x ? 'Links' : (d.bounds.x > primary.bounds.x ? 'Rechts' : `Monitor ${idx + 1}`));
+      return {
+        id: String(d.id),
+        index: idx + 1,
+        isPrimary,
+        label: `Monitor ${idx + 1} (${posLabel})`,
+        posLabel,
+        width: d.bounds.width,
+        height: d.bounds.height,
+        bounds: d.bounds,
+        scaleFactor: d.scaleFactor || 1,
+        display: d
+      };
+    });
+  }
+
+  function parseSelectedMonitorIds() {
+    const s = store.state.settings || {};
+    const raw = String(s.liveWallpaperSelectedMonitors || '').trim();
+    const displays = getSortedDisplays();
+    if (raw) {
+      const ids = raw.split(',').map((x) => x.trim()).filter(Boolean);
+      const valid = ids.filter((id) => displays.some((d) => d.id === id));
+      if (valid.length) return valid;
+    }
+    if (s.liveWallpaperMonitor === 'all') {
+      return displays.map((d) => d.id);
+    }
+    const prim = displays.find((d) => d.isPrimary) || displays[0];
+    return prim ? [prim.id] : [];
+  }
+
+  function parsePerMonitorWallpaperMap() {
+    const raw = String((store.state.settings && store.state.settings.liveWallpaperPerMonitorMap) || '').trim();
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getWallpaperIdForDisplay(dispId) {
+    const map = parsePerMonitorWallpaperMap();
+    const s = store.state.settings || {};
+    return map[String(dispId)] || s.liveWallpaperId || 'online-cyberpunk-tokyo-rain';
+  }
+
+  function buildWallpaperPayload(dispId = null) {
     const s = store.state.settings || {};
     const userDataDir = app.getPath('userData');
-    const wpId = s.liveWallpaperId || 'aurora-borealis';
+    const wpId = dispId ? getWallpaperIdForDisplay(dispId) : (s.liveWallpaperId || 'online-cyberpunk-tokyo-rain');
     const item = getWallpaperById(userDataDir, wpId) || getWallpaperById(userDataDir, 'aurora-borealis');
-    const payload = {
+    return {
       id: item ? item.id : 'aurora-borealis',
       type: item ? item.type : 'shader',
       shaderId: item && item.shaderId ? item.shaderId : (item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis'),
       fallbackShaderId: item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis',
       filePath: item && item.filePath ? item.filePath : '',
       videoUrl: item && item.filePath ? item.filePath : (item && item.videoUrl ? item.videoUrl : ''),
+      imageUrl: item && item.filePath ? item.filePath : (item && item.imageUrl ? item.imageUrl : ''),
       accentColor: s.accentColor || '#38bdf8',
-      dimOpacity: typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.12,
+      dimOpacity: typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.08,
       visualizerEnabled: !!s.audioVisualizerEnabled,
       visualizerStyle: s.audioVisualizerStyle || 'bars',
-      visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.78,
-      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.0,
+      visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.85,
+      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.25,
       paused: wallpaperPaused,
       mediaState: getLastMediaInfo()
     };
-    return payload;
+  }
+
+  function stopAudioMeter() {
+    if (audioMeterProc) {
+      try { audioMeterProc.kill(); } catch {}
+      audioMeterProc = null;
+    }
+  }
+
+  function syncAudioMeter() {
+    const s = store.state.settings || {};
+    const wantMeter = !!(s.deskPulseActive && s.liveWallpaperEnabled && s.audioVisualizerEnabled && !wallpaperPaused && wallpaperWindows.size > 0);
+    if (!wantMeter) {
+      stopAudioMeter();
+      return;
+    }
+    if (audioMeterProc && !audioMeterProc.killed) return;
+
+    const scriptPath = resolveHelperScript('audio-meter.ps1');
+    audioMeterProc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-ParentPid', String(process.pid), '-IntervalMs', '33'],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    let buf = '';
+    audioMeterProc.stdout.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      const latest = lines.filter((l) => l.trim().startsWith('{')).pop();
+      if (!latest) return;
+      try {
+        const lvl = JSON.parse(latest.trim());
+        for (const win of wallpaperWindows.values()) {
+          if (win && !win.isDestroyed()) {
+            win.webContents.send('wallpaper:audio-level', lvl);
+          }
+        }
+      } catch {}
+    });
+    audioMeterProc.on('exit', () => {
+      audioMeterProc = null;
+    });
   }
 
   async function pinWallpaperWin(win, display) {
@@ -279,6 +379,7 @@ function createModulesManager(ctx) {
   }
 
   async function destroyAllWallpapers() {
+    stopAudioMeter();
     for (const [dispId, win] of wallpaperWindows.entries()) {
       wallpaperWindows.delete(dispId);
       if (win && !win.isDestroyed()) {
@@ -303,12 +404,10 @@ function createModulesManager(ctx) {
       return;
     }
 
-    const displays = s.liveWallpaperMonitor === 'all'
-      ? screen.getAllDisplays()
-      : [screen.getPrimaryDisplay()];
-    const activeIds = new Set(displays.map((d) => String(d.id)));
+    const selectedIds = new Set(parseSelectedMonitorIds());
+    const displays = getSortedDisplays().filter((d) => selectedIds.has(d.id));
+    const activeIds = new Set(displays.map((d) => d.id));
 
-    // Remove wallpapers from displays no longer targeted
     for (const [dispId, win] of wallpaperWindows.entries()) {
       if (!activeIds.has(dispId)) {
         wallpaperWindows.delete(dispId);
@@ -323,9 +422,10 @@ function createModulesManager(ctx) {
       }
     }
 
-    const payload = buildWallpaperPayload();
-    for (const disp of displays) {
-      const dispKey = String(disp.id);
+    for (const dispInfo of displays) {
+      const disp = dispInfo.display;
+      const dispKey = dispInfo.id;
+      const payload = buildWallpaperPayload(dispKey);
       let win = wallpaperWindows.get(dispKey);
       if (!win || win.isDestroyed()) {
         win = new BrowserWindow({
@@ -345,6 +445,7 @@ function createModulesManager(ctx) {
           fullscreenable: false,
           hasShadow: false,
           show: false,
+          paintWhenInitiallyHidden: true,
           webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -357,14 +458,18 @@ function createModulesManager(ctx) {
 
         win.webContents.once('did-finish-load', async () => {
           if (win.isDestroyed()) return;
+          // Show inactive once so Chromium compositor wakes up (document.hidden -> false), then immediately pin behind SHELLDLL_DefView!
+          win.showInactive();
           await pinWallpaperWin(win, disp);
           if (!win.isDestroyed()) {
-            win.webContents.send('wallpaper:config', buildWallpaperPayload());
+            win.webContents.send('wallpaper:config', buildWallpaperPayload(dispKey));
           }
+          syncAudioMeter();
         });
 
         win.on('closed', () => {
           if (wallpaperWindows.get(dispKey) === win) wallpaperWindows.delete(dispKey);
+          syncAudioMeter();
         });
 
         win.loadFile(path.join(__dirname, '..', 'public', 'wallpaper.html'));
@@ -377,6 +482,7 @@ function createModulesManager(ctx) {
         }
       }
     }
+    syncAudioMeter();
   }
 
   function setWallpaperPaused(paused) {
@@ -389,6 +495,7 @@ function createModulesManager(ctx) {
         win.webContents.send('wallpaper:pause', wallpaperPaused);
       }
     }
+    syncAudioMeter();
   }
 
   function broadcastMediaToWallpapers(info) {
@@ -905,6 +1012,33 @@ function createModulesManager(ctx) {
       return res;
     });
 
+    ipcMain.handle('ai:voice-listen', (_e, timeoutSec = 9) => {
+      return new Promise((resolve) => {
+        if (voiceProc) {
+          try { voiceProc.kill(); } catch {}
+          voiceProc = null;
+        }
+        const scriptPath = resolveHelperScript('voice-helper.ps1');
+        const sec = Math.max(4, Math.min(15, Number(timeoutSec) || 9));
+        voiceProc = execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-TimeoutSeconds', String(sec), '-Culture', 'de-DE'],
+          { windowsHide: true, timeout: (sec + 5) * 1000, maxBuffer: 1024 * 1024 },
+          (err, stdout) => {
+            voiceProc = null;
+            const raw = String(stdout || '').trim();
+            if (raw) {
+              try {
+                const start = raw.indexOf('{');
+                return resolve(JSON.parse(start >= 0 ? raw.slice(start) : raw));
+              } catch {}
+            }
+            resolve({ ok: false, error: err ? 'Spracherkennung abgebrochen.' : 'Keine Sprache erkannt.' });
+          }
+        );
+      });
+    });
+
     ipcMain.handle('ai:classify-desktop', () => {
       const desktopItems = scanDesktopItems();
       return classifyDesktopItems(desktopItems, store.state.fences || []);
@@ -970,54 +1104,108 @@ function createModulesManager(ctx) {
       });
     });
 
-    // 3. Live Wallpaper & Visualizer IPCs
+    // 3. Live Wallpaper, Per-Monitor & Online Library IPCs
     ipcMain.handle('wallpaper:catalog', () => {
       const items = getWallpaperCatalog(app.getPath('userData'));
       return { categories: WALLPAPER_CATEGORIES, items };
     });
 
-    ipcMain.handle('wallpaper:select', async (_e, wallpaperId) => {
+    ipcMain.handle('wallpaper:monitors', () => {
+      const selected = new Set(parseSelectedMonitorIds());
+      const perMap = parsePerMonitorWallpaperMap();
+      const defaultId = (store.state.settings && store.state.settings.liveWallpaperId) || 'online-cyberpunk-tokyo-rain';
+      return getSortedDisplays().map((d) => ({
+        id: d.id,
+        index: d.index,
+        isPrimary: d.isPrimary,
+        label: d.label,
+        posLabel: d.posLabel,
+        width: d.width,
+        height: d.height,
+        enabled: selected.has(d.id),
+        wallpaperId: perMap[d.id] || defaultId
+      }));
+    });
+
+    ipcMain.handle('wallpaper:browse-online', async (_e, opts = {}) => {
+      if (typeof browseOnlineWallpapers !== 'function') {
+        return { ok: false, items: [], error: 'Online-Browser nicht verfügbar' };
+      }
+      return browseOnlineWallpapers(opts || {});
+    });
+
+    ipcMain.handle('wallpaper:toggle-monitor', async (_e, monitorId, enabled) => {
+      const idStr = String(monitorId || '');
+      const selected = new Set(parseSelectedMonitorIds());
+      if (enabled) selected.add(idStr);
+      else selected.delete(idStr);
+      const nextList = Array.from(selected);
+      store.updateSettings({
+        liveWallpaperSelectedMonitors: nextList.join(','),
+        liveWallpaperEnabled: nextList.length > 0 ? store.state.settings.liveWallpaperEnabled : false
+      });
+      await syncWallpaperWindows(true);
+      broadcastState();
+      return nextList;
+    });
+
+    ipcMain.handle('wallpaper:select', async (_e, wallpaperIdOrItem, targetMonitorId = 'all') => {
       const userDataDir = app.getPath('userData');
-      const item = getWallpaperById(userDataDir, wallpaperId);
+      const isObj = wallpaperIdOrItem && typeof wallpaperIdOrItem === 'object';
+      const wpId = isObj ? wallpaperIdOrItem.id : String(wallpaperIdOrItem || '');
+      let item = getWallpaperById(userDataDir, wpId) || (isObj ? wallpaperIdOrItem : null);
       if (!item) return { ok: false, error: 'Wallpaper nicht gefunden.' };
 
-      if (item.type === 'online-video' && !item.cached) {
+      if ((item.type === 'online-video' || item.type === 'online-image') && !item.cached) {
         const dl = await downloadOnlineWallpaper(userDataDir, item, (prog) => {
           sendToAllUiWindows('wallpaper:download-progress', prog);
         });
         if (!dl || !dl.ok) {
-          // Graceful fallback to matching shader if offline
-          store.updateSettings({
-            liveWallpaperEnabled: true,
-            liveWallpaperId: item.fallbackShaderId || 'aurora-borealis'
-          });
+          const fallbackId = item.fallbackShaderId || 'cyberpunk-grid';
+          store.updateSettings({ liveWallpaperEnabled: true, liveWallpaperId: fallbackId });
           await syncWallpaperWindows(false);
           broadcastState();
           return { ok: true, fallback: true, error: dl ? dl.error : 'Offline-Fallback' };
         }
+        item = getWallpaperById(userDataDir, item.id) || { ...item, cached: true, filePath: dl.filePath };
       }
 
-      store.updateSettings({
-        liveWallpaperEnabled: true,
-        liveWallpaperId: item.id
-      });
+      const patch = { liveWallpaperEnabled: true };
+      const selected = new Set(parseSelectedMonitorIds());
+      const perMap = parsePerMonitorWallpaperMap();
+
+      if (targetMonitorId && targetMonitorId !== 'all') {
+        const monKey = String(targetMonitorId);
+        selected.add(monKey);
+        perMap[monKey] = item.id;
+        patch.liveWallpaperSelectedMonitors = Array.from(selected).join(',');
+        patch.liveWallpaperPerMonitorMap = JSON.stringify(perMap);
+        patch.liveWallpaperId = item.id;
+      } else {
+        patch.liveWallpaperId = item.id;
+        for (const monKey of selected) {
+          perMap[monKey] = item.id;
+        }
+        patch.liveWallpaperPerMonitorMap = JSON.stringify(perMap);
+      }
+
+      store.updateSettings(patch);
       await syncWallpaperWindows(false);
       if (store.state.settings.autoThemeWallpaperSync) {
         runAutoThemeEvaluation(true);
       }
       broadcastState();
-      return { ok: true, item: getWallpaperById(userDataDir, item.id) };
+      return { ok: true, item };
     });
 
-    ipcMain.handle('wallpaper:download', async (_e, wallpaperId) => {
+    ipcMain.handle('wallpaper:download', async (_e, wallpaperIdOrItem) => {
       const userDataDir = app.getPath('userData');
-      const dl = await downloadOnlineWallpaper(userDataDir, wallpaperId, (prog) => {
+      return downloadOnlineWallpaper(userDataDir, wallpaperIdOrItem, (prog) => {
         sendToAllUiWindows('wallpaper:download-progress', prog);
       });
-      return dl;
     });
 
-    ipcMain.handle('wallpaper:import-custom', async () => {
+    ipcMain.handle('wallpaper:import-custom', async (_e, targetMonitorId = 'all') => {
       const res = await dialog.showOpenDialog({
         title: 'Eigenes Live-Wallpaper oder Bild hochladen',
         properties: ['openFile'],
@@ -1028,9 +1216,19 @@ function createModulesManager(ctx) {
       if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
       try {
         const imported = importCustomWallpaper(res.filePaths[0], '', app.getPath('userData'));
+        const selected = new Set(parseSelectedMonitorIds());
+        const perMap = parsePerMonitorWallpaperMap();
+        if (targetMonitorId && targetMonitorId !== 'all') {
+          selected.add(String(targetMonitorId));
+          perMap[String(targetMonitorId)] = imported.id;
+        } else {
+          for (const monKey of selected) perMap[monKey] = imported.id;
+        }
         store.updateSettings({
           liveWallpaperEnabled: true,
-          liveWallpaperId: imported.id
+          liveWallpaperId: imported.id,
+          liveWallpaperSelectedMonitors: Array.from(selected).join(','),
+          liveWallpaperPerMonitorMap: JSON.stringify(perMap)
         });
         await syncWallpaperWindows(false);
         broadcastState();
@@ -1327,11 +1525,7 @@ function createModulesManager(ctx) {
     // 9. Screenshot & Clip Hub IPCs
     ipcMain.handle('screenshots:scan', async (_e, limit = 24) => {
       const customDirs = parseCustomScreenshotDirs();
-      return scanMediaCaptures({
-        userDataDir: app.getPath('userData'),
-        customDirs,
-        limit: Math.max(4, Math.min(80, Number(limit) || 24))
-      });
+      return scanMediaCaptures(customDirs, Math.max(4, Math.min(80, Number(limit) || 24)));
     });
 
     ipcMain.handle('screenshots:folders', () => discoverCaptureFolders(parseCustomScreenshotDirs()));
@@ -1393,6 +1587,8 @@ function createModulesManager(ctx) {
   }
 
   function stopAllModulesSync() {
+    stopAudioMeter();
+    if (voiceProc) { try { voiceProc.kill(); } catch {} voiceProc = null; }
     if (autoThemeTimer) {
       clearInterval(autoThemeTimer);
       autoThemeTimer = null;
@@ -1424,12 +1620,13 @@ function createModulesManager(ctx) {
     }
     if (
       p.liveWallpaperEnabled !== undefined || p.liveWallpaperId !== undefined ||
-      p.liveWallpaperMonitor !== undefined || p.liveWallpaperPauseFullscreen !== undefined ||
+      p.liveWallpaperMonitor !== undefined || p.liveWallpaperSelectedMonitors !== undefined ||
+      p.liveWallpaperPerMonitorMap !== undefined || p.liveWallpaperPauseFullscreen !== undefined ||
       p.liveWallpaperDim !== undefined || p.audioVisualizerEnabled !== undefined ||
       p.audioVisualizerStyle !== undefined || p.audioVisualizerOpacity !== undefined ||
       p.audioVisualizerSensitivity !== undefined || p.accentColor !== undefined || p.themeId !== undefined
     ) {
-      promises.push(syncWallpaperWindows(p.liveWallpaperMonitor !== undefined));
+      promises.push(syncWallpaperWindows(p.liveWallpaperMonitor !== undefined || p.liveWallpaperSelectedMonitors !== undefined));
     }
     if (
       p.autoThemeWallpaperSync !== undefined || p.autoThemeScheduleEnabled !== undefined ||

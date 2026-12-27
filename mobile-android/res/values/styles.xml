@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DeskPulseTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dp_bg</item>
+        <item name="android:colorPrimary">@color/dp_accent</item>
+        <item name="android:colorPrimaryDark">@color/dp_bg</item>
+        <item name="android:colorAccent">@color/dp_accent</item>
+        <item name="android:statusBarColor">@color/dp_bg</item>
+        <item name="android:navigationBarColor">@color/dp_bg</item>
+    </style>
+</resources>

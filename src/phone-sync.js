@@ -690,6 +690,27 @@ function normalizeClientIp(rawIp) {
   return rawIp.startsWith('::ffff:') ? rawIp.slice(7) : rawIp;
 }
 
+function resolveApkPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'DeskPulse-Mobile.apk').replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2'),
+    path.join(__dirname, '..', 'build', 'DeskPulse-Mobile.apk'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'app.asar.unpacked', 'build', 'DeskPulse-Mobile.apk') : '',
+  ];
+  const seen = new Set();
+  for (const candidate of candidates) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // Ignore unreadable path candidate
+    }
+  }
+  return '';
+}
+
 // ============================================================================
 // Mobile Web-App HTML Templates (Dark-Glass German UI, Zero External Assets)
 // ============================================================================
@@ -778,12 +799,34 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   .brand-icon{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 16px rgba(56,189,248,.28)}
   .brand-title{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .brand-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  .native-switch-btn{
+    display:none;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;
+    border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:var(--accent);
+    font-size:11.5px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
+  }
+  .native-switch-btn:active{transform:scale(.96)}
   .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--border);flex-shrink:0}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
   .conn-pill.ok .dot{background:var(--success);box-shadow:0 0 8px var(--success)}
   .conn-pill.err .dot{background:var(--danger);box-shadow:0 0 8px var(--danger)}
 
   .container{max-width:600px;margin:0 auto;padding:16px}
+  .apk-banner{
+    position:relative;margin-bottom:14px;padding:14px 16px;border-radius:var(--radius);
+    background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(129,140,248,.14)),var(--surface);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    border:1px solid rgba(56,189,248,.34);box-shadow:0 10px 28px rgba(0,0,0,.32);
+  }
+  .apk-banner-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .apk-banner-title{font-size:15px;font-weight:700;color:var(--text);margin:0 0 3px}
+  .apk-banner-sub{font-size:12.5px;color:var(--muted);line-height:1.4;margin:0}
+  .apk-dismiss{
+    width:28px;height:28px;border-radius:999px;border:1px solid var(--border);
+    background:rgba(255,255,255,.06);color:var(--muted);font-size:17px;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
+  }
+  .apk-dismiss:active{transform:scale(.94)}
   .tab-panel{display:none;flex-direction:column;gap:14px;animation:fadeUp .22s ease}
   .tab-panel.active{display:flex}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
@@ -924,10 +967,27 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
         <div class="brand-sub" id="pcNameLabel">${safePc}</div>
       </div>
     </div>
-    <div class="conn-pill" id="connPill"><span class="dot"></span><span id="connText">Verbindet…</span></div>
+    <div class="topbar-right">
+      <button class="native-switch-btn" id="btnSwitchPc" type="button">📱 PC wechseln</button>
+      <div class="conn-pill" id="connPill"><span class="dot"></span><span id="connText">Verbindet…</span></div>
+    </div>
   </header>
 
   <main class="container">
+    <div class="apk-banner" id="apkBanner">
+      <div class="apk-banner-head">
+        <div>
+          <div class="apk-banner-title">DeskPulse Android-App (.apk)</div>
+          <p class="apk-banner-sub">Einmal installieren für direkten Start vom Homescreen, native Datei-Auswahl &amp; Akku-Sync.</p>
+        </div>
+        <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
+      </div>
+      <div class="btn-row" style="margin-top:0">
+        <a class="btn primary" href="/download/deskpulse-mobile.apk" download="DeskPulse-Mobile.apk">📲 APK herunterladen</a>
+        <a class="btn subtle" id="openInAppLink" href="#">⚡ In App öffnen</a>
+      </div>
+    </div>
+
     <!-- TAB 1: ZWISCHENABLAGE -->
     <section class="tab-panel active" id="tab-clipboard">
       <div class="card" id="clipboardCard">
@@ -1156,6 +1216,53 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
 
   function vibrate(pattern) {
     try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
+    try {
+      if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.vibrate === 'function') {
+        const ms = Array.isArray(pattern) ? Number(pattern[0]) : Number(pattern);
+        if (Number.isFinite(ms) && ms > 0) window.DeskPulseAndroid.vibrate(ms);
+      }
+    } catch {}
+  }
+
+  // Native Android Companion App Banner & Bridge setup
+  const isNativeAndroidApp = (() => {
+    try {
+      return Boolean(window.DeskPulseAndroid && typeof window.DeskPulseAndroid.isNativeApp === 'function' && window.DeskPulseAndroid.isNativeApp());
+    } catch { return false; }
+  })();
+
+  const apkBanner = document.getElementById('apkBanner');
+  const openInAppLink = document.getElementById('openInAppLink');
+  const btnDismissApkBanner = document.getElementById('btnDismissApkBanner');
+  const btnSwitchPc = document.getElementById('btnSwitchPc');
+
+  if (openInAppLink) {
+    openInAppLink.href = 'deskpulse://connect?url=' + encodeURIComponent(location.href);
+  }
+  if (isNativeAndroidApp) {
+    if (apkBanner) apkBanner.style.display = 'none';
+    if (btnSwitchPc) {
+      btnSwitchPc.style.display = 'inline-flex';
+      btnSwitchPc.addEventListener('click', () => {
+        try {
+          if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.openServerSettings === 'function') {
+            window.DeskPulseAndroid.openServerSettings();
+          }
+        } catch {}
+      });
+    }
+  } else {
+    try {
+      if (apkBanner && localStorage.getItem('dp_sync_apk_banner_dismissed') === '1') {
+        apkBanner.style.display = 'none';
+      }
+    } catch {}
+    if (btnDismissApkBanner && apkBanner) {
+      btnDismissApkBanner.addEventListener('click', () => {
+        apkBanner.style.display = 'none';
+        try { localStorage.setItem('dp_sync_apk_banner_dismissed', '1'); } catch {}
+      });
+    }
   }
 
   async function api(path, opts = {}) {
@@ -1238,6 +1345,12 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
 
   async function copyTextFallback(text) {
+    if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.copyClipboard === 'function') {
+      try {
+        const res = window.DeskPulseAndroid.copyClipboard(text);
+        if (res !== false) return true;
+      } catch {}
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try { await navigator.clipboard.writeText(text); return true; } catch {}
     }
@@ -1265,6 +1378,14 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
 
   document.getElementById('btnPastePhone').addEventListener('click', async () => {
     try {
+      if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.readClipboard === 'function') {
+        const nativeTxt = window.DeskPulseAndroid.readClipboard();
+        if (typeof nativeTxt === 'string') {
+          document.getElementById('phoneClipInput').value = nativeTxt;
+          showToast(nativeTxt ? 'Aus Zwischenablage eingefügt' : 'Zwischenablage ist leer', !nativeTxt);
+          return;
+        }
+      }
       if (navigator.clipboard && navigator.clipboard.readText) {
         const txt = await navigator.clipboard.readText();
         document.getElementById('phoneClipInput').value = txt;
@@ -1474,6 +1595,21 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
 
   // ---- STATUS, BATTERY & NOTIFICATIONS ----
   function getBatterySnapshot() {
+    if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.getBatteryInfo === 'function') {
+      try {
+        const raw = window.DeskPulseAndroid.getBatteryInfo();
+        const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (info && typeof info.level === 'number' && Number.isFinite(info.level) && info.level >= 0) {
+          const level = info.level <= 1 && info.level > 0 && !Number.isInteger(info.level)
+            ? Math.round(info.level * 100)
+            : Math.max(0, Math.min(100, Math.round(info.level)));
+          return {
+            level,
+            charging: Boolean(info.charging),
+          };
+        }
+      } catch {}
+    }
     if (!batteryObj) return null;
     return {
       level: Math.round(batteryObj.level * 100),
@@ -1506,7 +1642,10 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     }
   }
 
-  if (navigator.getBattery) {
+  if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.getBatteryInfo === 'function') {
+    renderBatteryUi();
+    sendDeviceStatus(true);
+  } else if (navigator.getBattery) {
     navigator.getBattery().then(b => {
       batteryObj = b;
       renderBatteryUi();
@@ -1572,7 +1711,12 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     document.getElementById('ringOverlay').classList.add('show');
     const pulse = () => {
       playRingBurst();
-      vibrate([350, 120, 350, 120, 500]);
+      try { if (navigator.vibrate) navigator.vibrate([350, 120, 350, 120, 500]); } catch {}
+      try {
+        if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.vibrate === 'function') {
+          window.DeskPulseAndroid.vibrate(600);
+        }
+      } catch {}
     };
     pulse();
     ringInterval = setInterval(pulse, 1200);
@@ -1658,7 +1802,7 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
 
   connectSse();
-  setInterval(() => sendDeviceStatus(true), 60000);
+  setInterval(() => { renderBatteryUi(); sendDeviceStatus(true); }, 60000);
 })();
 </script>
 </body>
@@ -2128,6 +2272,43 @@ class PhoneSyncServer extends EventEmitter {
         'X-Content-Type-Options': 'nosniff',
       });
       return res.end(html);
+    }
+
+    // Native Android companion APK download (unauthenticated for Android DownloadManager)
+    if ((method === 'GET' || method === 'HEAD') && pathname === '/download/deskpulse-mobile.apk') {
+      const apkPath = resolveApkPath();
+      if (!apkPath) {
+        return this._writeJson(res, 404, {
+          ok: false,
+          error: 'DeskPulse-Mobile.apk nicht gefunden.',
+        });
+      }
+      let stat;
+      try {
+        stat = fs.statSync(apkPath);
+      } catch {
+        return this._writeJson(res, 404, {
+          ok: false,
+          error: 'DeskPulse-Mobile.apk konnte nicht gelesen werden.',
+        });
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.android.package-archive',
+        'Content-Disposition': 'attachment; filename="DeskPulse-Mobile.apk"',
+        'Content-Length': stat.size,
+        'Cache-Control': 'no-cache',
+      });
+      if (method === 'HEAD') {
+        return res.end();
+      }
+      const stream = fs.createReadStream(apkPath);
+      stream.on('error', () => {
+        if (!res.headersSent) res.statusCode = 500;
+        res.end();
+      });
+      stream.pipe(res);
+      this._recordEvent('file-out', 'Android-App heruntergeladen (DeskPulse-Mobile.apk)', clientIp);
+      return;
     }
 
     // All API routes require valid token
@@ -2709,6 +2890,8 @@ class PhoneSyncServer extends EventEmitter {
       features: { ...this.features },
       dropFolder: this.dropFolder,
       sharedFilesCount: this.sharedPcFiles.length,
+      apkAvailable: Boolean(resolveApkPath()),
+      apkDownloadUrl: this.running ? 'http://' + this.ip + ':' + this.port + '/download/deskpulse-mobile.apk' : '',
     };
   }
 }

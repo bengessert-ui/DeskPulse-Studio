@@ -334,19 +334,19 @@ const WIDGET_CATALOG = [
     id: 'phone-sync',
     type: 'phone-sync',
     title: 'Smartphone-Sync & QR',
-    description: 'Lokaler WLAN-Sync per QR-Code: Zwischenablage, kabelloser Datei-Drop, Akku & Handy anklingeln.',
-    minWidth: 270,
-    minHeight: 260,
-    defaultBounds: { x: 464, y: 658, width: 344, height: 320 }
+    description: 'Lokaler WLAN-Sync per QR-Code inkl. Android-APK Download, Zwischenablage, Datei-Drop & Handy anklingeln.',
+    minWidth: 280,
+    minHeight: 310,
+    defaultBounds: { x: 464, y: 658, width: 348, height: 390 }
   },
   {
     id: 'screenshot-hub',
     type: 'screenshot-hub',
     title: 'Screenshot- & Clip-Hub',
-    description: 'Live-Galerie für Windows-Screenshots & NVIDIA-Clips mit 1-Klick-Kopie, Drag-Out & Schnellvorschau.',
-    minWidth: 290,
-    minHeight: 240,
-    defaultBounds: { x: 816, y: 824, width: 356, height: 296 }
+    description: 'Große HD-Vorschau für Windows-Screenshots & NVIDIA-Clips mit 1-Klick-Kopie, Lightbox & Drag-Out.',
+    minWidth: 300,
+    minHeight: 280,
+    defaultBounds: { x: 816, y: 824, width: 390, height: 360 }
   }
 ];
 
@@ -449,14 +449,16 @@ function createDefaultConfig() {
 
       // 3. Animierte Live-Wallpaper & Audio-Visualizer
       liveWallpaperEnabled: false,
-      liveWallpaperId: 'aurora-borealis',
+      liveWallpaperId: 'online-cyberpunk-tokyo-rain',
       liveWallpaperMonitor: 'primary',
+      liveWallpaperSelectedMonitors: '',
+      liveWallpaperPerMonitorMap: '',
       liveWallpaperPauseFullscreen: true,
-      liveWallpaperDim: 0.12,
+      liveWallpaperDim: 0.08,
       audioVisualizerEnabled: false,
       audioVisualizerStyle: 'bars',
-      audioVisualizerOpacity: 0.78,
-      audioVisualizerSensitivity: 1.0,
+      audioVisualizerOpacity: 0.85,
+      audioVisualizerSensitivity: 1.25,
 
       // 4. Dynamische Auto-Themes (Tag/Nacht & Wallpaper-Sync)
       autoThemeWallpaperSync: false,

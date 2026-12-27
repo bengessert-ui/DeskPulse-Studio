@@ -856,7 +856,7 @@
 
     /* ================= 12. AI ASSISTANT & SORTER ================= */
     .ai-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
-    .ai-input-row { display: flex; gap: 6px; flex-shrink: 0; }
+    .ai-input-row { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
     .ai-input {
       flex: 1; min-width: 0; height: 30px; border-radius: 8px;
       border: 1px solid var(--dp-border); background: var(--dp-input-bg);
@@ -866,6 +866,22 @@
     }
     .ai-input::placeholder { color: var(--dp-muted); opacity: 0.8; }
     .ai-input:focus { border-color: var(--dp-accent); }
+    .ai-voice-btn {
+      width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--dp-border); flex-shrink: 0;
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 13px;
+      cursor: pointer; display: grid; place-items: center;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-voice-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: scale(1.04); }
+    .ai-voice-btn:disabled { opacity: 0.55; cursor: default; transform: none; }
+    .ai-voice-btn.listening {
+      background: rgba(239, 68, 68, 0.24); border-color: #ef4444; color: #fecaca;
+      animation: aiVoicePulse 1.15s ease-in-out infinite;
+    }
+    @keyframes aiVoicePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); transform: scale(1); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); transform: scale(1.06); }
+    }
     .ai-send-btn {
       width: 30px; height: 30px; border-radius: 8px; border: none; flex-shrink: 0;
       background: var(--dp-accent); color: var(--dp-on-accent); font-size: 12px; font-weight: 800;
@@ -874,7 +890,7 @@
     }
     .ai-send-btn:hover { transform: scale(1.04); }
     .ai-send-btn:disabled { opacity: 0.5; cursor: default; transform: none; }
-    .ai-pills { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; }
+    .ai-pills { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; align-items: center; }
     .ai-pill {
       height: 24px; padding: 0 8px; border-radius: 999px;
       border: 1px solid var(--dp-border); background: var(--dp-tint-1);
@@ -883,10 +899,14 @@
       transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
     }
     .ai-pill:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
-    .ai-pill.active {
+    .ai-pill.active, .ai-pill.tts-on {
       background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
       border-color: var(--dp-accent); color: var(--dp-text);
     }
+    .ai-pill.tts-stop {
+      background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.55); color: #fecaca;
+    }
+    .ai-pill.tts-stop:hover { background: rgba(239, 68, 68, 0.34); border-color: #ef4444; }
     .ai-stage {
       flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
     }
@@ -895,12 +915,27 @@
       text-align: center; gap: 4px; padding: 10px 8px; border-radius: 10px;
       background: var(--dp-tint-1); border: 1px dashed var(--dp-border); color: var(--dp-muted); font-size: 11px;
     }
+    .ai-welcome.listening {
+      border-style: solid; border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .ai-voice-ring {
+      width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 18px;
+      background: rgba(239, 68, 68, 0.22); border: 1.5px solid #ef4444;
+      animation: aiVoicePulse 1.15s ease-in-out infinite; margin-bottom: 2px;
+    }
+    .ai-voice-err {
+      font-size: 10.5px; color: #fca5a5; padding: 5px 8px; border-radius: 8px;
+      background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35);
+      flex-shrink: 0;
+    }
     .ai-welcome strong { color: var(--dp-text); font-size: 11.5px; }
     .ai-bubble {
       display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
       background: var(--dp-tint-1); border: 1px solid var(--dp-border);
     }
     .ai-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ai-bubble-actions { display: inline-flex; align-items: center; gap: 4px; }
     .ai-mode-badge {
       font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
       background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
@@ -966,10 +1001,13 @@
     .ai-ctx-reason { font-size: 9.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* ================= 13. PHONE SYNC & QR ================= */
-    .ps-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
+    .ps-wrap {
+      display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0;
+      overflow-y: auto; overflow-x: hidden; padding-right: 2px;
+    }
     .ps-empty {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; gap: 8px; padding: 12px 10px; border-radius: 12px;
+      text-align: center; gap: 8px; padding: 14px 12px; border-radius: 12px;
       background: var(--dp-tint-1); border: 1px solid var(--dp-border);
     }
     .ps-empty-ico {
@@ -979,61 +1017,78 @@
     }
     .ps-empty-title { font-size: 13px; font-weight: 700; color: var(--dp-text); }
     .ps-empty-sub { font-size: 11px; color: var(--dp-muted); line-height: 1.38; max-width: 240px; }
-    .ps-hero {
-      display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 11px;
+    .ps-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; flex-wrap: wrap;
+    }
+    .ps-topbar-left { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+    .ps-pill {
+      font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: var(--dp-tint-2); border: 1px solid var(--dp-border); color: var(--dp-muted);
+      font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    .ps-pill.lan-active {
+      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 40%, transparent);
+      color: var(--dp-text);
+    }
+    .ps-pill.online { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: var(--dp-success); }
+    .ps-pill.batt { background: color-mix(in srgb, var(--dp-accent) 14%, transparent); border-color: color-mix(in srgb, var(--dp-accent) 34%, transparent); color: var(--dp-text); }
+    .ps-pill.batt.low { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: var(--dp-danger); }
+    .ps-qr-toggle {
+      height: 23px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ps-qr-toggle:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .ps-qr-card {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+      padding: 12px 10px 10px; border-radius: 12px;
       background: var(--dp-tint-1); border: 1px solid var(--dp-border); flex-shrink: 0;
     }
     .ps-qr-box {
-      width: 92px; height: 92px; flex-shrink: 0; background: #ffffff; padding: 8px;
-      border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+      width: 148px; height: 148px; box-sizing: border-box; flex-shrink: 0;
+      background: #ffffff; padding: 10px; border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
       display: grid; place-items: center; overflow: hidden;
     }
     .ps-qr-box svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
-    .ps-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-    .ps-badges { display: flex; flex-wrap: wrap; gap: 4px; }
-    .ps-pill {
-      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
-      background: var(--dp-tint-2); border: 1px solid var(--dp-border); color: var(--dp-muted);
-      font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px;
-    }
-    .ps-pill.online { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42); color: var(--dp-success); }
-    .ps-pill.batt { background: color-mix(in srgb, var(--dp-accent) 14%, transparent); border-color: color-mix(in srgb, var(--dp-accent) 34%, transparent); color: var(--dp-text); }
-    .ps-pill.batt.low { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: var(--dp-danger); }
-    .ps-code-row {
+    .ps-qr-caption { font-size: 10px; color: var(--dp-muted); text-align: center; line-height: 1.3; }
+    .ps-conn-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .ps-code-pill {
+      flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 9px;
+      background: var(--dp-input-bg); border: 1px solid var(--dp-border);
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 4px 7px; border-radius: 7px; background: var(--dp-input-bg); border: 1px solid var(--dp-border);
-      cursor: pointer; transition: border-color var(--dp-anim-fast) var(--dp-ease);
+      cursor: pointer; transition: border-color var(--dp-anim-fast) var(--dp-ease), background var(--dp-anim-fast) var(--dp-ease);
     }
-    .ps-code-row:hover { border-color: var(--dp-accent); }
-    .ps-code-lbl { font-size: 9.5px; color: var(--dp-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .ps-code-val { font-family: Consolas, monospace; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; color: var(--dp-accent); }
-    .ps-url-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-    .ps-url-txt {
-      flex: 1; min-width: 0; font-size: 10px; color: var(--dp-muted); font-family: Consolas, monospace;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text;
+    .ps-code-pill:hover { border-color: var(--dp-accent); background: var(--dp-tint-hover); }
+    .ps-code-pill.copied { border-color: var(--dp-success); }
+    .ps-code-lbl { font-size: 10px; color: var(--dp-muted); font-weight: 700; }
+    .ps-code-val { font-family: Consolas, monospace; font-size: 13px; font-weight: 800; letter-spacing: 0.1em; color: var(--dp-accent); }
+    .ps-code-pill.copied .ps-code-val { color: var(--dp-success); letter-spacing: 0.04em; font-size: 11px; }
+    .ps-link-btn {
+      height: 30px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
     }
-    .ps-url-copy {
-      height: 21px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 600;
-      cursor: pointer; flex-shrink: 0;
-    }
-    .ps-url-copy:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
-    .ps-url-copy.copied { color: var(--dp-success); border-color: var(--dp-success); }
-    .ps-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0; }
+    .ps-link-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .ps-link-btn.copied { color: var(--dp-success); border-color: var(--dp-success); }
+    .ps-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
     .ps-act-btn {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-      padding: 6px 4px; border-radius: 9px; border: 1px solid var(--dp-border);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 7px 4px; border-radius: 9px; border: 1px solid var(--dp-border);
       background: var(--dp-tint-1); color: var(--dp-text); cursor: pointer; font-size: 10px; font-weight: 600;
       transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
     }
     .ps-act-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
     .ps-act-btn span:first-child { font-size: 14px; line-height: 1; }
     .ps-act-btn.ok { border-color: var(--dp-success); background: rgba(16, 185, 129, 0.16); color: var(--dp-success); }
-    .ps-events-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
-    .ps-events-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; color: var(--dp-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .ps-events-wrap { flex: 1; min-height: 44px; display: flex; flex-direction: column; gap: 4px; }
+    .ps-events-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; color: var(--dp-muted); text-transform: uppercase; letter-spacing: 0.03em; flex-shrink: 0; }
     .ps-events { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
     .ps-ev {
-      display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 7px;
+      display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px;
       background: var(--dp-tint-1); border: 1px solid var(--dp-border); font-size: 10.5px; min-width: 0;
     }
     .ps-ev-ico { font-size: 11.5px; flex-shrink: 0; }
@@ -1042,13 +1097,14 @@
     .ps-ev-time { font-size: 9.5px; color: var(--dp-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
     /* ================= 14. SCREENSHOT & CLIP HUB ================= */
-    .sh-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
-    .sh-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
-    .sh-filters { display: flex; gap: 4px; flex: 1; min-width: 0; }
+    .sh-wrap { position: relative; display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
+    .sh-bar { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-shrink: 0; }
+    .sh-filters { display: flex; gap: 4px; flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+    .sh-bar-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
     .sh-pill {
-      height: 23px; padding: 0 9px; border-radius: 999px;
+      height: 24px; padding: 0 9px; border-radius: 999px;
       border: 1px solid var(--dp-border); background: var(--dp-tint-1);
-      color: var(--dp-muted); font-size: 10.5px; font-weight: 700; cursor: pointer;
+      color: var(--dp-muted); font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
       transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), color var(--dp-anim-fast) var(--dp-ease);
     }
     .sh-pill:hover { background: var(--dp-tint-hover); color: var(--dp-text); }
@@ -1056,6 +1112,13 @@
       background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
       border-color: var(--dp-accent); color: var(--dp-text);
     }
+    .sh-layout-btn {
+      height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-layout-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
     .sh-refresh {
       width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--dp-border);
       background: var(--dp-tint-1); color: var(--dp-text); font-size: 12px; cursor: pointer;
@@ -1065,60 +1128,111 @@
     .sh-refresh.spin { animation: spin360 700ms linear infinite; }
     .sh-grid {
       flex: 1; min-height: 0; overflow-y: auto; display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; align-content: start; padding-right: 2px;
+      grid-template-columns: 1fr; gap: 9px; align-content: start; padding-right: 2px;
+    }
+    .sh-grid.grid-mode {
+      grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
     }
     .sh-card {
-      position: relative; display: flex; flex-direction: column; border-radius: 9px; overflow: hidden;
-      background: var(--dp-tint-1); border: 1px solid var(--dp-border); cursor: pointer;
+      position: relative; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+      background: rgba(11, 16, 28, 0.9); border: 1px solid var(--dp-border); cursor: pointer;
       transition: border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
     }
     .sh-card:hover { border-color: var(--dp-accent); transform: translateY(-1px); }
     .sh-thumb {
-      position: relative; width: 100%; aspect-ratio: 16 / 10; background: var(--dp-input-bg);
+      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #090e1a;
       overflow: hidden; display: grid; place-items: center;
     }
-    .sh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .sh-thumb img, .sh-vid-preview {
+      width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;
+    }
     .sh-video-bg {
       width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 24%, rgba(15, 23, 42, 0.92)), rgba(15, 23, 42, 0.96));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 26%, rgba(15, 23, 42, 0.94)), rgba(15, 23, 42, 0.98));
     }
     .sh-play-badge {
-      position: absolute; width: 28px; height: 28px; border-radius: 50%;
-      background: rgba(15, 23, 42, 0.78); border: 1.5px solid rgba(255, 255, 255, 0.72);
-      color: #ffffff; font-size: 11px; display: grid; place-items: center; padding-left: 2px;
-      pointer-events: none; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+      position: absolute; width: 34px; height: 34px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.8); border: 1.5px solid rgba(255, 255, 255, 0.8);
+      color: #ffffff; font-size: 13px; display: grid; place-items: center; padding-left: 2px;
+      pointer-events: none; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
     }
+    .sh-grid.grid-mode .sh-play-badge { width: 26px; height: 26px; font-size: 10px; }
     .sh-video-tag {
-      position: absolute; left: 5px; bottom: 5px; font-size: 9px; font-weight: 700;
-      padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.18); color: #f8fafc; font-variant-numeric: tabular-nums;
+      position: absolute; left: 7px; top: 7px; font-size: 9.5px; font-weight: 700;
+      padding: 2px 6px; border-radius: 5px; background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.2); color: #f8fafc; font-variant-numeric: tabular-nums;
       pointer-events: none;
     }
-    .sh-overlay {
-      position: absolute; top: 5px; right: 5px; display: flex; gap: 4px;
-      opacity: 0; transition: opacity var(--dp-anim-fast) var(--dp-ease);
-    }
-    .sh-card:hover .sh-overlay, .sh-card:focus-within .sh-overlay { opacity: 1; }
-    .sh-act {
-      width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(15, 23, 42, 0.84); color: #f8fafc; font-size: 11px;
-      cursor: pointer; display: grid; place-items: center;
-      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
-    }
-    .sh-act:hover { background: var(--dp-accent); color: var(--dp-on-accent); border-color: var(--dp-accent); }
     .sh-copied-toast {
       position: absolute; inset: 0; display: grid; place-items: center;
-      background: rgba(16, 185, 129, 0.86); color: #ffffff; font-size: 11.5px; font-weight: 800;
+      background: rgba(16, 185, 129, 0.88); color: #ffffff; font-size: 12px; font-weight: 800;
       pointer-events: none;
     }
-    .sh-meta { padding: 4px 6px 5px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-    .sh-name { font-size: 10.5px; font-weight: 600; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sh-sub { font-size: 9px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .sh-caption {
+      padding: 7px 9px; background: rgba(9, 13, 24, 0.94);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex; flex-direction: column; gap: 6px; min-width: 0;
+    }
+    .sh-caption-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .sh-name { font-size: 11px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+    .sh-time { font-size: 9.5px; color: #94a3b8; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    .sh-caption-bottom { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; }
+    .sh-folder-badge {
+      font-size: 9.5px; font-weight: 700; padding: 2px 6px; border-radius: 5px;
+      background: color-mix(in srgb, var(--dp-accent) 20%, rgba(15, 23, 42, 0.9));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 40%, transparent);
+      color: #e2e8f0; max-width: 105px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1;
+    }
+    .sh-act-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
+    .sh-act-btn {
+      height: 23px; padding: 0 7px; border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(30, 41, 59, 0.9);
+      color: #f1f5f9; font-size: 10px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-act-btn:hover { background: var(--dp-accent); color: var(--dp-on-accent); border-color: var(--dp-accent); }
+    .sh-act-btn.copied { background: rgba(16, 185, 129, 0.25); border-color: #10b981; color: #6ee7b7; }
+    .sh-grid.grid-mode .sh-caption { padding: 5px 6px; gap: 4px; }
+    .sh-grid.grid-mode .sh-name { font-size: 10px; }
+    .sh-grid.grid-mode .sh-folder-badge { max-width: 68px; font-size: 8.5px; padding: 1px 5px; }
+    .sh-grid.grid-mode .sh-act-lbl { display: none; }
+    .sh-grid.grid-mode .sh-act-btn { height: 22px; padding: 0 6px; font-size: 10.5px; }
     .sh-empty {
       grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; gap: 4px; padding: 20px 10px; color: var(--dp-muted); font-size: 11px;
     }
     .sh-empty strong { color: var(--dp-text); font-size: 12px; }
+    .sh-lightbox {
+      position: absolute; inset: 0; z-index: 25; display: none; flex-direction: column; gap: 7px;
+      padding: 8px; border-radius: 10px; background: rgba(8, 12, 22, 0.97);
+      border: 1px solid var(--dp-border);
+    }
+    .sh-lightbox.open { display: flex; }
+    .sh-lb-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+    .sh-lb-title { font-size: 11px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+    .sh-lb-close {
+      height: 23px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(30, 41, 59, 0.9); color: #f8fafc; font-size: 10.5px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+    }
+    .sh-lb-close:hover { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; color: #fecaca; }
+    .sh-lb-media {
+      flex: 1; min-height: 0; border-radius: 8px; background: #040710;
+      border: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .sh-lb-media img, .sh-lb-media video {
+      max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; display: block;
+    }
+    .sh-lb-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
+    .sh-lb-btn {
+      height: 27px; padding: 0 10px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(30, 41, 59, 0.92); color: #f8fafc; font-size: 10.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-lb-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .sh-lb-btn.primary { background: var(--dp-accent); color: var(--dp-on-accent); border-color: var(--dp-accent); }
+    .sh-lb-btn.copied { background: rgba(16, 185, 129, 0.25); border-color: #10b981; color: #6ee7b7; }
 
     /* RESIZE HANDLES */
     .resize-handle { position: absolute; z-index: 30; -webkit-app-region: no-drag; }
@@ -1229,6 +1343,10 @@
     // AI Assistant state
     let aiViewMode = 'welcome'; // 'welcome' | 'answer' | 'sort' | 'context'
     let aiLoading = false;
+    let aiVoiceListening = false;
+    let aiVoiceError = '';
+    let aiTtsEnabled = false;
+    let aiSpeaking = false;
     let aiLastAnswer = null;
     let aiSortPlan = null;
     let aiSortAppliedCount = null;
@@ -1238,12 +1356,15 @@
     // Phone Sync state
     let phoneSyncStatus = null;
     let phoneSyncStarting = false;
+    let phoneSyncShowQr = true;
     let phoneSyncActionFeedback = { key: '', text: '' };
     let phoneSyncFeedbackTimer = null;
 
     // Screenshot & Clip Hub state
     let screenshotItems = [];
     let screenshotFilter = 'all'; // 'all' | 'image' | 'video'
+    let screenshotLayout = 'single'; // 'single' | 'grid'
+    let screenshotLightboxItem = null;
     let screenshotLoading = false;
     let copiedShotPath = null;
     let copiedShotTimer = null;
@@ -2511,6 +2632,97 @@
       return { label: 'Lokal', cls: '' };
     }
 
+    function stripMarkdownForSpeech(text) {
+      return String(text || '')
+        .replace(/```[\s\S]*?```/g, ' Code-Block ')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[*_~#>]+/g, ' ')
+        .replace(/^\s*[-•]\s+/gm, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function pickGermanVoice() {
+      try {
+        if (!window.speechSynthesis || typeof window.speechSynthesis.getVoices !== 'function') return null;
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return null;
+        return (
+          voices.find((v) => /hedda/i.test(v.name || '') && /^de/i.test(v.lang || '')) ||
+          voices.find((v) => /katja|stefan|conrad|amala/i.test(v.name || '') && /^de/i.test(v.lang || '')) ||
+          voices.find((v) => /^de[-_]DE$/i.test(v.lang || '')) ||
+          voices.find((v) => /^de/i.test(v.lang || '')) ||
+          null
+        );
+      } catch {
+        return null;
+      }
+    }
+
+    function updateAiVoiceControls() {
+      const voiceBtn = document.getElementById('aiVoiceBtn');
+      const ttsToggle = document.getElementById('aiTtsToggle');
+      const ttsStopBtn = document.getElementById('aiTtsStopBtn');
+      const speakAnsBtn = document.getElementById('aiSpeakAns');
+      if (voiceBtn) {
+        voiceBtn.classList.toggle('listening', aiVoiceListening);
+        voiceBtn.disabled = aiLoading || aiVoiceListening;
+        voiceBtn.title = aiVoiceListening ? 'Ich höre zu…' : 'Per Sprache fragen (Deutsch)';
+      }
+      if (ttsToggle) {
+        ttsToggle.classList.toggle('tts-on', aiTtsEnabled);
+        ttsToggle.textContent = aiTtsEnabled ? '🔊 Sprache' : '🔇 Stumm';
+        ttsToggle.title = aiTtsEnabled ? 'Sprachausgabe aktiv (klicken zum Deaktivieren)' : 'Sprachausgabe aktivieren';
+      }
+      if (ttsStopBtn) {
+        ttsStopBtn.style.display = aiSpeaking ? 'inline-flex' : 'none';
+      }
+      if (speakAnsBtn) {
+        speakAnsBtn.textContent = aiSpeaking ? '⏹ Stopp' : '🔊 Vorlesen';
+      }
+    }
+
+    function stopAiSpeech() {
+      try {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+      } catch {}
+      aiSpeaking = false;
+      updateAiVoiceControls();
+    }
+
+    function speakAiAnswer(rawText) {
+      if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+      const clean = stripMarkdownForSpeech(rawText);
+      if (!clean) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.lang = 'de-DE';
+        utter.rate = 1.04;
+        const deVoice = pickGermanVoice();
+        if (deVoice) utter.voice = deVoice;
+        utter.onstart = () => {
+          aiSpeaking = true;
+          updateAiVoiceControls();
+        };
+        utter.onend = () => {
+          aiSpeaking = false;
+          updateAiVoiceControls();
+        };
+        utter.onerror = () => {
+          aiSpeaking = false;
+          updateAiVoiceControls();
+        };
+        aiSpeaking = true;
+        updateAiVoiceControls();
+        window.speechSynthesis.speak(utter);
+      } catch {
+        aiSpeaking = false;
+        updateAiVoiceControls();
+      }
+    }
+
     function renderAiStage() {
       const stage = document.getElementById('aiStage');
       const btnSort = document.getElementById('aiBtnSort');
@@ -2522,16 +2734,31 @@
       if (btnSort) btnSort.classList.toggle('active', aiViewMode === 'sort');
       if (btnCtx) btnCtx.classList.toggle('active', aiViewMode === 'context');
       if (btnClip) btnClip.classList.toggle('active', false);
-      if (sendBtn) sendBtn.disabled = aiLoading;
+      if (sendBtn) sendBtn.disabled = aiLoading || aiVoiceListening;
+      updateAiVoiceControls();
+
+      if (aiVoiceListening) {
+        stage.innerHTML = `
+          <div class="ai-welcome listening">
+            <div class="ai-voice-ring">🎙️</div>
+            <strong>🎙️ Ich höre zu… (sprich jetzt)</strong>
+            <span>Sag z. B. „Desktop sortieren“ oder stelle direkt eine Frage auf Deutsch.</span>
+          </div>
+        `;
+        return;
+      }
 
       if (aiLoading) {
         stage.innerHTML = `<div class="ai-welcome"><span style="font-size:18px;">✨</span><strong>KI verarbeitet Anfrage…</strong><span>Einen kurzen Moment bitte.</span></div>`;
         return;
       }
 
+      const voiceErrHtml = aiVoiceError ? `<div class="ai-voice-err">🎙️ ${escapeHtml(aiVoiceError)}</div>` : '';
+
       if (aiViewMode === 'sort') {
         if (aiSortAppliedCount !== null) {
           stage.innerHTML = `
+            ${voiceErrHtml}
             <div class="ai-sort-card">
               <div class="ai-sort-title"><span>✅ Sortierung abgeschlossen</span></div>
               <div style="font-size:11px; color:var(--dp-muted);">${aiSortAppliedCount} ${aiSortAppliedCount === 1 ? 'Element wurde' : 'Elemente wurden'} automatisch in Kacheln eingeordnet.</div>
@@ -2543,6 +2770,7 @@
         const byCat = (aiSortPlan && aiSortPlan.summary && aiSortPlan.summary.byCategory) || {};
         if (!suggestions.length) {
           stage.innerHTML = `
+            ${voiceErrHtml}
             <div class="ai-sort-card">
               <div class="ai-sort-title"><span>✨ Desktop ist aufgeräumt</span></div>
               <div style="font-size:11px; color:var(--dp-muted);">Keine unsortierten Desktop-Elemente gefunden. Alle Dateien sind bereits in Kacheln organisiert.</div>
@@ -2561,6 +2789,7 @@
         }).join('');
         const moreText = suggestions.length > 4 ? `<div style="font-size:10px; color:var(--dp-muted); text-align:center;">+ ${suggestions.length - 4} weitere Elemente</div>` : '';
         stage.innerHTML = `
+          ${voiceErrHtml}
           <div class="ai-sort-card">
             <div class="ai-sort-title">
               <span>✨ ${suggestions.length} unsortierte ${suggestions.length === 1 ? 'Datei' : 'Dateien'}</span>
@@ -2580,6 +2809,9 @@
               aiSortAppliedCount = (res && typeof res.moved === 'number') ? res.moved : suggestions.length;
               aiSortPlan = null;
               renderAiStage();
+              if (aiTtsEnabled) {
+                speakAiAnswer(`Fertig! ${aiSortAppliedCount} ${aiSortAppliedCount === 1 ? 'Element wurde' : 'Elemente wurden'} in Kacheln sortiert.`);
+              }
             } catch {
               applyBtn.disabled = false;
               applyBtn.textContent = '✨ Jetzt in Kacheln sortieren';
@@ -2593,6 +2825,7 @@
         const items = (aiContextData && Array.isArray(aiContextData.suggestions)) ? aiContextData.suggestions : [];
         const label = (aiContextData && aiContextData.label) || 'Kontext-Apps';
         stage.innerHTML = `
+          ${voiceErrHtml}
           <div class="ai-ctx-head">
             <span>⚡ ${escapeHtml(label)}</span>
             <span style="font-weight:500;">${items.length} Vorschläge</span>
@@ -2637,14 +2870,25 @@
         const badge = getAiModeMeta(aiLastAnswer);
         const answerText = String(aiLastAnswer.answer || 'Keine Antwort erhalten.');
         stage.innerHTML = `
+          ${voiceErrHtml}
           <div class="ai-bubble">
             <div class="ai-bubble-head">
               <span class="ai-mode-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
-              <button class="ai-copy-btn" id="aiCopyAns">📋 Kopieren</button>
+              <div class="ai-bubble-actions">
+                <button class="ai-copy-btn" id="aiSpeakAns" title="Antwort vorlesen / stoppen">${aiSpeaking ? '⏹ Stopp' : '🔊 Vorlesen'}</button>
+                <button class="ai-copy-btn" id="aiCopyAns">📋 Kopieren</button>
+              </div>
             </div>
             <div class="ai-answer-text">${formatAiText(answerText)}</div>
           </div>
         `;
+        const speakBtn = document.getElementById('aiSpeakAns');
+        if (speakBtn) {
+          speakBtn.onclick = () => {
+            if (aiSpeaking) stopAiSpeech();
+            else speakAiAnswer(answerText);
+          };
+        }
         const copyBtn = document.getElementById('aiCopyAns');
         if (copyBtn) {
           copyBtn.onclick = async () => {
@@ -2667,19 +2911,47 @@
       }
 
       stage.innerHTML = `
+        ${voiceErrHtml}
         <div class="ai-welcome">
           <span style="font-size:20px;">✨</span>
           <strong>DeskPulse KI bereit</strong>
-          <span>Stell eine Frage, analysiere die Ablage oder sortiere deinen Desktop mit 1 Klick.</span>
+          <span>Stell eine Frage, sprich über 🎙️ mit der KI oder sortiere deinen Desktop mit 1 Klick.</span>
         </div>
       `;
     }
 
-    async function askAiPrompt(promptText) {
+    async function runAiDesktopSort(fromVoice = false) {
+      if (aiLoading) return;
+      aiLoading = true;
+      aiVoiceError = '';
+      aiSortAppliedCount = null;
+      aiViewMode = 'sort';
+      renderAiStage();
+      try {
+        aiSortPlan = await window.deskpulse.aiClassifyDesktop();
+      } catch {
+        aiSortPlan = { suggestions: [], summary: { total: 0, byCategory: {} } };
+      } finally {
+        aiLoading = false;
+        renderAiStage();
+        if (fromVoice && aiTtsEnabled) {
+          const count = (aiSortPlan && Array.isArray(aiSortPlan.suggestions)) ? aiSortPlan.suggestions.length : 0;
+          if (count > 0) {
+            speakAiAnswer(`Ich habe ${count} unsortierte ${count === 1 ? 'Datei' : 'Dateien'} auf deinem Desktop gefunden. Klicke zum Einsortieren in Kacheln.`);
+          } else {
+            speakAiAnswer('Dein Desktop ist bereits komplett aufgeräumt.');
+          }
+        }
+      }
+    }
+
+    async function askAiPrompt(promptText, opts = {}) {
       const q = String(promptText || '').trim();
       if (!q || aiLoading) return;
+      aiVoiceError = '';
       aiLoading = true;
       aiViewMode = 'answer';
+      stopAiSpeech();
       renderAiStage();
       try {
         aiLastAnswer = await window.deskpulse.aiAsk(q);
@@ -2687,6 +2959,49 @@
         aiLastAnswer = { ok: false, mode: 'local', answer: `Fehler bei der Anfrage: ${(err && err.message) || 'Unbekannt'}` };
       } finally {
         aiLoading = false;
+        const inp = document.getElementById('aiPrompt');
+        if (inp && inp.value.trim() === q) inp.value = '';
+        renderAiStage();
+        const shouldSpeak = Boolean(opts.speakResponse || aiTtsEnabled);
+        if (shouldSpeak && aiLastAnswer && aiLastAnswer.answer) {
+          speakAiAnswer(aiLastAnswer.answer);
+        }
+      }
+    }
+
+    async function startAiVoiceListen() {
+      if (aiLoading || aiVoiceListening) return;
+      stopAiSpeech();
+      if (!window.deskpulse || typeof window.deskpulse.aiVoiceListen !== 'function') {
+        aiVoiceError = 'Spracherkennung in dieser Version nicht verfügbar.';
+        renderAiStage();
+        return;
+      }
+      aiVoiceListening = true;
+      aiVoiceError = '';
+      renderAiStage();
+      try {
+        const res = await window.deskpulse.aiVoiceListen();
+        aiVoiceListening = false;
+        if (res && res.ok && res.text && String(res.text).trim()) {
+          const spoken = String(res.text).trim();
+          aiTtsEnabled = true;
+          const inp = document.getElementById('aiPrompt');
+          if (inp) inp.value = spoken;
+          updateAiVoiceControls();
+          if (/desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop|desktop\s+aufr[äa]umen/i.test(spoken)) {
+            if (inp) inp.value = '';
+            await runAiDesktopSort(true);
+          } else {
+            await askAiPrompt(spoken, { speakResponse: true });
+          }
+        } else {
+          aiVoiceError = (res && res.error) ? String(res.error) : 'Keine Sprache erkannt – bitte etwas lauter sprechen.';
+          renderAiStage();
+        }
+      } catch (err) {
+        aiVoiceListening = false;
+        aiVoiceError = `Sprachfehler: ${(err && err.message) || 'Unbekannt'}`;
         renderAiStage();
       }
     }
@@ -2696,26 +3011,48 @@
       wBody.innerHTML = `
         <div class="ai-wrap">
           <div class="ai-input-row">
-            <input class="ai-input" id="aiPrompt" placeholder="Frag die KI oder tippe Befehl…" />
+            <input class="ai-input" id="aiPrompt" placeholder="Frag die KI oder sprich per 🎙️…" />
+            <button class="ai-voice-btn" id="aiVoiceBtn" title="Per Sprache fragen (Deutsch)">🎙️</button>
             <button class="ai-send-btn" id="aiSend" title="Senden (Enter)">➤</button>
           </div>
           <div class="ai-pills">
             <button class="ai-pill" id="aiBtnSort">✨ Desktop sortieren</button>
             <button class="ai-pill" id="aiBtnClip">📋 Ablage prüfen</button>
             <button class="ai-pill" id="aiBtnCtx">⚡ Kontext-Apps</button>
+            <button class="ai-pill" id="aiTtsToggle" title="Sprachausgabe umschalten">🔇 Stumm</button>
+            <button class="ai-pill tts-stop" id="aiTtsStopBtn" style="display:none;" title="Sprachausgabe stoppen">⏹ Stopp</button>
           </div>
           <div class="ai-stage" id="aiStage"></div>
         </div>
       `;
+
+      // Pre-warm speechSynthesis voices list in Chromium
+      try {
+        if (window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function') {
+          window.speechSynthesis.getVoices();
+        }
+      } catch {}
 
       const inp = document.getElementById('aiPrompt');
       const submit = () => {
         const val = inp.value.trim();
         if (!val) return;
         inp.value = '';
+        if (/^(?:desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop)$/i.test(val)) {
+          runAiDesktopSort(false);
+          return;
+        }
         askAiPrompt(val);
       };
       document.getElementById('aiSend').onclick = submit;
+      document.getElementById('aiVoiceBtn').onclick = () => startAiVoiceListen();
+      document.getElementById('aiTtsToggle').onclick = () => {
+        aiTtsEnabled = !aiTtsEnabled;
+        if (!aiTtsEnabled) stopAiSpeech();
+        updateAiVoiceControls();
+      };
+      document.getElementById('aiTtsStopBtn').onclick = () => stopAiSpeech();
+
       inp.onkeydown = (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -2723,21 +3060,7 @@
         }
       };
 
-      document.getElementById('aiBtnSort').onclick = async () => {
-        if (aiLoading) return;
-        aiLoading = true;
-        aiSortAppliedCount = null;
-        aiViewMode = 'sort';
-        renderAiStage();
-        try {
-          aiSortPlan = await window.deskpulse.aiClassifyDesktop();
-        } catch {
-          aiSortPlan = { suggestions: [], summary: { total: 0, byCategory: {} } };
-        } finally {
-          aiLoading = false;
-          renderAiStage();
-        }
-      };
+      document.getElementById('aiBtnSort').onclick = () => runAiDesktopSort(false);
 
       document.getElementById('aiBtnClip').onclick = async () => {
         if (aiLoading) return;
@@ -2840,34 +3163,36 @@
       const onlineCount = devices.filter((d) => d.online).length;
       const batt = st.lastPhoneBattery;
       const battHtml = (batt && typeof batt.level === 'number')
-        ? `<span class="ps-pill batt ${batt.level <= 20 && !batt.charging ? 'low' : ''}" title="${escapeHtml(batt.deviceName || 'Smartphone')}">${batt.charging ? '⚡' : '🔋'} ${batt.level}%</span>`
+        ? `<span class="ps-pill batt ${batt.level <= 20 && !batt.charging ? 'low' : ''}" title="${escapeHtml(batt.deviceName || 'Smartphone')}">🔋 ${batt.level}%${batt.charging ? ' ⚡' : ''}</span>`
         : '';
       const displayUrl = st.url || (st.ip && st.port ? `http://${st.ip}:${st.port}` : '');
-      const shortUrl = st.ip && st.port ? `http://${st.ip}:${st.port}` : displayUrl;
       const tokenCode = st.token || '------';
-      const safeQr = (typeof st.qrSvg === 'string' && st.qrSvg.trim().startsWith('<svg')) ? st.qrSvg : '<span style="color:#0f172a;font-size:10px;font-weight:700;">QR</span>';
-      const events = (Array.isArray(st.recentEvents) ? st.recentEvents : []).slice(0, 3);
+      const safeQr = (typeof st.qrSvg === 'string' && st.qrSvg.trim().startsWith('<svg')) ? st.qrSvg : '<span style="color:#0f172a;font-size:11px;font-weight:700;">QR</span>';
+      const events = (Array.isArray(st.recentEvents) ? st.recentEvents : []).slice(0, 4);
       const fb = phoneSyncActionFeedback;
 
       wrap.innerHTML = `
-        <div class="ps-hero">
-          <div class="ps-qr-box" title="Mit Smartphone-Kamera scannen">${safeQr}</div>
-          <div class="ps-info">
-            <div class="ps-badges">
-              <span class="ps-pill ${onlineCount > 0 ? 'online' : ''}">● ${onlineCount} verbunden</span>
-              ${battHtml}
-            </div>
-            <div class="ps-code-row" id="psCodeCopy" title="6-stelligen Kopplungs-Code kopieren">
-              <span class="ps-code-lbl">Code</span>
-              <span class="ps-code-val">${fb.key === 'code' ? 'KOPIERT' : escapeHtml(tokenCode)}</span>
-            </div>
-            <div class="ps-url-row">
-              <span class="ps-url-txt" title="${escapeHtml(displayUrl)}">${escapeHtml(shortUrl)}</span>
-              <button class="ps-url-copy ${fb.key === 'url' ? 'copied' : ''}" id="psCopyUrl" title="LAN-URL kopieren">
-                ${fb.key === 'url' ? '✓' : '📋'}
-              </button>
-            </div>
+        <div class="ps-topbar">
+          <div class="ps-topbar-left">
+            <span class="ps-pill ${onlineCount > 0 ? 'online' : 'lan-active'}">● ${onlineCount > 0 ? `${onlineCount} verbunden` : 'Aktiv im WLAN'}</span>
+            ${battHtml}
           </div>
+          <button class="ps-qr-toggle" id="psQrToggle" title="QR-Code ein- oder ausblenden">${phoneSyncShowQr ? 'QR ausblenden' : 'QR zeigen'}</button>
+        </div>
+        ${phoneSyncShowQr ? `
+          <div class="ps-qr-card">
+            <div class="ps-qr-box" title="Mit Handy-Kamera scannen">${safeQr}</div>
+            <div class="ps-qr-caption">Mit Handy-Kamera scannen (inkl. Android-APK Download)</div>
+          </div>
+        ` : ''}
+        <div class="ps-conn-bar">
+          <div class="ps-code-pill ${fb.key === 'code' ? 'copied' : ''}" id="psCodeCopy" title="6-stelligen Kopplungs-Code kopieren">
+            <span class="ps-code-lbl">Code:</span>
+            <span class="ps-code-val">${fb.key === 'code' ? '✓ Kopiert' : escapeHtml(tokenCode)}</span>
+          </div>
+          <button class="ps-link-btn ${fb.key === 'url' ? 'copied' : ''}" id="psCopyUrl" title="${escapeHtml(displayUrl || 'LAN-URL kopieren')}">
+            ${fb.key === 'url' ? '✓ Kopiert' : '📋 Link'}
+          </button>
         </div>
         <div class="ps-actions">
           <button class="ps-act-btn ${fb.key === 'ring' ? 'ok' : ''}" id="psRing" title="Handy anklingeln">
@@ -2881,7 +3206,7 @@
           </button>
         </div>
         <div class="ps-events-wrap">
-          <div class="ps-events-head"><span>Letzte Sync-Events</span><span>${st.sharedFilesCount ? `${st.sharedFilesCount} geteilt` : 'LAN aktiv'}</span></div>
+          <div class="ps-events-head"><span>Letzte Events</span><span>${st.sharedFilesCount ? `${st.sharedFilesCount} geteilt` : 'LAN aktiv'}</span></div>
           <div class="ps-events" id="psEvents">
             ${
               events.length
@@ -2898,6 +3223,13 @@
         </div>
       `;
 
+      const qrToggleBtn = document.getElementById('psQrToggle');
+      if (qrToggleBtn) {
+        qrToggleBtn.onclick = () => {
+          phoneSyncShowQr = !phoneSyncShowQr;
+          renderPhoneSyncUI();
+        };
+      }
       const copyUrlBtn = document.getElementById('psCopyUrl');
       if (copyUrlBtn) {
         copyUrlBtn.onclick = async () => {
@@ -2986,6 +3318,12 @@
       return [];
     }
 
+    function toMediaFileUrl(filePath, hashSuffix = '') {
+      if (!filePath) return '';
+      const normalized = String(filePath).replace(/\\/g, '/');
+      return 'file:///' + encodeURI(normalized).replace(/#/g, '%23').replace(/\?/g, '%3F') + hashSuffix;
+    }
+
     function formatCaptureSize(item) {
       if (typeof item.sizeMb === 'number' && Number.isFinite(item.sizeMb)) {
         if (item.sizeMb >= 1) return `${item.sizeMb.toFixed(1)} MB`;
@@ -2998,11 +3336,121 @@
       return '';
     }
 
+    async function copyScreenshotItem(item) {
+      if (!item || !item.path) return;
+      try {
+        const res = await window.deskpulse.screenshotsCopyImage(item.path);
+        if (!res || res.ok !== false) {
+          copiedShotPath = item.path;
+          renderScreenshotGrid();
+          renderScreenshotLightbox();
+          if (copiedShotTimer) clearTimeout(copiedShotTimer);
+          copiedShotTimer = setTimeout(() => {
+            copiedShotPath = null;
+            if (currentWidget && currentWidget.type === 'screenshot-hub') {
+              renderScreenshotGrid();
+              renderScreenshotLightbox();
+            }
+          }, 1400);
+        }
+      } catch {}
+    }
+
+    function openScreenshotLightbox(item) {
+      screenshotLightboxItem = item || null;
+      renderScreenshotLightbox();
+    }
+
+    function closeScreenshotLightbox() {
+      if (!screenshotLightboxItem) return;
+      screenshotLightboxItem = null;
+      renderScreenshotLightbox();
+    }
+
+    function renderScreenshotLightbox() {
+      const lb = document.getElementById('shLightbox');
+      if (!lb) return;
+      const item = screenshotLightboxItem;
+      if (!item) {
+        lb.classList.remove('open');
+        lb.innerHTML = '';
+        return;
+      }
+
+      const vid = isVideoCapture(item);
+      const isCopied = copiedShotPath === item.path;
+      const thumbUrl = item.thumbnailDataUrl || item.thumb || '';
+      const fullUrl = toMediaFileUrl(item.path);
+
+      lb.classList.add('open');
+      lb.innerHTML = `
+        <div class="sh-lb-head">
+          <span class="sh-lb-title" title="${escapeHtml(item.name || '')}">${escapeHtml(item.name || 'Vorschau')}</span>
+          <button class="sh-lb-close" id="shLbCloseTop" title="Vorschau schließen (Esc)">✕</button>
+        </div>
+        <div class="sh-lb-media" id="shLbMedia"></div>
+        <div class="sh-lb-actions">
+          ${!vid ? `<button class="sh-lb-btn primary ${isCopied ? 'copied' : ''}" id="shLbCopy">${isCopied ? '✓ Kopiert' : '📋 Bild kopieren'}</button>` : ''}
+          <button class="sh-lb-btn ${vid ? 'primary' : ''}" id="shLbOpen">↗ Öffnen</button>
+          <button class="sh-lb-btn" id="shLbClose">✕ Schließen</button>
+        </div>
+      `;
+
+      const mediaHost = document.getElementById('shLbMedia');
+      if (mediaHost) {
+        if (vid) {
+          const videoEl = document.createElement('video');
+          videoEl.controls = true;
+          videoEl.autoplay = true;
+          videoEl.muted = true;
+          videoEl.playsInline = true;
+          videoEl.src = fullUrl;
+          videoEl.onerror = () => {
+            if (mediaHost.isConnected) {
+              mediaHost.innerHTML = '<div class="sh-video-bg"><span style="font-size:28px;">🎬</span></div>';
+            }
+          };
+          mediaHost.appendChild(videoEl);
+        } else {
+          const imgEl = document.createElement('img');
+          imgEl.alt = item.name || '';
+          imgEl.src = fullUrl || thumbUrl;
+          imgEl.onerror = () => {
+            if (thumbUrl && imgEl.src !== thumbUrl) {
+              imgEl.src = thumbUrl;
+            }
+          };
+          mediaHost.appendChild(imgEl);
+        }
+      }
+
+      const closeTop = document.getElementById('shLbCloseTop');
+      const closeBot = document.getElementById('shLbClose');
+      if (closeTop) closeTop.onclick = () => closeScreenshotLightbox();
+      if (closeBot) closeBot.onclick = () => closeScreenshotLightbox();
+
+      const copyBtn = document.getElementById('shLbCopy');
+      if (copyBtn) copyBtn.onclick = () => copyScreenshotItem(item);
+
+      const openBtn = document.getElementById('shLbOpen');
+      if (openBtn) {
+        openBtn.onclick = () => {
+          if (item.path) window.deskpulse.openPath(item.path);
+        };
+      }
+    }
+
     function renderScreenshotGrid() {
       const grid = document.getElementById('shGrid');
       const refreshBtn = document.getElementById('shRefresh');
+      const layoutBtn = document.getElementById('shLayoutToggle');
       if (!grid) return;
       if (refreshBtn) refreshBtn.classList.toggle('spin', screenshotLoading);
+      grid.classList.toggle('grid-mode', screenshotLayout === 'grid');
+      if (layoutBtn) {
+        layoutBtn.textContent = screenshotLayout === 'single' ? '▭ Groß' : '⊞ Raster';
+        layoutBtn.title = screenshotLayout === 'single' ? 'Auf 2-Spalten-Raster wechseln' : 'Auf große 16:9 HD-Vorschau wechseln';
+      }
 
       wBody.querySelectorAll('.sh-pill').forEach((p) => {
         p.classList.toggle('active', p.dataset.filter === screenshotFilter);
@@ -3030,6 +3478,7 @@
       for (const item of filtered) {
         const vid = isVideoCapture(item);
         const thumbUrl = item.thumbnailDataUrl || item.thumb || '';
+        const directFileUrl = toMediaFileUrl(item.path);
         const isCopied = copiedShotPath === item.path;
         const sizeLabel = formatCaptureSize(item);
         const extLabel = String(item.ext || (item.name && item.name.split('.').pop()) || (vid ? 'MP4' : 'PNG')).toUpperCase();
@@ -3038,34 +3487,52 @@
         const card = document.createElement('div');
         card.className = 'sh-card';
         card.draggable = true;
-        card.title = `${item.name || ''}\nKlicken zum Öffnen · Ziehen für Discord/Browser`;
+        card.title = `${item.name || ''}\nKlicken für Vorschau · Ziehen für Discord/Browser`;
 
         card.addEventListener('dragstart', (e) => {
           e.preventDefault();
           if (item.path) window.deskpulse.shelfStartDrag(item.path);
         });
-        card.onclick = () => {
-          if (item.path) window.deskpulse.openPath(item.path);
-        };
+        card.onclick = () => openScreenshotLightbox(item);
 
         const thumb = document.createElement('div');
         thumb.className = 'sh-thumb';
-        if (thumbUrl) {
+
+        if (!vid) {
           const img = document.createElement('img');
-          img.src = thumbUrl;
+          const primarySrc = thumbUrl || directFileUrl;
+          img.src = primarySrc;
           img.alt = item.name || '';
           img.draggable = false;
+          img.onerror = () => {
+            if (directFileUrl && img.src !== directFileUrl) {
+              img.src = directFileUrl;
+              return;
+            }
+            if (img.parentNode) {
+              const bg = document.createElement('div');
+              bg.className = 'sh-video-bg';
+              bg.innerHTML = '<span style="font-size:22px;opacity:0.85;">🖼️</span>';
+              img.replaceWith(bg);
+            }
+          };
           thumb.appendChild(img);
         } else {
-          const bg = document.createElement('div');
-          bg.className = 'sh-video-bg';
-          if (!vid) {
-            bg.innerHTML = '<span style="font-size:20px;opacity:0.8;">🖼️</span>';
-          }
-          thumb.appendChild(bg);
-        }
+          const videoEl = document.createElement('video');
+          videoEl.className = 'sh-vid-preview';
+          videoEl.muted = true;
+          videoEl.preload = 'metadata';
+          videoEl.playsInline = true;
+          videoEl.src = toMediaFileUrl(item.path, '#t=1');
+          videoEl.onerror = () => {
+            if (videoEl.parentNode) {
+              const bg = document.createElement('div');
+              bg.className = 'sh-video-bg';
+              videoEl.replaceWith(bg);
+            }
+          };
+          thumb.appendChild(videoEl);
 
-        if (vid) {
           const play = document.createElement('div');
           play.className = 'sh-play-badge';
           play.textContent = '▶';
@@ -3078,69 +3545,78 @@
           }
         }
 
-        const overlay = document.createElement('div');
-        overlay.className = 'sh-overlay';
+        if (isCopied) {
+          const toast = document.createElement('div');
+          toast.className = 'sh-copied-toast';
+          toast.textContent = '✓ In Ablage kopiert';
+          thumb.appendChild(toast);
+        }
 
-        const primaryAct = document.createElement('button');
-        primaryAct.className = 'sh-act';
-        if (vid) {
-          primaryAct.textContent = '▶';
-          primaryAct.title = 'Video öffnen';
-          primaryAct.onclick = (e) => {
+        const caption = document.createElement('div');
+        caption.className = 'sh-caption';
+
+        const capTop = document.createElement('div');
+        capTop.className = 'sh-caption-top';
+        const nm = document.createElement('div');
+        nm.className = 'sh-name';
+        nm.textContent = item.name || 'Aufnahme';
+        const tm = document.createElement('span');
+        tm.className = 'sh-time';
+        tm.textContent = item.mtimeMs ? formatClipTime(item.mtimeMs) : sizeLabel;
+        capTop.append(nm, tm);
+
+        const capBot = document.createElement('div');
+        capBot.className = 'sh-caption-bottom';
+        const folderBadge = document.createElement('span');
+        folderBadge.className = 'sh-folder-badge';
+        folderBadge.textContent = item.folderName || (vid ? 'Captures' : 'Screenshots');
+
+        const actBar = document.createElement('div');
+        actBar.className = 'sh-act-bar';
+
+        const primaryBtn = document.createElement('button');
+        primaryBtn.className = `sh-act-btn ${isCopied ? 'copied' : ''}`;
+        if (!vid) {
+          primaryBtn.innerHTML = isCopied
+            ? '<span>✓</span><span class="sh-act-lbl">Kopiert</span>'
+            : '<span>📋</span><span class="sh-act-lbl">Kopieren</span>';
+          primaryBtn.title = 'Bild in Zwischenablage kopieren';
+          primaryBtn.onclick = (e) => {
+            e.stopPropagation();
+            copyScreenshotItem(item);
+          };
+        } else {
+          primaryBtn.innerHTML = '<span>▶</span><span class="sh-act-lbl">Öffnen</span>';
+          primaryBtn.title = 'Video im Player öffnen';
+          primaryBtn.onclick = (e) => {
             e.stopPropagation();
             if (item.path) window.deskpulse.openPath(item.path);
           };
-        } else {
-          primaryAct.textContent = '📋';
-          primaryAct.title = 'Bild in Zwischenablage kopieren';
-          primaryAct.onclick = async (e) => {
-            e.stopPropagation();
-            if (!item.path) return;
-            try {
-              const res = await window.deskpulse.screenshotsCopyImage(item.path);
-              if (!res || res.ok !== false) {
-                copiedShotPath = item.path;
-                renderScreenshotGrid();
-                if (copiedShotTimer) clearTimeout(copiedShotTimer);
-                copiedShotTimer = setTimeout(() => {
-                  copiedShotPath = null;
-                  if (currentWidget && currentWidget.type === 'screenshot-hub') renderScreenshotGrid();
-                }, 1300);
-              }
-            } catch {}
-          };
         }
 
-        const folderAct = document.createElement('button');
-        folderAct.className = 'sh-act';
-        folderAct.textContent = '📂';
-        folderAct.title = 'Im Explorer zeigen';
-        folderAct.onclick = (e) => {
+        const previewBtn = document.createElement('button');
+        previewBtn.className = 'sh-act-btn';
+        previewBtn.innerHTML = '<span>🔍</span><span class="sh-act-lbl">Vorschau</span>';
+        previewBtn.title = 'Große Vorschau öffnen';
+        previewBtn.onclick = (e) => {
+          e.stopPropagation();
+          openScreenshotLightbox(item);
+        };
+
+        const explorerBtn = document.createElement('button');
+        explorerBtn.className = 'sh-act-btn';
+        explorerBtn.innerHTML = '<span>📂</span><span class="sh-act-lbl">Explorer</span>';
+        explorerBtn.title = 'Im Explorer zeigen';
+        explorerBtn.onclick = (e) => {
           e.stopPropagation();
           if (item.path) window.deskpulse.showInFolder(item.path);
         };
 
-        overlay.append(primaryAct, folderAct);
-        thumb.appendChild(overlay);
+        actBar.append(primaryBtn, previewBtn, explorerBtn);
+        capBot.append(folderBadge, actBar);
+        caption.append(capTop, capBot);
 
-        if (isCopied) {
-          const toast = document.createElement('div');
-          toast.className = 'sh-copied-toast';
-          toast.textContent = '✓ Kopiert';
-          thumb.appendChild(toast);
-        }
-
-        const meta = document.createElement('div');
-        meta.className = 'sh-meta';
-        const nm = document.createElement('div');
-        nm.className = 'sh-name';
-        nm.textContent = item.name || 'Aufnahme';
-        const sub = document.createElement('div');
-        sub.className = 'sh-sub';
-        sub.textContent = [item.folderName || extLabel, item.mtimeMs ? formatClipTime(item.mtimeMs) : sizeLabel].filter(Boolean).join(' · ');
-        meta.append(nm, sub);
-
-        card.append(thumb, meta);
+        card.append(thumb, caption);
         grid.appendChild(card);
       }
     }
@@ -3150,7 +3626,7 @@
       screenshotLoading = true;
       renderScreenshotGrid();
       try {
-        const res = await window.deskpulse.screenshotsScan(12);
+        const res = await window.deskpulse.screenshotsScan(16);
         screenshotItems = normalizeScreenshotPayload(res);
       } catch {
         screenshotItems = [];
@@ -3170,9 +3646,13 @@
               <button class="sh-pill" data-filter="image">Bilder</button>
               <button class="sh-pill" data-filter="video">Clips</button>
             </div>
-            <button class="sh-refresh" id="shRefresh" title="Screenshots & Clips neu scannen">↻</button>
+            <div class="sh-bar-right">
+              <button class="sh-layout-btn" id="shLayoutToggle" title="Ansicht zwischen Groß (16:9) und Raster wechseln">▭ Groß</button>
+              <button class="sh-refresh" id="shRefresh" title="Screenshots & Clips neu scannen">↻</button>
+            </div>
           </div>
           <div class="sh-grid" id="shGrid"></div>
+          <div class="sh-lightbox" id="shLightbox"></div>
         </div>
       `;
 
@@ -3182,6 +3662,10 @@
           renderScreenshotGrid();
         };
       });
+      document.getElementById('shLayoutToggle').onclick = () => {
+        screenshotLayout = screenshotLayout === 'single' ? 'grid' : 'single';
+        renderScreenshotGrid();
+      };
       document.getElementById('shRefresh').onclick = () => loadScreenshots();
       loadScreenshots();
     }
@@ -3255,8 +3739,17 @@
 
     btnClose.onclick = () => {
       flushPendingNoteText();
+      stopAiSpeech();
       window.deskpulse.toggleWidget(widgetId, false);
     };
+
+    window.addEventListener('beforeunload', stopAiSpeech);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && screenshotLightboxItem) {
+        e.preventDefault();
+        closeScreenshotLightbox();
+      }
+    });
 
     // Custom 8-edge resize via Pointer Capture with catalog min sizes
     let resizeSession = null;
@@ -3348,7 +3841,7 @@
           if (currentWidget && currentWidget.type === 'screenshot-hub') loadScreenshots();
           return;
         }
-        screenshotItems = normalizeScreenshotPayload(payload).slice(0, 12);
+        screenshotItems = normalizeScreenshotPayload(payload).slice(0, 16);
         if (currentWidget && currentWidget.type === 'screenshot-hub') {
           renderScreenshotGrid();
         }

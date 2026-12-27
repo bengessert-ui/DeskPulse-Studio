@@ -2,9 +2,12 @@
 node_modules/
 dist/
 out/
+mobile-android/build/
 *.exe
 *.blockmap
 *.yml
+*.jks
+*.keystore
 
 # Logs & Temp
 *.log
