@@ -3082,22 +3082,22 @@ async fn route_screen_stream(
         .get("fps")
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|n| n.is_finite())
-        .map(|n| n.round().clamp(1.0, 10.0) as u64)
-        .unwrap_or(5);
+        .map(|n| n.round().clamp(1.0, 30.0) as u64)
+        .unwrap_or(15);
     let width = query
         .get("w")
         .or_else(|| query.get("width"))
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|n| n.is_finite())
-        .map(|n| n.round().clamp(640.0, 1600.0) as u32)
+        .map(|n| n.round().clamp(480.0, 1600.0) as u32)
         .unwrap_or(960);
     let quality = query
         .get("q")
         .or_else(|| query.get("quality"))
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|n| n.is_finite())
-        .map(|n| n.round().clamp(35.0, 85.0) as u8)
-        .unwrap_or(58);
+        .map(|n| n.round().clamp(30.0, 85.0) as u8)
+        .unwrap_or(55);
     let client_id: String = query
         .get("clientId")
         .map(|s| s.chars().take(64).collect())
@@ -5512,9 +5512,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     return '/api/screen-preview?' + params.toString();
   }
   function buildStreamUrl(isFullscreen) {
-    const w = isFullscreen ? (screenQuality === 'hd' ? 1440 : 960) : (screenQuality === 'hd' ? 1152 : 800);
-    const q = screenQuality === 'hd' ? 72 : 56;
-    const fps = isFullscreen ? (screenQuality === 'hd' ? 5 : 6) : (screenQuality === 'hd' ? 4 : 5);
+    const w = isFullscreen ? (screenQuality === 'hd' ? 1280 : 960) : (screenQuality === 'hd' ? 1080 : 800);
+    const q = screenQuality === 'hd' ? 66 : 52;
+    const fps = isFullscreen ? (screenQuality === 'hd' ? 15 : 20) : (screenQuality === 'hd' ? 14 : 18);
     const params = new URLSearchParams({
       token: TOKEN,
       fps: String(fps),

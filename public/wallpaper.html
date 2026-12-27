@@ -216,7 +216,12 @@
 
       function filePathToUrl(filePath) {
         if (!filePath || typeof filePath !== 'string') return '';
-        if (/^(https?:|file:|data:|blob:)/i.test(filePath)) return filePath;
+        if (/^(https?:|file:|data:|blob:|asset:)/i.test(filePath)) return filePath;
+        if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
+          try {
+            return window.__TAURI__.core.convertFileSrc(filePath);
+          } catch {}
+        }
         const normalized = filePath.replace(/\\/g, '/');
         const encoded = normalized
           .split('/')

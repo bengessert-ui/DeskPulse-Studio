@@ -41,7 +41,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.0";
+const APP_VERSION: &str = "3.0.1";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -54,6 +54,7 @@ pub struct AppState {
     pub fullscreen_active: AtomicBool,
     pub window_picker_hovered: AtomicBool,
     pub snap_target_hwnd: AtomicIsize,
+    pub last_external_fg_hwnd: AtomicIsize,
     pub quitting: AtomicBool,
     pub clipboard_history: Mutex<Vec<Value>>,
     pub desktop_sort_undo: Mutex<Option<Value>>,
@@ -303,13 +304,47 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
     fn on_get_telemetry(&self) -> BoxFuture<Value> {
         let st = self.get();
         Box::pin(async move {
-            if let Some(s) = st {
-                tokio::task::spawn_blocking(move || s.telemetry.get_pro_telemetry())
-                    .await
-                    .unwrap_or_else(|_| json!({}))
-            } else {
-                json!({})
-            }
+            let Some(s) = st else {
+                return json!({ "ok": false });
+            };
+            let state_now = s.store.get_state();
+            let settings = state_now["settings"].clone();
+            tokio::task::spawn_blocking(move || {
+                let pro = s.telemetry.get_pro_telemetry();
+                let audio_st = audio::get_audio_state();
+                let media = win32_shell::get_active_media_info();
+                let gpu_pct = pro["gpu"]["load"].as_f64();
+                let gpu_temp = pro["gpu"]["tempC"].as_f64();
+                let down_mbps = pro["net"]["downBps"].as_f64().unwrap_or(0.0) * 8.0 / 1_000_000.0;
+                let up_mbps = pro["net"]["upBps"].as_f64().unwrap_or(0.0) * 8.0 / 1_000_000.0;
+                json!({
+                    "ok": true,
+                    "telemetry": {
+                        "cpuPercent": pro["cpuPercent"],
+                        "gpuPercent": gpu_pct,
+                        "gpuTemp": gpu_temp,
+                        "memPercent": pro["memPercent"],
+                        "memUsedGb": pro["memory"]["usedGb"],
+                        "memTotalGb": pro["memory"]["totalGb"],
+                        "netDownMbps": (down_mbps * 10.0).round() / 10.0,
+                        "netUpMbps": (up_mbps * 10.0).round() / 10.0
+                    },
+                    "media": media,
+                    "audio": {
+                        "volume": audio_st.volume,
+                        "muted": audio_st.muted
+                    },
+                    "states": {
+                        "fences": settings["fencesVisible"].as_bool().unwrap_or(true),
+                        "liveWallpaper": settings["liveWallpaperEnabled"].as_bool().unwrap_or(false),
+                        "audioReactive": settings["audioVisualizerEnabled"].as_bool().unwrap_or(false),
+                        "dock": settings["dockEnabled"].as_bool().unwrap_or(true),
+                        "cleanDesktop": !settings["deskPulseActive"].as_bool().unwrap_or(true)
+                    }
+                })
+            })
+            .await
+            .unwrap_or_else(|_| json!({ "ok": false }))
         })
     }
 
@@ -668,17 +703,17 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                     let cur = settings["liveWallpaperEnabled"].as_bool().unwrap_or(false);
                     json!({ "liveWallpaperEnabled": !cur })
                 }
-                "audioReactive" | "liveWallpaperAudioReactive" => {
-                    let cur = settings["liveWallpaperAudioReactive"].as_bool().unwrap_or(false);
-                    json!({ "liveWallpaperAudioReactive": !cur })
+                "audioReactive" | "liveWallpaperAudioReactive" | "audioVisualizerEnabled" => {
+                    let cur = settings["audioVisualizerEnabled"].as_bool().unwrap_or(false);
+                    json!({ "audioVisualizerEnabled": !cur })
                 }
                 "dock" | "dockEnabled" => {
                     let cur = settings["dockEnabled"].as_bool().unwrap_or(true);
                     json!({ "dockEnabled": !cur })
                 }
-                "cleanDesktop" | "deskpulseActive" => {
-                    let cur = settings["deskpulseActive"].as_bool().unwrap_or(true);
-                    json!({ "deskpulseActive": !cur })
+                "cleanDesktop" | "deskPulseActive" | "deskpulseActive" => {
+                    let cur = settings["deskPulseActive"].as_bool().unwrap_or(true);
+                    json!({ "deskPulseActive": !cur })
                 }
                 _ => return json!({ "ok": false, "error": "Unbekannter Toggle" }),
             };
@@ -857,7 +892,7 @@ fn push_clipboard_entry(state: &AppState, text: &str) {
 
 fn sync_desktop_hidden_items(state: &AppState) {
     let st = state.store.get_state();
-    let active = st["settings"]["deskpulseActive"].as_bool().unwrap_or(true);
+    let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
     let hide_desktop = active && visible;
 
@@ -916,7 +951,7 @@ fn sync_desktop_hidden_items(state: &AppState) {
 fn sync_dock_window(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let settings = &st["settings"];
-    let active = settings["deskpulseActive"].as_bool().unwrap_or(true);
+    let active = settings["deskPulseActive"].as_bool().unwrap_or(true);
     let dock_enabled = settings["dockEnabled"].as_bool().unwrap_or(true);
     let replace_win = settings["replaceWindowsTaskbar"].as_bool().unwrap_or(true);
     let is_fullscreen = state.fullscreen_active.load(Ordering::Relaxed);
@@ -998,7 +1033,7 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
 
 fn sync_fences_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
-    let active = st["settings"]["deskpulseActive"].as_bool().unwrap_or(true);
+    let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
     let fences = st["fences"].as_array().cloned().unwrap_or_default();
 
@@ -1049,8 +1084,8 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                     }
                     let fid_owned = fid.to_string();
                     let app_c = app.clone();
-                    win.on_window_event(move |ev| {
-                        if let WindowEvent::Moved(pos) = ev {
+                    win.on_window_event(move |ev| match ev {
+                        WindowEvent::Moved(pos) => {
                             if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
                                 let sf = app_c
                                     .get_webview_window(&format!("fence-{fid_owned}"))
@@ -1063,6 +1098,42 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                                     .update_fence(&fid_owned, json!({ "x": lx, "y": ly }));
                             }
                         }
+                        WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                            if !paths.is_empty() {
+                                if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
+                                    let is_portal = st_ref.store.get_state()["fences"]
+                                        .as_array()
+                                        .and_then(|arr| arr.iter().find(|f| f["id"].as_str() == Some(fid_owned.as_str())))
+                                        .and_then(|f| f["portalPath"].as_str())
+                                        .map(|s| !s.trim().is_empty())
+                                        .unwrap_or(false);
+                                    if !is_portal {
+                                        let items: Vec<Value> = paths
+                                            .iter()
+                                            .map(|p| {
+                                                let ps = p.to_string_lossy().into_owned();
+                                                let name = p
+                                                    .file_stem()
+                                                    .or_else(|| p.file_name())
+                                                    .and_then(|n| n.to_str())
+                                                    .unwrap_or(&ps)
+                                                    .to_string();
+                                                json!({
+                                                    "name": name,
+                                                    "path": ps,
+                                                    "originalPath": ps,
+                                                    "isDirectory": p.is_dir()
+                                                })
+                                            })
+                                            .collect();
+                                        st_ref.store.add_item_to_fence(&fid_owned, Value::Array(items));
+                                        sync_desktop_hidden_items(&st_ref);
+                                        st_ref.broadcast_state();
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
                     });
                 }
             }
@@ -1085,7 +1156,7 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
 
 fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
-    let active = st["settings"]["deskpulseActive"].as_bool().unwrap_or(true);
+    let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let widgets = st["widgets"].as_array().cloned().unwrap_or_default();
 
     let mut expected_labels = HashSet::new();
@@ -1159,30 +1230,95 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
     }
 }
 
-fn build_wallpaper_payload(state: &AppState, monitor_id: &str) -> Value {
-    let st = state.store.get_state();
-    let s = &st["settings"];
-    let per_mon = s.get("liveWallpaperMonitors").and_then(Value::as_object);
-    let mon_cfg = per_mon.and_then(|m| m.get(monitor_id));
-
-    let wp_id = mon_cfg
+fn resolve_wallpaper_id_for_monitor(settings: &Value, mon_id: &str, mon_index: usize) -> String {
+    if let Some(id) = settings
+        .get("liveWallpaperMonitors")
+        .and_then(Value::as_object)
+        .and_then(|m| m.get(mon_id))
         .and_then(|c| c.get("wallpaperId"))
         .and_then(Value::as_str)
-        .filter(|v| !v.is_empty())
-        .or_else(|| s.get("liveWallpaperId").and_then(Value::as_str))
-        .unwrap_or("aurora-borealis");
+        .filter(|v| !v.trim().is_empty())
+    {
+        return id.to_string();
+    }
+    if let Some(raw) = settings
+        .get("liveWallpaperPerIndexMap")
+        .and_then(Value::as_str)
+    {
+        if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw) {
+            if let Some(id) = map
+                .get(&mon_index.to_string())
+                .and_then(Value::as_str)
+                .filter(|v| !v.trim().is_empty())
+            {
+                return id.to_string();
+            }
+        }
+    }
+    settings
+        .get("liveWallpaperId")
+        .and_then(Value::as_str)
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or("shader-aurora-borealis")
+        .to_string()
+}
 
-    let item = wallpapers::get_wallpaper_by_id(Some(&store::user_data_dir()), wp_id);
-    let item_json = item
-        .as_ref()
-        .and_then(|i| serde_json::to_value(i).ok())
-        .unwrap_or_else(|| {
-            json!({
-                "id": wp_id,
-                "type": "shader",
-                "shaderId": wp_id
-            })
-        });
+fn is_monitor_wallpaper_enabled(settings: &Value, mon: &win32_shell::MonitorInfo) -> bool {
+    if let Some(cfg) = settings
+        .get("liveWallpaperMonitors")
+        .and_then(Value::as_object)
+        .and_then(|m| m.get(&mon.id))
+    {
+        if let Some(en) = cfg.get("enabled").and_then(Value::as_bool) {
+            return en;
+        }
+    }
+    true
+}
+
+fn build_wallpaper_payload(state: &AppState, mon_id: &str, mon_index: usize) -> Value {
+    let st = state.store.get_state();
+    let s = &st["settings"];
+    let wp_id = resolve_wallpaper_id_for_monitor(s, mon_id, mon_index);
+    let item = wallpapers::get_wallpaper_by_id(Some(&store::user_data_dir()), &wp_id)
+        .or_else(|| wallpapers::get_wallpaper_by_id(Some(&store::user_data_dir()), "shader-aurora-borealis"));
+
+    let (id, wp_type, shader_id, fallback_shader_id, file_path, video_url, image_url) =
+        if let Some(it) = item {
+            let fp = it.file_path.clone().unwrap_or_default();
+            let v_url = if !fp.is_empty() {
+                fp.clone()
+            } else {
+                it.video_url.clone().unwrap_or_default()
+            };
+            let i_url = if !fp.is_empty() {
+                fp.clone()
+            } else {
+                it.image_url.clone().unwrap_or_default()
+            };
+            let fb = it
+                .fallback_shader_id
+                .clone()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "aurora-borealis".into());
+            let sh = it
+                .shader_id
+                .clone()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| fb.clone());
+            (it.id, it.kind, sh, fb, fp, v_url, i_url)
+        } else {
+            let bare = wp_id.strip_prefix("shader-").unwrap_or(&wp_id).to_string();
+            (
+                wp_id.clone(),
+                "shader".to_string(),
+                bare,
+                "aurora-borealis".to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        };
 
     let theme_id = s["themeId"].as_str().unwrap_or("glass-dark");
     let themes = store::themes_json();
@@ -1191,36 +1327,49 @@ fn build_wallpaper_payload(state: &AppState, monitor_id: &str) -> Value {
         .filter(|a| !a.is_empty())
         .or_else(|| themes[theme_id]["accentColor"].as_str())
         .unwrap_or("#38bdf8");
+    let dim_val = s["liveWallpaperDim"].as_f64().unwrap_or(0.08);
+    let viz_enabled = s["audioVisualizerEnabled"]
+        .as_bool()
+        .or_else(|| s["liveWallpaperAudioReactive"].as_bool())
+        .unwrap_or(false);
 
     json!({
-        "enabled": s["liveWallpaperEnabled"].as_bool().unwrap_or(false),
-        "monitorId": monitor_id,
-        "wallpaperId": wp_id,
-        "item": item_json,
+        "id": id,
+        "type": wp_type,
+        "shaderId": shader_id,
+        "fallbackShaderId": fallback_shader_id,
+        "filePath": file_path,
+        "videoUrl": video_url,
+        "imageUrl": image_url,
+        "monitorId": mon_id,
         "accentColor": accent,
-        "fps": s["liveWallpaperFps"].as_u64().unwrap_or(60),
-        "brightness": s["liveWallpaperBrightness"].as_f64().unwrap_or(1.0),
-        "volume": s["liveWallpaperVolume"].as_f64().unwrap_or(0.0),
-        "audioReactive": s["liveWallpaperAudioReactive"].as_bool().unwrap_or(false),
-        "visualizerStyle": s["liveWallpaperVisualizerStyle"].as_str().unwrap_or("bars"),
-        "visualizerColorMode": s["liveWallpaperVisualizerColorMode"].as_str().unwrap_or("accent"),
-        "visualizerSensitivity": s["liveWallpaperVisualizerSensitivity"].as_f64().unwrap_or(1.2),
-        "visualizerSmoothing": s["liveWallpaperVisualizerSmoothing"].as_f64().unwrap_or(0.68),
-        "visualizerPosition": s["liveWallpaperVisualizerPosition"].as_str().unwrap_or("bottom"),
-        "visualizerBarCount": s["liveWallpaperVisualizerBarCount"].as_u64().unwrap_or(32),
-        "visualizerHeight": s["liveWallpaperVisualizerHeight"].as_f64().unwrap_or(1.0),
-        "visualizerMirror": s["liveWallpaperVisualizerMirror"].as_bool().unwrap_or(false),
-        "visualizerOpacity": s["liveWallpaperVisualizerOpacity"].as_f64().unwrap_or(0.88),
-        "paused": state.wallpaper_paused.load(Ordering::Relaxed)
+        "dim": dim_val,
+        "dimOpacity": dim_val,
+        "visualizerEnabled": viz_enabled,
+        "visualizerStyle": s["audioVisualizerStyle"].as_str().unwrap_or("bars"),
+        "visualizerPosition": s["audioVisualizerPosition"].as_str().unwrap_or("bottom"),
+        "visualizerHeight": s["audioVisualizerHeight"].as_f64().unwrap_or(220.0),
+        "visualizerOpacity": s["audioVisualizerOpacity"].as_f64().unwrap_or(0.9),
+        "visualizerSensitivity": s["audioVisualizerSensitivity"].as_f64().unwrap_or(1.35),
+        "visualizerColorMode": s["audioVisualizerColorMode"].as_str().unwrap_or("accent"),
+        "visualizerCustomColor": s["audioVisualizerCustomColor"].as_str().unwrap_or("#38bdf8"),
+        "visualizerSmoothing": s["audioVisualizerSmoothing"].as_f64().unwrap_or(0.55),
+        "visualizerBarCount": s["audioVisualizerBarCount"].as_u64().unwrap_or(64),
+        "visualizerGlow": s["audioVisualizerGlow"].as_f64().unwrap_or(16.0),
+        "visualizerMirror": s["audioVisualizerMirror"].as_bool().unwrap_or(false),
+        "paused": state.wallpaper_paused.load(Ordering::Relaxed),
+        "mediaState": win32_shell::get_active_media_info()
     })
 }
 
 fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let s = &st["settings"];
-    let active = s["deskpulseActive"].as_bool().unwrap_or(true);
+    let active = s["deskPulseActive"].as_bool().unwrap_or(true);
     let enabled = active && s["liveWallpaperEnabled"].as_bool().unwrap_or(false);
-    let audio_reactive = enabled && s["liveWallpaperAudioReactive"].as_bool().unwrap_or(false);
+    let audio_reactive = enabled
+        && (s["audioVisualizerEnabled"].as_bool().unwrap_or(false)
+            || s["liveWallpaperAudioReactive"].as_bool().unwrap_or(false));
 
     // Sync Native Rust WASAPI Loopback 32-band FFT thread
     {
@@ -1248,26 +1397,16 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
     }
 
     let monitors = win32_shell::get_monitors();
-    let per_mon = s.get("liveWallpaperMonitors").and_then(Value::as_object);
-    let mode = s["liveWallpaperMonitorMode"].as_str().unwrap_or("all");
-
     let mut expected_labels = HashSet::new();
 
     for mon in &monitors {
-        let mon_enabled = if let Some(cfg) = per_mon.and_then(|m| m.get(&mon.id)) {
-            cfg.get("enabled").and_then(Value::as_bool).unwrap_or(true)
-        } else if mode == "primary" {
-            mon.is_primary
-        } else {
-            true
-        };
-        if !mon_enabled {
+        if !is_monitor_wallpaper_enabled(s, mon) {
             continue;
         }
 
         let label = format!("wallpaper-{}", mon.index);
         expected_labels.insert(label.clone());
-        let payload = build_wallpaper_payload(state, &mon.id);
+        let payload = build_wallpaper_payload(state, &mon.id, mon.index);
 
         if let Some(win) = app.get_webview_window(&label) {
             let _ = win.emit("wallpaper:config", payload);
@@ -1298,8 +1437,10 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
                 let win_c = win.clone();
                 let payload_c = payload.clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(450));
-                    let _ = win_c.emit("wallpaper:config", payload_c);
+                    for delay in [250u64, 700, 1500] {
+                        std::thread::sleep(Duration::from_millis(delay));
+                        let _ = win_c.emit("wallpaper:config", payload_c.clone());
+                    }
                 });
             }
         }
@@ -1498,6 +1639,14 @@ async fn dp_invoke(
             }
             sync_all_windows(&app, &st);
             st.broadcast_state();
+            if patch.get("animationStyle").is_some() || patch.get("animWindowOpen").is_some() {
+                let app_c = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(90));
+                    let _ = app_c.emit("panel:open", json!({}));
+                    let _ = app_c.emit("panel:animate-in", json!({}));
+                });
+            }
             Ok(updated)
         }
 
@@ -1851,8 +2000,9 @@ async fn dp_invoke(
 
         "widget:weather" => {
             let city = arg(0).as_str().unwrap_or("Berlin").trim().to_string();
+            let q_city = if city.is_empty() { "Berlin".to_string() } else { city };
             let force = arg(1).as_bool().unwrap_or(false);
-            let cache_key = city.to_lowercase();
+            let cache_key = q_city.to_lowercase();
             if !force {
                 if let Some((ts, val)) = st.weather_cache.lock().get(&cache_key).cloned() {
                     if ts.elapsed() < Duration::from_secs(600) {
@@ -1861,47 +2011,96 @@ async fn dp_invoke(
                 }
             }
             let client = reqwest::Client::builder()
-                .timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(8))
+                .user_agent("DeskPulseStudio/3.0")
                 .build()
                 .unwrap_or_default();
-            let geo_url = format!(
-                "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=de",
-                urlencoding_simple(&city)
+            let wttr_url = format!(
+                "https://wttr.in/{}?format=j1&lang=de",
+                urlencoding_simple(&q_city)
             );
-            let geo: Value = match client.get(&geo_url).send().await {
-                Ok(resp) => resp.json().await.unwrap_or_default(),
-                Err(_) => json!({}),
-            };
-            let first = geo["results"].as_array().and_then(|a| a.first());
-            let (lat, lon, resolved_name) = if let Some(f) = first {
-                (
-                    f["latitude"].as_f64().unwrap_or(52.52),
-                    f["longitude"].as_f64().unwrap_or(13.405),
-                    f["name"].as_str().unwrap_or(&city).to_string(),
-                )
-            } else {
-                (52.52, 13.405, city.clone())
-            };
-            let wx_url = format!(
-                "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=4"
-            );
-            let wx: Value = match client.get(&wx_url).send().await {
-                Ok(resp) => resp.json().await.unwrap_or_default(),
-                Err(_) => json!({}),
-            };
-            let result = json!({
-                "ok": !wx["current"].is_null(),
-                "city": resolved_name,
-                "tempC": wx["current"]["temperature_2m"],
-                "feelsLikeC": wx["current"]["apparent_temperature"],
-                "humidity": wx["current"]["relative_humidity_2m"],
-                "windKmh": wx["current"]["wind_speed_10m"],
-                "weatherCode": wx["current"]["weather_code"],
-                "daily": wx["daily"]
-            });
-            st.weather_cache
-                .lock()
-                .insert(cache_key, (Instant::now(), result.clone()));
+            let now_hm = chrono::Local::now().format("%H:%M").to_string();
+            let mut result = json!({ "ok": false, "city": q_city, "error": "Offline" });
+            if let Ok(resp) = client.get(&wttr_url).send().await {
+                if let Ok(j) = resp.json::<Value>().await {
+                    if let Some(cur) = j["current_condition"].as_array().and_then(|a| a.first()) {
+                        let area = j["nearest_area"].as_array().and_then(|a| a.first());
+                        let city_name = area
+                            .and_then(|a| a["areaName"].as_array())
+                            .and_then(|a| a.first())
+                            .and_then(|a| a["value"].as_str())
+                            .unwrap_or(&q_city)
+                            .to_string();
+                        let desc = cur["lang_de"]
+                            .as_array()
+                            .and_then(|a| a.first())
+                            .and_then(|v| v["value"].as_str())
+                            .or_else(|| {
+                                cur["weatherDesc"]
+                                    .as_array()
+                                    .and_then(|a| a.first())
+                                    .and_then(|v| v["value"].as_str())
+                            })
+                            .unwrap_or("Klar")
+                            .to_string();
+                        let parse_f = |v: &Value, def: f64| -> f64 {
+                            v.as_str()
+                                .and_then(|s| s.parse::<f64>().ok())
+                                .or_else(|| v.as_f64())
+                                .unwrap_or(def)
+                        };
+                        let temp_c = parse_f(&cur["temp_C"], 0.0);
+                        let temp_f = parse_f(&cur["temp_F"], temp_c * 9.0 / 5.0 + 32.0);
+                        let feels_c = parse_f(&cur["FeelsLikeC"], temp_c);
+                        let feels_f = parse_f(&cur["FeelsLikeF"], temp_f);
+                        let humidity = parse_f(&cur["humidity"], 0.0);
+                        let wind_kmph = parse_f(&cur["windspeedKmph"], 0.0);
+                        let code = cur["weatherCode"].as_str().unwrap_or("113").to_string();
+                        let forecast: Vec<Value> = j["weather"]
+                            .as_array()
+                            .map(|days| {
+                                days.iter()
+                                    .take(3)
+                                    .map(|d| {
+                                        let h_code = d["hourly"]
+                                            .as_array()
+                                            .and_then(|h| h.get(4).or_else(|| h.first()))
+                                            .and_then(|x| x["weatherCode"].as_str())
+                                            .unwrap_or(&code);
+                                        json!({
+                                            "date": d["date"].as_str().unwrap_or(""),
+                                            "code": h_code,
+                                            "minC": parse_f(&d["mintempC"], 0.0),
+                                            "maxC": parse_f(&d["maxtempC"], 0.0),
+                                            "minF": parse_f(&d["mintempF"], 32.0),
+                                            "maxF": parse_f(&d["maxtempF"], 32.0)
+                                        })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        result = json!({
+                            "ok": true,
+                            "city": city_name,
+                            "tempC": temp_c,
+                            "tempF": temp_f,
+                            "feelsLikeC": feels_c,
+                            "feelsLikeF": feels_f,
+                            "humidity": humidity,
+                            "windKmph": wind_kmph,
+                            "code": code,
+                            "desc": desc,
+                            "forecast": forecast,
+                            "updatedAt": now_hm
+                        });
+                    }
+                }
+            }
+            if result["ok"].as_bool().unwrap_or(false) {
+                st.weather_cache
+                    .lock()
+                    .insert(cache_key, (Instant::now(), result.clone()));
+            }
             Ok(result)
         }
 
@@ -2215,11 +2414,11 @@ async fn dp_invoke(
 
         // ---- Master Mode & Desktop Layout Backups ----
         "system:toggle-deskpulse-mode" => {
-            let cur = st.store.get_state()["settings"]["deskpulseActive"]
+            let cur = st.store.get_state()["settings"]["deskPulseActive"]
                 .as_bool()
                 .unwrap_or(true);
             let next = arg(0).as_bool().unwrap_or(!cur);
-            let updated = st.store.update_settings(json!({ "deskpulseActive": next }));
+            let updated = st.store.update_settings(json!({ "deskPulseActive": next }));
             sync_all_windows(&app, &st);
             st.broadcast_state();
             Ok(updated)
@@ -2394,12 +2593,12 @@ async fn dp_invoke(
             Ok(val)
         }
 
-        "system:media-info" => Ok(json!({
-            "active": false,
-            "title": "",
-            "artist": "",
-            "status": "Stopped"
-        })),
+        "system:media-info" => {
+            let info = tokio::task::spawn_blocking(win32_shell::get_active_media_info)
+                .await
+                .unwrap_or_else(|_| json!({ "active": false, "title": "", "artist": "", "status": "Stopped" }));
+            Ok(info)
+        }
 
         "system:tray-apps" => {
             let apps = tokio::task::spawn_blocking(win32_shell::get_running_apps)
@@ -2435,16 +2634,29 @@ async fn dp_invoke(
 
         "system:toggle-window" => {
             let hwnd = arg(0).as_i64().unwrap_or(0) as isize;
-            let ok = tokio::task::spawn_blocking(move || {
-                if win32_shell::get_foreground_hwnd() == hwnd && !win32_shell::is_window_minimized(hwnd) {
-                    win32_shell::minimize_window(hwnd)
+            let last_ext = st.last_external_fg_hwnd.load(Ordering::Relaxed);
+            let st_c = Arc::clone(&st);
+            let res = tokio::task::spawn_blocking(move || {
+                if !win32_shell::is_window_valid(hwnd) {
+                    return json!({ "ok": false, "action": "dead" });
+                }
+                let cur_fg = win32_shell::get_foreground_hwnd();
+                let is_active = cur_fg == hwnd || last_ext == hwnd;
+                if is_active && !win32_shell::is_window_minimized(hwnd) {
+                    let ok = win32_shell::minimize_window(hwnd);
+                    st_c.last_external_fg_hwnd.store(0, Ordering::Relaxed);
+                    json!({ "ok": ok, "action": "minimized" })
                 } else {
-                    win32_shell::focus_window(hwnd)
+                    let ok = win32_shell::focus_window(hwnd);
+                    if ok {
+                        st_c.last_external_fg_hwnd.store(hwnd, Ordering::Relaxed);
+                    }
+                    json!({ "ok": ok, "action": "focused" })
                 }
             })
             .await
-            .unwrap_or(false);
-            Ok(json!({ "ok": ok }))
+            .unwrap_or_else(|_| json!({ "ok": false }));
+            Ok(res)
         }
 
         "system:close-window" => {
@@ -2857,14 +3069,41 @@ async fn dp_invoke(
         // ---- 3. Live Wallpapers, Multi-Monitor, Online Library & History ----
         "wallpaper:catalog" => {
             let catalog = wallpapers::get_wallpaper_catalog(Some(&store::user_data_dir()));
-            Ok(serde_json::to_value(catalog).unwrap_or_default())
+            Ok(json!({ "items": catalog }))
         }
 
         "wallpaper:monitors" => {
             let mons = tokio::task::spawn_blocking(win32_shell::get_monitors)
                 .await
                 .unwrap_or_default();
-            Ok(serde_json::to_value(mons).unwrap_or_default())
+            let s = st.store.get_state()["settings"].clone();
+            let user_dir = store::user_data_dir();
+            let enriched: Vec<Value> = mons
+                .iter()
+                .map(|m| {
+                    let wp_id = resolve_wallpaper_id_for_monitor(&s, &m.id, m.index);
+                    let wp_name = wallpapers::get_wallpaper_by_id(Some(&user_dir), &wp_id)
+                        .map(|w| w.name)
+                        .unwrap_or_else(|| wp_id.clone());
+                    let label = if m.is_primary {
+                        format!("Monitor {} (Hauptmonitor)", m.index + 1)
+                    } else {
+                        format!("Monitor {}", m.index + 1)
+                    };
+                    json!({
+                        "id": m.id,
+                        "index": m.index + 1,
+                        "isPrimary": m.is_primary,
+                        "label": label,
+                        "width": m.width,
+                        "height": m.height,
+                        "enabled": is_monitor_wallpaper_enabled(&s, m),
+                        "wallpaperId": wp_id,
+                        "wallpaperName": wp_name
+                    })
+                })
+                .collect();
+            Ok(Value::Array(enriched))
         }
 
         "wallpaper:history" => Ok(st.store.get_state()["wallpaperHistory"].clone()),
@@ -2926,9 +3165,16 @@ async fn dp_invoke(
                 .as_object()
                 .cloned()
                 .unwrap_or_default();
+            let mut per_index_map: serde_json::Map<String, Value> = state_now["settings"]
+                ["liveWallpaperPerIndexMap"]
+                .as_str()
+                .and_then(|r| serde_json::from_str::<Value>(r).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
 
+            let all_mons = win32_shell::get_monitors();
             let mon_label = if target_mon == "all" || target_mon.is_empty() {
-                for m in win32_shell::get_monitors() {
+                for m in &all_mons {
                     let mut entry = monitors_map
                         .get(&m.id)
                         .and_then(Value::as_object)
@@ -2936,7 +3182,8 @@ async fn dp_invoke(
                         .unwrap_or_default();
                     entry.insert("enabled".into(), Value::Bool(true));
                     entry.insert("wallpaperId".into(), Value::String(wp_id.clone()));
-                    monitors_map.insert(m.id, Value::Object(entry));
+                    monitors_map.insert(m.id.clone(), Value::Object(entry));
+                    per_index_map.insert(m.index.to_string(), Value::String(wp_id.clone()));
                 }
                 "Alle Monitore".to_string()
             } else {
@@ -2948,18 +3195,27 @@ async fn dp_invoke(
                 entry.insert("enabled".into(), Value::Bool(true));
                 entry.insert("wallpaperId".into(), Value::String(wp_id.clone()));
                 monitors_map.insert(target_mon.clone(), Value::Object(entry));
-                target_mon.clone()
+                if let Some(m) = all_mons.iter().find(|m| m.id == target_mon) {
+                    per_index_map.insert(m.index.to_string(), Value::String(wp_id.clone()));
+                    format!("Monitor {}", m.index + 1)
+                } else {
+                    target_mon.clone()
+                }
             };
+
+            let per_idx_str = serde_json::to_string(&Value::Object(per_index_map))
+                .unwrap_or_else(|_| "{}".into());
 
             st.store.update_settings(json!({
                 "liveWallpaperEnabled": true,
                 "liveWallpaperId": wp_id,
-                "liveWallpaperMonitors": Value::Object(monitors_map)
+                "liveWallpaperMonitors": Value::Object(monitors_map),
+                "liveWallpaperPerIndexMap": per_idx_str
             }));
-            st.store.record_wallpaper_history(wp_item_val, &mon_label);
+            st.store.record_wallpaper_history(wp_item_val.clone(), &mon_label);
             sync_wallpaper_windows(&app, &st);
             st.broadcast_state();
-            Ok(json!({ "ok": true, "wallpaperId": wp_id }))
+            Ok(json!({ "ok": true, "wallpaperId": wp_id, "item": wp_item_val }))
         }
 
         "wallpaper:toggle-monitor" => {
@@ -3533,6 +3789,7 @@ pub fn run() {
         fullscreen_active: AtomicBool::new(false),
         window_picker_hovered: AtomicBool::new(false),
         snap_target_hwnd: AtomicIsize::new(0),
+        last_external_fg_hwnd: AtomicIsize::new(0),
         quitting: AtomicBool::new(false),
         clipboard_history: Mutex::new(Vec::new()),
         desktop_sort_undo: Mutex::new(None),
@@ -3726,34 +3983,53 @@ pub fn run() {
             std::thread::Builder::new()
                 .name("deskpulse-bg-monitor".into())
                 .spawn(move || {
+                    let self_pid = std::process::id();
                     let mut last_fg: isize = 0;
                     let mut last_clip = String::new();
+                    let mut last_media_sig = String::new();
                     let mut tick: u64 = 0;
                     loop {
-                        std::thread::sleep(Duration::from_millis(350));
+                        std::thread::sleep(Duration::from_millis(180));
                         if st_bg.quitting.load(Ordering::Relaxed) {
                             break;
                         }
                         tick += 1;
 
-                        // Fullscreen detection (auto-hide dock & pause live wallpapers during games/videos)
-                        let fs = win32_shell::is_foreground_fullscreen();
-                        let prev_fs = st_bg.fullscreen_active.swap(fs, Ordering::Relaxed);
-                        if fs != prev_fs {
-                            st_bg.wallpaper_paused.store(fs, Ordering::Relaxed);
-                            let _ = handle_bg.emit("wallpaper:pause", json!({ "paused": fs }));
-                            sync_dock_window(&handle_bg, &st_bg);
-                        }
-
-                        // Foreground window change notification for taskbar active highlight
+                        // Foreground window tracking (saves last non-DeskPulse HWND so Taskbar click reliably minimizes!)
                         let fg = win32_shell::get_foreground_hwnd();
+                        if fg != 0 && win32_shell::get_window_pid(fg) != self_pid {
+                            st_bg.last_external_fg_hwnd.store(fg, Ordering::Relaxed);
+                        }
                         if fg != last_fg {
                             last_fg = fg;
                             let _ = handle_bg.emit("system:fg-changed", json!({ "hwnd": fg }));
                         }
 
-                        // Clipboard sync every ~1s
-                        if tick % 3 == 0 {
+                        // Fullscreen detection every ~360ms
+                        if tick % 2 == 0 {
+                            let fs = win32_shell::is_foreground_fullscreen();
+                            let prev_fs = st_bg.fullscreen_active.swap(fs, Ordering::Relaxed);
+                            if fs != prev_fs {
+                                st_bg.wallpaper_paused.store(fs, Ordering::Relaxed);
+                                let _ = handle_bg.emit("wallpaper:pause", json!({ "paused": fs }));
+                                sync_dock_window(&handle_bg, &st_bg);
+                            }
+                        }
+
+                        // Media & Clipboard sync every ~1s
+                        if tick % 6 == 0 {
+                            let media = win32_shell::get_active_media_info();
+                            let sig = format!(
+                                "{}|{}|{}",
+                                media["status"].as_str().unwrap_or(""),
+                                media["title"].as_str().unwrap_or(""),
+                                media["artist"].as_str().unwrap_or("")
+                            );
+                            if sig != last_media_sig {
+                                last_media_sig = sig;
+                                let _ = handle_bg.emit("media:changed", media);
+                            }
+
                             if let Ok(mut cb) = arboard::Clipboard::new() {
                                 if let Ok(txt) = cb.get_text() {
                                     if !txt.is_empty() && txt != last_clip {
@@ -3766,7 +4042,7 @@ pub fn run() {
                         }
 
                         // Periodic auto-prune of deleted/uninstalled programs every ~15s
-                        if tick % 42 == 0 {
+                        if tick % 80 == 0 {
                             let removed = st_bg.store.prune_missing_fence_items();
                             if removed > 0 {
                                 sync_desktop_hidden_items(&st_bg);

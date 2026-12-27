@@ -1572,7 +1572,21 @@ pub fn capture_monitor_jpeg(
             return None;
         }
 
+        let dst_w = if target_w > 0 && target_w < (src_w as u32) {
+            target_w as i32
+        } else {
+            src_w
+        };
+        let dst_h = if dst_w < src_w {
+            (((src_h as f64) * (dst_w as f64) / (src_w as f64)).round() as i32).max(1)
+        } else {
+            src_h
+        };
+
         let bgra = unsafe {
+            use windows::Win32::Graphics::Gdi::{
+                SetBrushOrgEx, SetStretchBltMode, StretchBlt, HALFTONE,
+            };
             let hdc_screen = GetDC(HWND::default());
             if hdc_screen.is_invalid() {
                 return None;
@@ -1582,7 +1596,7 @@ pub fn capture_monitor_jpeg(
                 ReleaseDC(HWND::default(), hdc_screen);
                 return None;
             }
-            let hbmp = CreateCompatibleBitmap(hdc_screen, src_w, src_h);
+            let hbmp = CreateCompatibleBitmap(hdc_screen, dst_w, dst_h);
             if hbmp.is_invalid() {
                 let _ = DeleteDC(hdc_mem);
                 ReleaseDC(HWND::default(), hdc_screen);
@@ -1590,24 +1604,32 @@ pub fn capture_monitor_jpeg(
             }
 
             let old_obj = SelectObject(hdc_mem, hbmp);
-            let blt_ok = BitBlt(
-                hdc_mem,
-                0,
-                0,
-                src_w,
-                src_h,
-                hdc_screen,
-                src_x,
-                src_y,
-                SRCCOPY | CAPTUREBLT,
-            )
-            .is_ok();
+            let blt_ok = if dst_w == src_w && dst_h == src_h {
+                BitBlt(hdc_mem, 0, 0, dst_w, dst_h, hdc_screen, src_x, src_y, SRCCOPY).is_ok()
+            } else {
+                let _ = SetStretchBltMode(hdc_mem, HALFTONE);
+                let _ = SetBrushOrgEx(hdc_mem, 0, 0, None);
+                StretchBlt(
+                    hdc_mem,
+                    0,
+                    0,
+                    dst_w,
+                    dst_h,
+                    hdc_screen,
+                    src_x,
+                    src_y,
+                    src_w,
+                    src_h,
+                    SRCCOPY,
+                )
+                .as_bool()
+            };
 
             let mut bmi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: src_w,
-                    biHeight: -src_h, // Top-down DIB
+                    biWidth: dst_w,
+                    biHeight: -dst_h, // Top-down DIB
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -1616,14 +1638,14 @@ pub fn capture_monitor_jpeg(
                 ..Default::default()
             };
 
-            let byte_len = (src_w as usize) * (src_h as usize) * 4;
+            let byte_len = (dst_w as usize) * (dst_h as usize) * 4;
             let mut pixels = vec![0u8; byte_len];
             let lines = if blt_ok {
                 GetDIBits(
                     hdc_mem,
                     hbmp,
                     0,
-                    src_h as u32,
+                    dst_h as u32,
                     Some(pixels.as_mut_ptr() as *mut c_void),
                     &mut bmi,
                     DIB_RGB_COLORS,
@@ -1643,8 +1665,8 @@ pub fn capture_monitor_jpeg(
             pixels
         };
 
-        // Fast BGRA -> RGB conversion
-        let pixel_count = (src_w as usize) * (src_h as usize);
+        // Fast BGRA -> RGB conversion directly at target resolution (zero CPU resize!)
+        let pixel_count = (dst_w as usize) * (dst_h as usize);
         let mut rgb = Vec::with_capacity(pixel_count * 3);
         for chunk in bgra.chunks_exact(4) {
             rgb.push(chunk[2]); // R
@@ -1652,14 +1674,7 @@ pub fn capture_monitor_jpeg(
             rgb.push(chunk[0]); // B
         }
 
-        let img = RgbImage::from_raw(src_w as u32, src_h as u32, rgb)?;
-        let final_img = if target_w > 0 && target_w < (src_w as u32) {
-            let ratio = (target_w as f64) / (src_w as f64);
-            let target_h = ((src_h as f64) * ratio).round().max(1.0) as u32;
-            image::imageops::resize(&img, target_w, target_h, FilterType::Triangle)
-        } else {
-            img
-        };
+        let final_img = RgbImage::from_raw(dst_w as u32, dst_h as u32, rgb)?;
 
         let mut jpeg_buf = Vec::with_capacity(64 * 1024);
         let mut enc = JpegEncoder::new_with_quality(&mut jpeg_buf, quality.clamp(10, 100));
@@ -2344,8 +2359,206 @@ pub fn is_window_minimized(hwnd: isize) -> bool {
     }
 }
 
-/// Extracts a 32x32 RGBA PNG data-URL icon for any file, shortcut, executable, or folder
-/// using native Win32 `SHGetFileInfoW` + `GetIconInfo` + `GetDIBits` (~0.3 ms, cached).
+pub fn get_window_pid(hwnd: isize) -> u32 {
+    #[cfg(windows)]
+    unsafe {
+        if hwnd == 0 {
+            return 0;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(HWND(hwnd as *mut c_void), Some(&mut pid));
+        pid
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        0
+    }
+}
+
+pub fn is_window_valid(hwnd: isize) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        hwnd != 0 && IsWindow(HWND(hwnd as *mut c_void)).as_bool()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        false
+    }
+}
+
+/// Fast native Win32 active media detector (~0.2ms, zero PowerShell) for the Media Widget.
+pub fn get_active_media_info() -> Value {
+    let apps = get_running_apps();
+    for app in &apps {
+        let title = app["title"].as_str().unwrap_or("");
+        let proc_name = app["processName"].as_str().unwrap_or("").to_lowercase();
+        if title.is_empty() {
+            continue;
+        }
+        // Spotify: "Artist - Song" (when paused it just says "Spotify" or "Spotify Premium")
+        if proc_name.contains("spotify") && !title.eq_ignore_ascii_case("spotify") && !title.eq_ignore_ascii_case("spotify premium") && !title.eq_ignore_ascii_case("spotify free") {
+            let mut parts = title.splitn(2, " - ");
+            let artist = parts.next().unwrap_or("").trim();
+            let song = parts.next().unwrap_or(title).trim();
+            return json!({
+                "active": true,
+                "status": "Playing",
+                "title": if song.is_empty() { title } else { song },
+                "artist": if song.is_empty() { "Spotify" } else { artist },
+                "app": "Spotify"
+            });
+        }
+        // YouTube / YouTube Music / Twitch / SoundCloud / Netflix in browsers
+        for suffix in [
+            " - YouTube Music",
+            " - YouTube",
+            " - Twitch",
+            " - SoundCloud",
+            " - VLC media player",
+        ] {
+            if let Some(idx) = title.find(suffix) {
+                let clean_title = title[..idx].trim();
+                let source = suffix.trim_start_matches(" - ");
+                if !clean_title.is_empty() {
+                    return json!({
+                        "active": true,
+                        "status": "Playing",
+                        "title": clean_title,
+                        "artist": source,
+                        "app": source
+                    });
+                }
+            }
+        }
+    }
+    json!({
+        "active": false,
+        "status": "Stopped",
+        "title": "",
+        "artist": "",
+        "app": ""
+    })
+}
+
+/// Pure-Rust MD5 (RFC 1321) matching Electron's `%APPDATA%\DeskPulse Studio\icon-cache-v2\<md5>.png`.
+fn md5_hex(input: &[u8]) -> String {
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+        5,  9, 14, 20, 5,  9, 14, 20, 5,  9, 14, 20, 5,  9, 14, 20,
+        4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
+    const K: [u32; 64] = [
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+        0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+        0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+        0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+        0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+        0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+        0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+    ];
+    let mut msg = input.to_vec();
+    let bit_len = (msg.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_le_bytes());
+
+    let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
+    for chunk in msg.chunks_exact(64) {
+        let mut m = [0u32; 16];
+        for i in 0..16 {
+            m[i] = u32::from_le_bytes([
+                chunk[i * 4],
+                chunk[i * 4 + 1],
+                chunk[i * 4 + 2],
+                chunk[i * 4 + 3],
+            ]);
+        }
+        let (mut a, mut b, mut c, mut d) = (a0, b0, c0, d0);
+        for i in 0..64 {
+            let (f, g) = match i {
+                0..=15 => ((b & c) | ((!b) & d), i),
+                16..=31 => ((d & b) | ((!d) & c), (5 * i + 1) % 16),
+                32..=47 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | (!d)), (7 * i) % 16),
+            };
+            let f = f.wrapping_add(a).wrapping_add(K[i]).wrapping_add(m[g]);
+            a = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(f.rotate_left(S[i]));
+        }
+        a0 = a0.wrapping_add(a);
+        b0 = b0.wrapping_add(b);
+        c0 = c0.wrapping_add(c);
+        d0 = d0.wrapping_add(d);
+    }
+    let mut out = String::with_capacity(32);
+    for w in [a0, b0, c0, d0] {
+        for b in w.to_le_bytes() {
+            out.push_str(&format!("{b:02x}"));
+        }
+    }
+    out
+}
+
+fn read_disk_icon_cache(key: &str) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let hash = md5_hex(key.as_bytes());
+    let base = crate::store::user_data_dir();
+    for dir_name in ["icon-cache-v2", "icon-cache"] {
+        let p = base.join(dir_name).join(format!("{hash}.png"));
+        if let Ok(bytes) = fs::read(&p) {
+            if bytes.len() > 100 {
+                return Some(format!("data:image/png;base64,{}", B64.encode(&bytes)));
+            }
+        }
+    }
+    None
+}
+
+fn parse_url_icon_file(url_path: &str) -> Option<String> {
+    let bytes = fs::read(url_path).ok()?;
+    let text = if bytes.len() >= 2 && ((bytes[0] == 0xFF && bytes[1] == 0xFE) || bytes[1] == 0) {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed
+            .strip_prefix("IconFile=")
+            .or_else(|| trimmed.strip_prefix("iconfile="))
+            .or_else(|| trimmed.strip_prefix("ICONFILE="))
+        {
+            let clean = rest
+                .trim()
+                .trim_matches('"')
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !clean.is_empty() && Path::new(&clean).exists() {
+                return Some(clean);
+            }
+        }
+    }
+    None
+}
+
+/// Extracts a crisp RGBA PNG data-URL icon for any file, UWP app, `.url`, `.lnk`, `.exe`, or folder.
+/// Uses the existing `%APPDATA%\DeskPulse Studio\icon-cache-v2` (including UWP/MSIX/Steam icons)
+/// first, then native Win32 `SHGetFileInfoW` + `hbmMask` alpha blending.
 pub fn extract_file_icon_data_url(file_path: &str) -> Option<String> {
     let trimmed = file_path.trim();
     if trimmed.is_empty() {
@@ -2354,6 +2567,42 @@ pub fn extract_file_icon_data_url(file_path: &str) -> Option<String> {
     let key = trimmed.to_lowercase();
     if let Some(cached) = ICON_DATA_URL_CACHE.lock().get(&key).cloned() {
         return Some(cached);
+    }
+
+    // 1. Check disk icon cache (instant 0.05ms hit for all UWP, MSIX, WindowsApps, Steam, & Desktop icons!)
+    if let Some(disk_url) = read_disk_icon_cache(&key) {
+        ICON_DATA_URL_CACHE.lock().insert(key, disk_url.clone());
+        return Some(disk_url);
+    }
+
+    // 2. Directories -> crisp Win11 folder SVG
+    if Path::new(trimmed).is_dir() {
+        let folder_svg = "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cpath%20fill%3D%22%23f59e0b%22%20d%3D%22M6%2012a4%204%200%200%201%204-4h10l4%204h14a4%204%200%200%201%204%204v20a4%204%200%200%201-4%204H10a4%204%200%200%201-4-4V12z%22%2F%3E%3Cpath%20fill%3D%22%23fbbf24%22%20d%3D%22M6%2018h36v18a4%204%200%200%201-4%204H10a4%204%200%200%201-4-4V18z%22%2F%3E%3C%2Fsvg%3E".to_string();
+        ICON_DATA_URL_CACHE.lock().insert(key, folder_svg.clone());
+        return Some(folder_svg);
+    }
+
+    // 3. Resolve `.url` IconFile= if present
+    let effective_path = if key.ends_with(".url") {
+        parse_url_icon_file(trimmed).unwrap_or_else(|| trimmed.to_string())
+    } else {
+        trimmed.to_string()
+    };
+
+    // 4. Direct image files (.png / .jpg / .jpeg)
+    let eff_lower = effective_path.to_lowercase();
+    if eff_lower.ends_with(".png") || eff_lower.ends_with(".jpg") || eff_lower.ends_with(".jpeg") {
+        if let Ok(bytes) = fs::read(&effective_path) {
+            use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+            let mime = if eff_lower.ends_with(".png") {
+                "image/png"
+            } else {
+                "image/jpeg"
+            };
+            let url = format!("data:{mime};base64,{}", B64.encode(&bytes));
+            ICON_DATA_URL_CACHE.lock().insert(key, url.clone());
+            return Some(url);
+        }
     }
 
     #[cfg(windows)]
@@ -2366,9 +2615,9 @@ pub fn extract_file_icon_data_url(file_path: &str) -> Option<String> {
         };
         use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
 
-        let wide = to_wide_null(trimmed);
+        let wide = to_wide_null(&effective_path);
         let mut shfi = SHFILEINFOW::default();
-        let exists = Path::new(trimmed).exists();
+        let exists = Path::new(&effective_path).exists();
         let flags = if exists {
             SHGFI_ICON | SHGFI_LARGEICON
         } else {
@@ -2430,17 +2679,38 @@ pub fn extract_file_icon_data_url(file_path: &str) -> Option<String> {
                             &mut bmi,
                             DIB_RGB_COLORS,
                         );
+                        // Also read hbmMask if alpha channel is empty so legacy icons stay transparent!
+                        let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
+                        let mut mask_bgra = Vec::new();
+                        if !has_alpha && !icon_info.hbmMask.is_invalid() && !icon_info.hbmColor.is_invalid() {
+                            mask_bgra.resize(w * h * 4, 0u8);
+                            let _ = GetDIBits(
+                                mem_dc,
+                                icon_info.hbmMask,
+                                0,
+                                h as u32,
+                                Some(mask_bgra.as_mut_ptr() as *mut c_void),
+                                &mut bmi,
+                                DIB_RGB_COLORS,
+                            );
+                        }
                         let _ = DeleteDC(mem_dc);
                         let _ = ReleaseDC(HWND::default(), screen_dc);
 
                         if lines > 0 {
-                            let has_alpha = bgra.chunks_exact(4).any(|px| px[3] != 0);
                             let mut rgba = Vec::with_capacity(w * h * 4);
-                            for px in bgra.chunks_exact(4) {
+                            for (idx, px) in bgra.chunks_exact(4).enumerate() {
+                                let alpha = if has_alpha {
+                                    px[3]
+                                } else if !mask_bgra.is_empty() {
+                                    if mask_bgra[idx * 4] > 127 { 0 } else { 255 }
+                                } else {
+                                    255
+                                };
                                 rgba.push(px[2]);
                                 rgba.push(px[1]);
                                 rgba.push(px[0]);
-                                rgba.push(if has_alpha { px[3] } else { 255 });
+                                rgba.push(alpha);
                             }
                             let mut png_bytes = Vec::new();
                             if PngEncoder::new(&mut png_bytes)

@@ -367,7 +367,16 @@ slIconSize.oninput = () => {
   queueSettingsUpdate({ iconSize: Number(slIconSize.value) });
 };
 selAnimStyle.onchange = () => {
-  window.deskpulse.updateSettings({ animationStyle: selAnimStyle.value });
+  const nextStyle = selAnimStyle.value;
+  document.documentElement.setAttribute('data-anim', nextStyle);
+  window.deskpulse.updateSettings({ animationStyle: nextStyle });
+  const panel = document.getElementById('tab-design');
+  if (panel) {
+    panel.classList.remove('dp-replay-in');
+    void panel.offsetWidth;
+    panel.classList.add('dp-replay-in');
+    panel.addEventListener('animationend', () => panel.classList.remove('dp-replay-in'), { once: true });
+  }
   showToast(`Animations-Stil: ${selAnimStyle.options[selAnimStyle.selectedIndex].text}`);
 };
 const btnTestAnim = document.getElementById('btnTestAnim');
@@ -1272,11 +1281,20 @@ function formatRelativeTime(ts) {
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}. ${hh}:${mm}`;
 }
 
+function localFileToMediaUrl(filePath) {
+  if (!filePath) return '';
+  if (/^(https?:|data:|blob:|asset:)/i.test(filePath)) return filePath;
+  if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
+    try { return window.__TAURI__.core.convertFileSrc(filePath); } catch {}
+  }
+  return 'file:///' + encodeURI(filePath.replace(/\\/g, '/'));
+}
+
 function getWallpaperThumbSrc(item) {
   if (!item) return '';
   if (item.thumbnailUrl) return item.thumbnailUrl;
   if (item.type === 'custom-image' && item.filePath) {
-    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+    return localFileToMediaUrl(item.filePath);
   }
   return '';
 }
@@ -1285,10 +1303,10 @@ function getWallpaperHoverVidSrc(item) {
   if (!item) return '';
   if (item.previewVideoUrl) return item.previewVideoUrl;
   if (item.type === 'custom-video' && item.filePath) {
-    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+    return localFileToMediaUrl(item.filePath);
   }
   if (item.cached && item.filePath && item.type === 'online-video') {
-    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+    return localFileToMediaUrl(item.filePath);
   }
   return '';
 }
