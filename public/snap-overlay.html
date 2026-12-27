@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Snap Zones</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    .snap-backdrop {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(
+        circle at 50% 0%,
+        color-mix(in srgb, var(--dp-accent) 12%, rgba(var(--dp-surface-rgb), 0.34)),
+        rgba(var(--dp-surface-rgb), 0.26) 72%
+      );
+      overflow: hidden;
+    }
+
+    :root[data-theme-mode="light"] .snap-backdrop {
+      background: radial-gradient(
+        circle at 50% 0%,
+        color-mix(in srgb, var(--dp-accent) 14%, rgba(var(--dp-surface-rgb), 0.42)),
+        rgba(var(--dp-surface-rgb), 0.32) 72%
+      );
+    }
+
+    /* Full-workArea zone canvas */
+    .snap-stage {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Individual frosted-glass Snap Zone card (pure layered RGBA glass) */
+    .snap-zone {
+      position: absolute;
+      pointer-events: auto;
+      cursor: pointer;
+      border-radius: calc(var(--dp-radius) + 2px);
+      background: linear-gradient(
+        155deg,
+        rgba(var(--dp-header-rgb), calc(min(0.76, var(--dp-opacity, 0.72) * 0.76))) 0%,
+        rgba(var(--dp-surface-rgb), calc(min(0.74, var(--dp-opacity, 0.72) * 0.68))) 100%
+      );
+      border: 2px solid color-mix(in srgb, var(--dp-accent) 34%, var(--dp-border));
+      box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 var(--dp-tint-2),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px;
+      transition:
+        background 150ms var(--dp-ease),
+        border-color 150ms var(--dp-ease),
+        box-shadow 160ms var(--dp-ease),
+        transform 160ms var(--dp-ease);
+      will-change: transform, box-shadow;
+    }
+
+    :root[data-theme-mode="light"] .snap-zone {
+      box-shadow:
+        0 10px 26px rgba(15, 23, 42, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    }
+
+    .snap-zone:hover,
+    .snap-zone.is-highlighted {
+      background: linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--dp-accent) 28%, rgba(var(--dp-header-rgb), 0.86)) 0%,
+        color-mix(in srgb, var(--dp-accent) 18%, rgba(var(--dp-surface-rgb), 0.84)) 100%
+      );
+      border-color: var(--dp-accent);
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--dp-accent) 42%, transparent),
+        0 18px 44px color-mix(in srgb, var(--dp-accent) 28%, rgba(0, 0, 0, 0.42)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transform: scale(0.992);
+      z-index: 5;
+    }
+
+    .snap-zone:active,
+    .snap-zone.is-snapping {
+      background: color-mix(in srgb, var(--dp-accent) 36%, rgba(var(--dp-surface-rgb), 0.9));
+      border-color: var(--dp-accent);
+      transform: scale(0.978);
+      box-shadow:
+        0 0 0 3px var(--dp-accent),
+        0 0 38px color-mix(in srgb, var(--dp-accent) 55%, transparent);
+    }
+
+    /* Corner index tag for quick glance even when HUD is near top edge */
+    .snap-zone-corner {
+      position: absolute;
+      bottom: 12px;
+      right: 14px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(var(--dp-surface-rgb), 0.76);
+      border: 1px solid var(--dp-border);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--dp-muted);
+      letter-spacing: 0.2px;
+      pointer-events: none;
+    }
+
+    .snap-zone:hover .snap-zone-corner,
+    .snap-zone.is-highlighted .snap-zone-corner {
+      color: var(--dp-text);
+      border-color: color-mix(in srgb, var(--dp-accent) 55%, var(--dp-border));
+    }
+
+    .snap-zone-num {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--dp-text);
+      background: color-mix(in srgb, var(--dp-accent) 18%, rgba(var(--dp-surface-rgb), 0.78));
+      border: 1.5px solid color-mix(in srgb, var(--dp-accent) 48%, var(--dp-border));
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--dp-tint-2);
+      transition: background 150ms ease, color 150ms ease, transform 150ms var(--dp-ease), box-shadow 150ms ease;
+    }
+
+    .snap-zone:hover .snap-zone-num,
+    .snap-zone.is-highlighted .snap-zone-num,
+    .snap-zone.is-snapping .snap-zone-num {
+      background: var(--dp-accent);
+      color: var(--dp-on-accent);
+      border-color: var(--dp-accent);
+      transform: scale(1.08);
+      box-shadow: 0 0 26px color-mix(in srgb, var(--dp-accent) 60%, transparent);
+    }
+
+    .snap-zone-label {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--dp-text);
+      letter-spacing: 0.1px;
+      text-align: center;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    :root[data-theme-mode="light"] .snap-zone-label {
+      text-shadow: 0 1px 4px rgba(255, 255, 255, 0.6);
+    }
+
+    .snap-zone-sub {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--dp-muted);
+      text-align: center;
+      opacity: 0.92;
+    }
+
+    .snap-zone:hover .snap-zone-sub,
+    .snap-zone.is-highlighted .snap-zone-sub {
+      color: var(--dp-text);
+    }
+
+    /* Floating Top Center Command HUD */
+    .snap-hud {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      max-width: calc(100vw - 32px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      padding: 11px 16px 12px;
+      border-radius: calc(var(--dp-radius) + 4px);
+      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity, 0.78) + 0.22)));
+      border: 1px solid var(--dp-border);
+      box-shadow:
+        0 16px 42px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0 var(--dp-tint-2),
+        var(--dp-glow, 0 0 0 transparent);
+      pointer-events: auto;
+    }
+
+    :root[data-theme-mode="light"] .snap-hud {
+      box-shadow:
+        0 14px 36px rgba(15, 23, 42, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .snap-hud-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .snap-target-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .snap-brand-ico {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--dp-accent) 20%, var(--dp-tint-1));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .snap-brand-ico svg {
+      width: 13px;
+      height: 13px;
+      stroke: var(--dp-accent);
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .snap-target-prefix {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dp-muted);
+      flex-shrink: 0;
+    }
+
+    .snap-target-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 340px;
+    }
+
+    .snap-monitor-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--dp-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .snap-hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .snap-kbd-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--dp-muted);
+      white-space: nowrap;
+    }
+
+    .snap-kbd {
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      font-family: inherit;
+    }
+
+    .snap-close-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: var(--dp-tint-1);
+      color: var(--dp-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .snap-close-btn:hover {
+      background: var(--dp-danger);
+      color: #ffffff;
+      border-color: var(--dp-danger);
+    }
+
+    .snap-close-btn svg {
+      width: 11px;
+      height: 11px;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+    }
+
+    /* Quick Layout Switcher Pills */
+    .snap-layout-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .layout-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 130ms ease, color 130ms ease, border-color 130ms ease, transform 130ms var(--dp-ease), box-shadow 130ms ease;
+      white-space: nowrap;
+    }
+
+    .layout-pill:hover {
+      background: var(--dp-tint-hover);
+      color: var(--dp-text);
+      border-color: color-mix(in srgb, var(--dp-accent) 55%, var(--dp-border));
+      transform: translateY(-1px);
+    }
+
+    .layout-pill.is-active {
+      background: color-mix(in srgb, var(--dp-accent) 22%, var(--dp-tint-1));
+      color: var(--dp-text);
+      border-color: var(--dp-accent);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--dp-accent) 30%, transparent);
+    }
+
+    .layout-pill-ico {
+      width: 22px;
+      height: 14px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .layout-pill-ico rect {
+      fill: currentColor;
+      opacity: 0.35;
+      rx: 1.5;
+      transition: opacity 130ms ease, fill 130ms ease;
+    }
+
+    .layout-pill.is-active .layout-pill-ico rect {
+      fill: var(--dp-accent);
+      opacity: 0.92;
+    }
+
+    /* Responsive adjustments for compact displays */
+    @media (max-width: 980px) {
+      .snap-kbd-hint { display: none; }
+      .snap-target-title { max-width: 200px; }
+      .snap-zone-num { width: 54px; height: 54px; font-size: 24px; border-radius: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="snap-backdrop dp-panel" id="snapOverlayRoot">
+    <div class="snap-stage" id="snapStage"></div>
+
+    <div class="snap-hud" id="snapHud" role="toolbar" aria-label="Snap-Zonen Layout auswählen">
+      <div class="snap-hud-top">
+        <div class="snap-target-wrap">
+          <div class="snap-brand-ico" aria-hidden="true">
+            <svg viewBox="0 0 16 16">
+              <rect x="1.5" y="2" width="5.5" height="12" rx="1.2"></rect>
+              <rect x="9" y="2" width="5.5" height="5.2" rx="1.2"></rect>
+              <rect x="9" y="8.8" width="5.5" height="5.2" rx="1.2"></rect>
+            </svg>
+          </div>
+          <span class="snap-target-prefix">Fenster einrasten:</span>
+          <span class="snap-target-title" id="targetWindowTitle">Aktives Fenster</span>
+          <span class="snap-monitor-badge" id="monitorBadge" style="display:none;"></span>
+        </div>
+
+        <div class="snap-hud-actions">
+          <span class="snap-kbd-hint"><kbd class="snap-kbd">1–9</kbd> Zone</span>
+          <span class="snap-kbd-hint"><kbd class="snap-kbd">Tab</kbd> Layout</span>
+          <span class="snap-kbd-hint"><kbd class="snap-kbd">ESC</kbd> Abbrechen</span>
+          <button class="snap-close-btn" id="btnCloseOverlay" title="Schließen (ESC)" aria-label="Schließen">
+            <svg viewBox="0 0 12 12">
+              <line x1="2.5" y1="2.5" x2="9.5" y2="9.5"></line>
+              <line x1="9.5" y1="2.5" x2="2.5" y2="9.5"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="snap-layout-bar" id="layoutSwitcher"></div>
+    </div>
+  </div>
+
+  <script>
+    const overlayRoot = document.getElementById('snapOverlayRoot');
+    const snapStage = document.getElementById('snapStage');
+    const snapHud = document.getElementById('snapHud');
+    const targetTitleEl = document.getElementById('targetWindowTitle');
+    const monitorBadgeEl = document.getElementById('monitorBadge');
+    const layoutSwitcherEl = document.getElementById('layoutSwitcher');
+    const btnCloseOverlay = document.getElementById('btnCloseOverlay');
+
+    // Built-in presets matching src/snap-zones.js (used if main doesn't pass custom layouts)
+    const DEFAULT_SNAP_LAYOUTS = {
+      halves: {
+        id: 'halves',
+        name: '50 / 50 Split',
+        zones: [
+          { id: 'left', label: 'Links', x: 0, y: 0, w: 0.5, h: 1 },
+          { id: 'right', label: 'Rechts', x: 0.5, y: 0, w: 0.5, h: 1 }
+        ]
+      },
+      thirds: {
+        id: 'thirds',
+        name: '3 Spalten (Ultrawide)',
+        zones: [
+          { id: 'left', label: 'Links', x: 0, y: 0, w: 1 / 3, h: 1 },
+          { id: 'center', label: 'Mitte', x: 1 / 3, y: 0, w: 1 / 3, h: 1 },
+          { id: 'right', label: 'Rechts', x: 2 / 3, y: 0, w: 1 / 3, h: 1 }
+        ]
+      },
+      focus: {
+        id: 'focus',
+        name: 'Fokus + Seitenleiste',
+        zones: [
+          { id: 'main', label: 'Fokus (65 %)', x: 0, y: 0, w: 0.65, h: 1 },
+          { id: 'sidebar', label: 'Seitenleiste (35 %)', x: 0.65, y: 0, w: 0.35, h: 1 }
+        ]
+      },
+      'priority-grid': {
+        id: 'priority-grid',
+        name: 'Gaming & Chat (3 Zonen)',
+        zones: [
+          { id: 'main', label: 'Hauptfenster', x: 0, y: 0, w: 0.6, h: 1 },
+          { id: 'right-top', label: 'Rechts Oben', x: 0.6, y: 0, w: 0.4, h: 0.5 },
+          { id: 'right-bottom', label: 'Rechts Unten', x: 0.6, y: 0.5, w: 0.4, h: 0.5 }
+        ]
+      },
+      quad: {
+        id: 'quad',
+        name: '4er-Raster (2×2)',
+        zones: [
+          { id: 'top-left', label: 'Oben Links', x: 0, y: 0, w: 0.5, h: 0.5 },
+          { id: 'top-right', label: 'Oben Rechts', x: 0.5, y: 0, w: 0.5, h: 0.5 },
+          { id: 'bottom-left', label: 'Unten Links', x: 0, y: 0.5, w: 0.5, h: 0.5 },
+          { id: 'bottom-right', label: 'Unten Rechts', x: 0.5, y: 0.5, w: 0.5, h: 0.5 }
+        ]
+      },
+      'top-bottom': {
+        id: 'top-bottom',
+        name: 'Oben / Unten (50/50)',
+        zones: [
+          { id: 'top', label: 'Oben', x: 0, y: 0, w: 1, h: 0.5 },
+          { id: 'bottom', label: 'Unten', x: 0, y: 0.5, w: 1, h: 0.5 }
+        ]
+      }
+    };
+
+    let layoutsMap = DEFAULT_SNAP_LAYOUTS;
+    let activeLayoutId = 'halves';
+    let targetHwnd = 0;
+    let targetTitle = 'Aktives Fenster';
+    let monitorLabel = '';
+    let workArea = { x: 0, y: 0, width: window.innerWidth || 1920, height: window.innerHeight || 1020 };
+    let zoneGap = 8;
+    let computedZones = [];
+    let highlightedIdx = -1;
+    let isSnapping = false;
+    let lastThemeSig = '';
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      if (!state || !state.settings) return;
+      const s = state.settings;
+      const sig = `${s.themeId}|${s.accentColor}|${s.opacity}|${s.borderRadius}|${s.animationStyle}|${s.animationSpeed}|${s.animWindowOpen}|${s.animHoverEffects}|${s.dockPosition}`;
+      if (sig === lastThemeSig) return;
+      lastThemeSig = sig;
+      const theme = (state.themes && state.themes[s.themeId]) || (state.themes && Object.values(state.themes)[0]);
+      if (!theme) return;
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-dock-pos', s.dockPosition || 'bottom');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', String(s.animationSpeed || 1));
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-header-rgb', theme.headerBg || theme.surfaceBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', String(s.opacity ?? theme.opacity ?? 0.78));
+      root.style.setProperty('--dp-glow', theme.glow || 'none');
+      root.style.setProperty('--dp-radius', `${s.borderRadius ?? 16}px`);
+    }
+
+    function computeLocalZones(areaWidth, areaHeight, layoutId, gap) {
+      const preset = layoutsMap[layoutId] || layoutsMap.halves || Object.values(layoutsMap)[0];
+      const zones = (preset && Array.isArray(preset.zones)) ? preset.zones : [];
+      const ww = Math.max(1, Math.round(areaWidth));
+      const wh = Math.max(1, Math.round(areaHeight));
+      const maxSafeGap = Math.max(0, Math.floor(Math.min(ww, wh) / 8));
+      const g = Math.max(0, Math.min(Math.round(Number(gap) || 0), maxSafeGap));
+      const halfFloor = Math.floor(g / 2);
+      const halfCeil = Math.ceil(g / 2);
+      const halfExact = g / 2;
+      const eps = 1e-6;
+
+      const mapStart = (span, n) => (n <= eps ? g : Math.round(halfExact + n * (span - g)) + halfFloor);
+      const mapEnd = (span, n) => (n >= 1 - eps ? span - g : Math.round(halfExact + n * (span - g)) - halfCeil);
+
+      return zones.map((z, idx) => {
+        const nx = Math.max(0, Math.min(1, Number(z.x) || 0));
+        const ny = Math.max(0, Math.min(1, Number(z.y) || 0));
+        const nw = Math.max(0, Math.min(1, Number(z.w) || 0));
+        const nh = Math.max(0, Math.min(1, Number(z.h) || 0));
+        const left = Math.max(0, Math.min(ww - 1, mapStart(ww, nx)));
+        const top = Math.max(0, Math.min(wh - 1, mapStart(wh, ny)));
+        const right = Math.max(left + 1, Math.min(ww, mapEnd(ww, Math.min(1, nx + nw))));
+        const bottom = Math.max(top + 1, Math.min(wh, mapEnd(wh, Math.min(1, ny + nh))));
+        return {
+          id: z.id || `zone-${idx + 1}`,
+          index: idx + 1,
+          label: z.label || `Zone ${idx + 1}`,
+          x: left,
+          y: top,
+          width: right - left,
+          height: bottom - top,
+          norm: { x: nx, y: ny, w: nw, h: nh }
+        };
+      });
+    }
+
+    function createMiniLayoutSvg(zones) {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('class', 'layout-pill-ico');
+      svg.setAttribute('viewBox', '0 0 22 14');
+      svg.setAttribute('aria-hidden', 'true');
+      const pad = 1.1;
+      for (const z of zones || []) {
+        const rect = document.createElementNS(svgNS, 'rect');
+        const x = (Number(z.x) || 0) * 22 + pad / 2;
+        const y = (Number(z.y) || 0) * 14 + pad / 2;
+        const w = Math.max(2, (Number(z.w) || 0) * 22 - pad);
+        const h = Math.max(2, (Number(z.h) || 0) * 14 - pad);
+        rect.setAttribute('x', x.toFixed(2));
+        rect.setAttribute('y', y.toFixed(2));
+        rect.setAttribute('width', w.toFixed(2));
+        rect.setAttribute('height', h.toFixed(2));
+        svg.appendChild(rect);
+      }
+      return svg;
+    }
+
+    function renderLayoutPills() {
+      layoutSwitcherEl.innerHTML = '';
+      const entries = Object.values(layoutsMap);
+      for (const layout of entries) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'layout-pill' + (layout.id === activeLayoutId ? ' is-active' : '');
+        btn.dataset.layoutId = layout.id;
+        btn.title = layout.description || layout.name;
+        btn.appendChild(createMiniLayoutSvg(layout.zones));
+        const label = document.createElement('span');
+        label.textContent = layout.name;
+        btn.appendChild(label);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectLayout(layout.id, true);
+        });
+        layoutSwitcherEl.appendChild(btn);
+      }
+    }
+
+    function renderZones() {
+      const stageW = window.innerWidth || workArea.width || 1920;
+      const stageH = window.innerHeight || workArea.height || 1020;
+      computedZones = computeLocalZones(stageW, stageH, activeLayoutId, zoneGap);
+
+      snapStage.innerHTML = '';
+      computedZones.forEach((zone, idx) => {
+        const card = document.createElement('div');
+        card.className = 'snap-zone' + (idx === highlightedIdx ? ' is-highlighted' : '');
+        card.dataset.zoneIdx = String(idx);
+        card.dataset.zoneId = zone.id;
+        card.style.left = `${zone.x}px`;
+        card.style.top = `${zone.y}px`;
+        card.style.width = `${zone.width}px`;
+        card.style.height = `${zone.height}px`;
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-label', `Zone ${zone.index}: ${zone.label}`);
+
+        const num = document.createElement('div');
+        num.className = 'snap-zone-num';
+        num.textContent = String(zone.index);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'snap-zone-label';
+        lbl.textContent = zone.label;
+
+        const sub = document.createElement('div');
+        sub.className = 'snap-zone-sub';
+        sub.textContent = `Taste ${zone.index} oder Klick zum Einrasten`;
+
+        const dims = document.createElement('div');
+        dims.className = 'snap-zone-corner';
+        const pctW = Math.round(zone.norm.w * 100);
+        const pctH = Math.round(zone.norm.h * 100);
+        dims.textContent = `${zone.width} × ${zone.height} · ${pctW}% × ${pctH}%`;
+
+        card.append(num, lbl, sub, dims);
+
+        card.addEventListener('mouseenter', () => {
+          setHighlightedIdx(idx);
+        });
+        card.addEventListener('mouseleave', () => {
+          if (highlightedIdx === idx) setHighlightedIdx(-1);
+        });
+        card.addEventListener('click', (e) => {
+          e.stopPropagation();
+          commitZoneSnap(idx);
+        });
+
+        snapStage.appendChild(card);
+      });
+    }
+
+    function setHighlightedIdx(nextIdx) {
+      highlightedIdx = nextIdx;
+      const cards = snapStage.querySelectorAll('.snap-zone');
+      cards.forEach((card, i) => {
+        card.classList.toggle('is-highlighted', i === highlightedIdx);
+      });
+    }
+
+    function selectLayout(layoutId, notifyMain) {
+      if (!layoutsMap[layoutId]) return;
+      activeLayoutId = layoutId;
+      highlightedIdx = -1;
+      renderLayoutPills();
+      renderZones();
+      if (notifyMain && window.deskpulse && typeof window.deskpulse.snapSetLayout === 'function') {
+        window.deskpulse.snapSetLayout(layoutId).catch(() => {});
+      }
+    }
+
+    function cycleLayout(step) {
+      const ids = Object.keys(layoutsMap);
+      if (!ids.length) return;
+      const cur = Math.max(0, ids.indexOf(activeLayoutId));
+      const next = (cur + step + ids.length) % ids.length;
+      selectLayout(ids[next], true);
+    }
+
+    function closeOverlay() {
+      if (isSnapping) return;
+      if (window.deskpulse && typeof window.deskpulse.closeSnapOverlay === 'function') {
+        window.deskpulse.closeSnapOverlay();
+      }
+    }
+
+    async function commitZoneSnap(idx) {
+      if (isSnapping) return;
+      const zone = computedZones[idx];
+      if (!zone) return;
+      isSnapping = true;
+
+      const card = snapStage.querySelector(`.snap-zone[data-zone-idx="${idx}"]`);
+      if (card) card.classList.add('is-snapping');
+
+      try {
+        if (window.deskpulse && typeof window.deskpulse.snapSelectZone === 'function') {
+          await window.deskpulse.snapSelectZone({
+            hwnd: targetHwnd,
+            layoutId: activeLayoutId,
+            zoneId: zone.id,
+            zoneIndex: zone.index,
+            zone: {
+              x: (workArea.x || 0) + zone.x,
+              y: (workArea.y || 0) + zone.y,
+              width: zone.width,
+              height: zone.height,
+              norm: zone.norm
+            }
+          });
+        }
+      } finally {
+        setTimeout(() => {
+          isSnapping = false;
+        }, 120);
+      }
+    }
+
+    function replayOpenAnim() {
+      overlayRoot.classList.remove('is-open', 'is-closing');
+      void overlayRoot.offsetWidth;
+      overlayRoot.classList.add('is-open');
+    }
+
+    function applyOverlayPayload(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      isSnapping = false;
+      highlightedIdx = -1;
+
+      if (payload.layouts && typeof payload.layouts === 'object' && Object.keys(payload.layouts).length > 0) {
+        layoutsMap = payload.layouts;
+      }
+      if (typeof payload.hwnd === 'number' || typeof payload.hwnd === 'string') {
+        targetHwnd = Number(payload.hwnd) || 0;
+      }
+      targetTitle = (payload.title && String(payload.title).trim()) || 'Aktives Fenster';
+      targetTitleEl.textContent = targetTitle;
+      targetTitleEl.title = targetTitle;
+
+      if (payload.workArea && Number.isFinite(Number(payload.workArea.width)) && Number.isFinite(Number(payload.workArea.height))) {
+        workArea = {
+          x: Math.round(Number(payload.workArea.x) || 0),
+          y: Math.round(Number(payload.workArea.y) || 0),
+          width: Math.round(Number(payload.workArea.width)),
+          height: Math.round(Number(payload.workArea.height))
+        };
+      }
+
+      if (Number.isFinite(Number(payload.gap))) {
+        zoneGap = Math.max(0, Math.round(Number(payload.gap)));
+      }
+
+      monitorLabel = payload.monitorLabel ? String(payload.monitorLabel).trim() : '';
+      if (monitorLabel) {
+        monitorBadgeEl.textContent = monitorLabel;
+        monitorBadgeEl.style.display = 'inline-block';
+      } else {
+        monitorBadgeEl.style.display = 'none';
+      }
+
+      if (payload.layoutId && layoutsMap[payload.layoutId]) {
+        activeLayoutId = payload.layoutId;
+      } else if (!layoutsMap[activeLayoutId]) {
+        activeLayoutId = Object.keys(layoutsMap)[0] || 'halves';
+      }
+
+      renderLayoutPills();
+      renderZones();
+      replayOpenAnim();
+    }
+
+    // Keyboard shortcuts: 1-9 snap directly, Tab cycles layout, Arrows+Enter navigate, Escape cancels
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeOverlay();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        cycleLayout(e.shiftKey ? -1 : 1);
+        return;
+      }
+
+      // Support top-row 1-9 and Numpad 1-9
+      const digitMatch = /^([1-9])$/.exec(e.key) || /^Numpad([1-9])$/.exec(e.code || '');
+      if (digitMatch) {
+        const idx = Number(digitMatch[1]) - 1;
+        if (idx >= 0 && idx < computedZones.length) {
+          e.preventDefault();
+          setHighlightedIdx(idx);
+          commitZoneSnap(idx);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (computedZones.length) {
+          const next = highlightedIdx < 0 ? 0 : (highlightedIdx + 1) % computedZones.length;
+          setHighlightedIdx(next);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (computedZones.length) {
+          const prev = highlightedIdx < 0 ? computedZones.length - 1 : (highlightedIdx - 1 + computedZones.length) % computedZones.length;
+          setHighlightedIdx(prev);
+        }
+        return;
+      }
+
+      if ((e.key === 'Enter' || e.key === ' ') && highlightedIdx >= 0 && highlightedIdx < computedZones.length) {
+        e.preventDefault();
+        commitZoneSnap(highlightedIdx);
+      }
+    });
+
+    btnCloseOverlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeOverlay();
+    });
+
+    overlayRoot.addEventListener('mousedown', (e) => {
+      if (e.target === overlayRoot || e.target === snapStage) {
+        closeOverlay();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      renderZones();
+    });
+
+    // IPC Subscriptions (guarded for standalone preview compatibility)
+    if (window.deskpulse) {
+      if (typeof window.deskpulse.onSnapOverlayData === 'function') {
+        window.deskpulse.onSnapOverlayData(applyOverlayPayload);
+      }
+      if (typeof window.deskpulse.onPanelOpen === 'function') {
+        window.deskpulse.onPanelOpen(async () => {
+          isSnapping = false;
+          replayOpenAnim();
+          if (typeof window.deskpulse.getState === 'function') {
+            const state = await window.deskpulse.getState();
+            if (state) applyTheme(state);
+          }
+        });
+      }
+      if (typeof window.deskpulse.onPanelClose === 'function') {
+        window.deskpulse.onPanelClose(() => {
+          overlayRoot.classList.remove('is-open');
+          overlayRoot.classList.add('is-closing');
+        });
+      }
+      if (typeof window.deskpulse.onStateChanged === 'function') {
+        window.deskpulse.onStateChanged(applyTheme);
+      }
+      if (typeof window.deskpulse.getState === 'function') {
+        window.deskpulse.getState().then((state) => {
+          applyTheme(state);
+          if (state && state.settings && state.settings.snapLayoutId && layoutsMap[state.settings.snapLayoutId]) {
+            activeLayoutId = state.settings.snapLayoutId;
+          }
+          renderLayoutPills();
+          renderZones();
+        }).catch(() => {
+          renderLayoutPills();
+          renderZones();
+        });
+      } else {
+        renderLayoutPills();
+        renderZones();
+      }
+    } else {
+      renderLayoutPills();
+      renderZones();
+      replayOpenAnim();
+    }
+  </script>
+</body>
+</html>

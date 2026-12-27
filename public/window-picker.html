@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Fenster-Vorschau</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: rgba(0, 0, 0, 0.004);
+      overflow: hidden;
+    }
+
+    body {
+      padding: 4px 6px 8px;
+    }
+
+    .picker-shell {
+      width: 100%;
+      height: 100%;
+      border-radius: calc(var(--dp-radius) + 2px);
+      background: rgba(var(--dp-surface-rgb), calc(min(0.96, var(--dp-opacity, 0.78) + 0.18)));
+      border: 1px solid var(--dp-border);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--dp-tint-2), var(--dp-glow, 0 0 0 transparent);
+      padding: 9px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .thumb-strip {
+      display: flex;
+      align-items: stretch;
+      gap: 9px;
+      flex: 1;
+      min-height: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 1px;
+    }
+    .thumb-strip::-webkit-scrollbar { height: 4px; }
+    .thumb-strip::-webkit-scrollbar-thumb {
+      background: var(--dp-tint-hover);
+      border-radius: 999px;
+    }
+
+    .win-card {
+      width: 232px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 8px 8px;
+      border-radius: 11px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, transform 140ms var(--dp-ease), box-shadow 140ms ease;
+    }
+
+    .win-card.is-active {
+      border-color: color-mix(in srgb, var(--dp-accent) 68%, var(--dp-border));
+      background: color-mix(in srgb, var(--dp-accent) 12%, var(--dp-tint-1));
+    }
+
+    .win-card:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--dp-accent) 24%, transparent);
+      transform: translateY(-2px);
+    }
+
+    .win-card:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    .win-card-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .win-card-ico {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .win-card-title {
+      flex: 1;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .win-card-close {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--dp-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      opacity: 0.45;
+      transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+    }
+
+    .win-card:hover .win-card-close,
+    .win-card-close:focus-visible {
+      opacity: 1;
+    }
+
+    .win-card-close svg {
+      width: 11px;
+      height: 11px;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+    }
+
+    .win-card-close:hover {
+      background: #c42b1c;
+      color: #ffffff;
+    }
+
+    .win-thumb-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      flex: 1;
+      min-height: 110px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--dp-input-bg);
+      border: 1px solid var(--dp-border);
+      display: grid;
+      place-items: center;
+    }
+
+    .win-thumb-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+
+    .win-thumb-img.loaded {
+      opacity: 1;
+    }
+
+    .win-thumb-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      pointer-events: none;
+      transition: opacity 140ms ease;
+    }
+
+    .win-thumb-fallback img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      opacity: 0.85;
+    }
+
+    .win-thumb-fallback span {
+      font-size: 10px;
+      color: var(--dp-muted);
+    }
+
+    .win-thumb-img.loaded + .win-thumb-fallback {
+      opacity: 0;
+    }
+
+    .win-min-pill {
+      position: absolute;
+      bottom: 6px;
+      left: 6px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(var(--dp-surface-rgb), 0.88);
+      border: 1px solid var(--dp-border);
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--dp-text);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="picker-shell dp-panel" id="pickerCard">
+    <div class="thumb-strip" id="thumbStrip"></div>
+  </div>
+
+  <script>
+    const pickerCard = document.getElementById('pickerCard');
+    const thumbStrip = document.getElementById('thumbStrip');
+    const FALLBACK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="9" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="2.5"/></svg>');
+    const CLOSE_SVG = '<svg viewBox="0 0 12 12"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>';
+    const iconCache = new Map();
+    let currentSeq = 0;
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      if (!state || !state.settings) return;
+      const s = state.settings;
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-dock-pos', s.dockPosition || 'bottom');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', String(s.animationSpeed || 1));
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', String(s.opacity ?? theme.opacity ?? 0.78));
+      root.style.setProperty('--dp-glow', theme.glow || 'none');
+      root.style.setProperty('--dp-radius', `${s.borderRadius ?? 16}px`);
+    }
+
+    function renderPicker(payload) {
+      if (!payload) return;
+      currentSeq = payload.seq || (currentSeq + 1);
+      const seq = currentSeq;
+      const wins = payload.windows || [];
+      const cachedThumbs = payload.cachedThumbs || {};
+      const iconPath = payload.appPath || (wins[0] && wins[0].path) || '';
+      const cachedIcon = iconPath && iconCache.has(iconPath) ? iconCache.get(iconPath) : FALLBACK_SVG;
+
+      thumbStrip.innerHTML = '';
+      for (const w of wins) {
+        const hwndKey = String(w.hwnd);
+        const card = document.createElement('div');
+        card.className = 'win-card' + (w.active ? ' is-active' : '');
+        card.dataset.hwnd = hwndKey;
+        card.title = `${w.title || payload.appName}\nKlick: Öffnen · Mittelklick: Schließen`;
+
+        const head = document.createElement('div');
+        head.className = 'win-card-head';
+
+        const ico = document.createElement('img');
+        ico.className = 'win-card-ico';
+        ico.src = cachedIcon;
+
+        const title = document.createElement('span');
+        title.className = 'win-card-title';
+        title.textContent = w.title || payload.appName;
+
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'win-card-close';
+        closeBtn.title = 'Fenster schließen';
+        closeBtn.innerHTML = CLOSE_SVG;
+        closeBtn.onclick = async (e) => {
+          e.stopPropagation();
+          await window.deskpulse.closeAppWindow(w.hwnd);
+          card.remove();
+          if (thumbStrip.children.length === 0) {
+            window.deskpulse.hideWindowPicker(true);
+          }
+        };
+
+        head.append(ico, title, closeBtn);
+
+        const thumbBox = document.createElement('div');
+        thumbBox.className = 'win-thumb-box';
+
+        const img = document.createElement('img');
+        img.className = 'win-thumb-img';
+        img.dataset.thumbFor = hwndKey;
+
+        const fb = document.createElement('div');
+        fb.className = 'win-thumb-fallback';
+        const fbIco = document.createElement('img');
+        fbIco.src = cachedIcon;
+        const fbTxt = document.createElement('span');
+        fbTxt.textContent = w.minimized ? 'Minimiert' : 'Vorschau...';
+        fb.append(fbIco, fbTxt);
+
+        const cachedUrl = cachedThumbs[hwndKey];
+        if (cachedUrl) {
+          img.onload = () => img.classList.add('loaded');
+          img.src = cachedUrl;
+        }
+
+        thumbBox.append(img, fb);
+
+        if (w.minimized) {
+          const pill = document.createElement('span');
+          pill.className = 'win-min-pill';
+          pill.textContent = 'Minimiert';
+          thumbBox.appendChild(pill);
+        }
+
+        card.append(head, thumbBox);
+
+        card.addEventListener('click', async (e) => {
+          if (e.target.closest('.win-card-close')) return;
+          pickerCard.classList.remove('is-open');
+          await window.deskpulse.focusAppWindow(w.hwnd);
+        });
+        card.addEventListener('auxclick', (e) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            closeBtn.click();
+          }
+        });
+
+        thumbStrip.appendChild(card);
+      }
+
+      if (iconPath && !iconCache.has(iconPath)) {
+        window.deskpulse.getIcon(iconPath).then((url) => {
+          if (url) {
+            iconCache.set(iconPath, url);
+            if (seq === currentSeq) {
+              thumbStrip.querySelectorAll('.win-card-ico, .win-thumb-fallback img').forEach((el) => {
+                el.src = url;
+              });
+            }
+          }
+        });
+      }
+
+      pickerCard.classList.remove('is-open', 'is-closing');
+      void pickerCard.offsetWidth;
+      pickerCard.classList.add('is-open');
+    }
+
+    thumbStrip.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        thumbStrip.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    window.deskpulse.onWindowPickerData(renderPicker);
+
+    window.deskpulse.onWindowPickerThumbnails((msg) => {
+      if (!msg || msg.seq !== currentSeq || !msg.thumbs) return;
+      for (const [hwnd, dataUrl] of Object.entries(msg.thumbs)) {
+        const img = thumbStrip.querySelector(`img[data-thumb-for="${hwnd}"]`);
+        if (img && dataUrl) {
+          img.onload = () => img.classList.add('loaded');
+          img.src = dataUrl;
+        }
+      }
+      thumbStrip.querySelectorAll('.win-thumb-img:not(.loaded)').forEach((img) => {
+        if (!msg.thumbs[img.dataset.thumbFor]) {
+          const span = img.nextElementSibling && img.nextElementSibling.querySelector('span');
+          if (span) span.textContent = 'Minimiert';
+        }
+      });
+    });
+
+    window.deskpulse.onPanelClose(() => {
+      pickerCard.classList.remove('is-open');
+      pickerCard.classList.add('is-closing');
+    });
+
+    document.body.addEventListener('mouseenter', () => window.deskpulse.pickerHoverState(true));
+    document.body.addEventListener('mouseleave', () => window.deskpulse.pickerHoverState(false));
+
+    window.deskpulse.onStateChanged(applyTheme);
+    window.deskpulse.getState().then(applyTheme);
+  </script>
+</body>
+</html>

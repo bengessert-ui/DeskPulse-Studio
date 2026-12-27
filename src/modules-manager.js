@@ -1,0 +1,1484 @@
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+const { PhoneSyncServer } = require('./phone-sync');
+const {
+  WALLPAPER_CATEGORIES,
+  getWallpaperCatalog,
+  getWallpaperById,
+  importCustomWallpaper,
+  deleteCustomWallpaper,
+  downloadOnlineWallpaper,
+  clearWallpaperCache
+} = require('./wallpaper-catalog');
+const {
+  extractWallpaperAccent,
+  getWindowsWallpaperPath,
+  evaluateAutoTheme
+} = require('./auto-theme');
+const {
+  askAssistant,
+  classifyDesktopItems,
+  getContextSuggestions
+} = require('./ai-engine');
+const {
+  RULE_PRESETS,
+  FolderPortalManager,
+  DesktopRulesWatcher,
+  getPortalFolderPresets,
+  resolvePortalPath,
+  scanPortalItems,
+  evaluateFenceRules
+} = require('./folder-portal');
+const {
+  SNAP_LAYOUTS,
+  computeZoneRects,
+  snapWindowToRect
+} = require('./snap-zones');
+const {
+  discoverCaptureFolders,
+  scanMediaCaptures,
+  copyImageToClipboard,
+  clearThumbnailCache,
+  ScreenshotHubWatcher
+} = require('./screenshot-hub');
+
+function createModulesManager(ctx) {
+  const {
+    app,
+    BrowserWindow,
+    ipcMain,
+    dialog,
+    screen,
+    shell,
+    clipboard,
+    nativeImage,
+    store,
+    getEnrichedState,
+    broadcastState,
+    syncFenceWindows,
+    syncWidgetWindows,
+    syncDesktopCleanState,
+    getWinHwndNumber,
+    sendAppBarRpc,
+    nextAppBarReqId,
+    pinWallpaperToDesktop,
+    unpinWallpaperFromDesktop,
+    getLastMediaInfo,
+    getLastClipboardText,
+    setLastClipboardText,
+    pushClipboardHistoryItem,
+    getCloseFadeDelayMs,
+    hidePanelImmediate,
+    resolveHelperScript,
+    sendToAllUiWindows,
+    describePath,
+    scanDesktopItems,
+    getRecentFiles,
+    sendMediaKey,
+    setMasterVolume,
+    runSystemAction,
+    toggleCleanDesktop,
+    createFenceNearCursor,
+    openStudio,
+    getFileIconDataUrl
+  } = ctx;
+
+  // Live module state
+  let phoneSyncServer = null;
+  const wallpaperWindows = new Map(); // displayId -> BrowserWindow
+  let wallpaperPaused = false;
+  let autoThemeTimer = null;
+  let folderPortalManager = null;
+  let desktopRulesWatcher = null;
+  let screenshotHubWatcher = null;
+  let shelfWindow = null;
+  let shelfIsOpen = false;
+  let shelfOpenSeq = 0;
+  let snapOverlayWindow = null;
+  let snapOverlayOpen = false;
+  let activeSnapTarget = null;
+  let audioMixerInFlight = null;
+
+  function parseCustomScreenshotDirs() {
+    const raw = String((store.state.settings && store.state.settings.screenshotCustomDirs) || '');
+    return raw
+      .split(/[;\r\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s && fs.existsSync(s));
+  }
+
+  // =========================================================================
+  // 1. SMARTPHONE-SYNC (Local LAN + QR)
+  // =========================================================================
+  function getPhoneSyncDropDir() {
+    const s = store.state.settings || {};
+    if (s.phoneSyncDropTarget === 'downloads') {
+      return app.getPath('downloads');
+    }
+    return app.getPath('desktop');
+  }
+
+  function ensurePhoneSyncInstance() {
+    if (phoneSyncServer) return phoneSyncServer;
+    const s = store.state.settings || {};
+    phoneSyncServer = new PhoneSyncServer({
+      port: Number(s.phoneSyncPort) || 47821,
+      pairToken: s.phoneSyncToken || undefined,
+      dropFolder: getPhoneSyncDropDir(),
+      features: {
+        clipboardSync: s.phoneSyncClipboard !== false,
+        fileDrop: s.phoneSyncFileDrop !== false,
+        remoteControl: s.phoneSyncRemoteControl !== false,
+        notifications: s.phoneSyncNotifications !== false
+      },
+      onClipboardFromPhone: (text) => {
+        if (!text) return;
+        try {
+          setLastClipboardText(text);
+          clipboard.writeText(text);
+          if (typeof pushClipboardHistoryItem === 'function') {
+            pushClipboardHistoryItem(text);
+          }
+        } catch {}
+      },
+      onFileFromPhone: (info) => {
+        if (!info || !info.filePath) return;
+        const settings = store.state.settings || {};
+        if (settings.phoneSyncDropTarget === 'fence') {
+          let targetFence = (store.state.fences || []).find(
+            (f) => !f.portalPath && /phone|handy|smartphone|drop/i.test(f.title || '')
+          );
+          if (!targetFence) {
+            targetFence = store.addFence({
+              title: 'Smartphone-Drop',
+              x: 420,
+              y: 60,
+              width: 320,
+              height: 260
+            });
+          }
+          const desc = describePath(info.filePath);
+          if (desc) {
+            store.addItemsToFence(targetFence.id, [desc]);
+            syncFenceWindows();
+            syncDesktopCleanState().catch(() => {});
+            broadcastState();
+          }
+        }
+      },
+      onMediaAction: (action) => {
+        if (action) sendMediaKey(action).catch(() => {});
+      },
+      onVolumeChange: (val) => {
+        if (typeof val === 'number') setMasterVolume(val).catch(() => {});
+      },
+      onQuickAction: (action) => {
+        if (action === 'lock') runSystemAction('lock').catch(() => {});
+        else if (action === 'clean-desktop') toggleCleanDesktop().catch(() => {});
+        else if (action === 'screenshot') runSystemAction('screenshot').catch(() => {});
+      },
+      onStatusChange: (status) => {
+        sendToAllUiWindows('phone-sync:status-changed', status);
+      }
+    });
+    if (!s.phoneSyncToken && phoneSyncServer.pairToken) {
+      store.updateSettings({ phoneSyncToken: phoneSyncServer.pairToken });
+    }
+    return phoneSyncServer;
+  }
+
+  async function syncPhoneSync() {
+    const s = store.state.settings || {};
+    const wantRun = !!(s.deskPulseActive && s.phoneSyncEnabled);
+    if (!wantRun) {
+      if (phoneSyncServer && phoneSyncServer.running) {
+        await phoneSyncServer.stop().catch(() => {});
+      }
+      return;
+    }
+    const srv = ensurePhoneSyncInstance();
+    const cfg = {
+      port: Number(s.phoneSyncPort) || 47821,
+      pairToken: s.phoneSyncToken || srv.pairToken,
+      dropFolder: getPhoneSyncDropDir(),
+      features: {
+        clipboardSync: s.phoneSyncClipboard !== false,
+        fileDrop: s.phoneSyncFileDrop !== false,
+        remoteControl: s.phoneSyncRemoteControl !== false,
+        notifications: s.phoneSyncNotifications !== false
+      }
+    };
+    try {
+      if (!srv.running) {
+        const st = await srv.start(cfg);
+        if (st && st.token && st.token !== s.phoneSyncToken) {
+          store.updateSettings({ phoneSyncToken: st.token });
+        }
+        const curClip = getLastClipboardText();
+        if (curClip) srv.pushPcClipboard(curClip);
+        sendToAllUiWindows('phone-sync:status-changed', st);
+      } else {
+        const st = srv.updateConfig(cfg);
+        sendToAllUiWindows('phone-sync:status-changed', st);
+      }
+    } catch (err) {
+      console.error('PhoneSync start error:', err.message);
+    }
+  }
+
+  function onPcClipboardChanged(text) {
+    if (phoneSyncServer && phoneSyncServer.running && store.state.settings.phoneSyncClipboard !== false) {
+      try {
+        phoneSyncServer.pushPcClipboard(text);
+      } catch {}
+    }
+  }
+
+  // =========================================================================
+  // 3. LIVE-WALLPAPER & REACTIVE AUDIO-VISUALIZER
+  // =========================================================================
+  function buildWallpaperPayload() {
+    const s = store.state.settings || {};
+    const userDataDir = app.getPath('userData');
+    const wpId = s.liveWallpaperId || 'aurora-borealis';
+    const item = getWallpaperById(userDataDir, wpId) || getWallpaperById(userDataDir, 'aurora-borealis');
+    const payload = {
+      id: item ? item.id : 'aurora-borealis',
+      type: item ? item.type : 'shader',
+      shaderId: item && item.shaderId ? item.shaderId : (item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis'),
+      fallbackShaderId: item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis',
+      filePath: item && item.filePath ? item.filePath : '',
+      videoUrl: item && item.filePath ? item.filePath : (item && item.videoUrl ? item.videoUrl : ''),
+      accentColor: s.accentColor || '#38bdf8',
+      dimOpacity: typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.12,
+      visualizerEnabled: !!s.audioVisualizerEnabled,
+      visualizerStyle: s.audioVisualizerStyle || 'bars',
+      visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.78,
+      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.0,
+      paused: wallpaperPaused,
+      mediaState: getLastMediaInfo()
+    };
+    return payload;
+  }
+
+  async function pinWallpaperWin(win, display) {
+    if (!win || win.isDestroyed() || !display) return;
+    const hwnd = getWinHwndNumber(win);
+    if (!hwnd) return;
+    const phys = screen.dipToScreenRect(null, display.bounds);
+    const reqId = nextAppBarReqId();
+    const res = await sendAppBarRpc(
+      `PINWALL ${reqId} ${hwnd} ${Math.round(phys.x)} ${Math.round(phys.y)} ${Math.round(phys.width)} ${Math.round(phys.height)}`,
+      reqId,
+      2000
+    );
+    if (!res || !res.ok) {
+      await pinWallpaperToDesktop(win, phys).catch(() => {});
+    }
+  }
+
+  async function destroyAllWallpapers() {
+    for (const [dispId, win] of wallpaperWindows.entries()) {
+      wallpaperWindows.delete(dispId);
+      if (win && !win.isDestroyed()) {
+        const hwnd = getWinHwndNumber(win);
+        if (hwnd) {
+          const reqId = nextAppBarReqId();
+          const res = await sendAppBarRpc(`UNPINWALL ${reqId} ${hwnd}`, reqId, 1200);
+          if (!res) {
+            await unpinWallpaperFromDesktop(win).catch(() => {});
+          }
+        }
+        try { win.destroy(); } catch {}
+      }
+    }
+  }
+
+  async function syncWallpaperWindows(forceRepin = false) {
+    const s = store.state.settings || {};
+    const wantActive = !!(s.deskPulseActive && s.liveWallpaperEnabled);
+    if (!wantActive) {
+      await destroyAllWallpapers();
+      return;
+    }
+
+    const displays = s.liveWallpaperMonitor === 'all'
+      ? screen.getAllDisplays()
+      : [screen.getPrimaryDisplay()];
+    const activeIds = new Set(displays.map((d) => String(d.id)));
+
+    // Remove wallpapers from displays no longer targeted
+    for (const [dispId, win] of wallpaperWindows.entries()) {
+      if (!activeIds.has(dispId)) {
+        wallpaperWindows.delete(dispId);
+        if (win && !win.isDestroyed()) {
+          const hwnd = getWinHwndNumber(win);
+          if (hwnd) {
+            const reqId = nextAppBarReqId();
+            await sendAppBarRpc(`UNPINWALL ${reqId} ${hwnd}`, reqId, 1000);
+          }
+          try { win.destroy(); } catch {}
+        }
+      }
+    }
+
+    const payload = buildWallpaperPayload();
+    for (const disp of displays) {
+      const dispKey = String(disp.id);
+      let win = wallpaperWindows.get(dispKey);
+      if (!win || win.isDestroyed()) {
+        win = new BrowserWindow({
+          x: disp.bounds.x,
+          y: disp.bounds.y,
+          width: disp.bounds.width,
+          height: disp.bounds.height,
+          frame: false,
+          transparent: false,
+          backgroundColor: '#050811',
+          skipTaskbar: true,
+          focusable: false,
+          resizable: false,
+          movable: false,
+          minimizable: false,
+          maximizable: false,
+          fullscreenable: false,
+          hasShadow: false,
+          show: false,
+          webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+            backgroundThrottling: false
+          }
+        });
+        win.setIgnoreMouseEvents(true);
+        wallpaperWindows.set(dispKey, win);
+
+        win.webContents.once('did-finish-load', async () => {
+          if (win.isDestroyed()) return;
+          await pinWallpaperWin(win, disp);
+          if (!win.isDestroyed()) {
+            win.webContents.send('wallpaper:config', buildWallpaperPayload());
+          }
+        });
+
+        win.on('closed', () => {
+          if (wallpaperWindows.get(dispKey) === win) wallpaperWindows.delete(dispKey);
+        });
+
+        win.loadFile(path.join(__dirname, '..', 'public', 'wallpaper.html'));
+      } else {
+        if (forceRepin) {
+          await pinWallpaperWin(win, disp);
+        }
+        if (!win.isDestroyed()) {
+          win.webContents.send('wallpaper:config', payload);
+        }
+      }
+    }
+  }
+
+  function setWallpaperPaused(paused) {
+    const s = store.state.settings || {};
+    const next = !!(paused && (s.liveWallpaperPauseFullscreen !== false || s.gamingMode));
+    if (wallpaperPaused === next) return;
+    wallpaperPaused = next;
+    for (const win of wallpaperWindows.values()) {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('wallpaper:pause', wallpaperPaused);
+      }
+    }
+  }
+
+  function broadcastMediaToWallpapers(info) {
+    for (const win of wallpaperWindows.values()) {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('media:changed', info);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 4. DYNAMISCHE AUTO-THEMES (Tag/Nacht & Wallpaper-Farb-Sync)
+  // =========================================================================
+  function resolveCurrentWallpaperAccent() {
+    const s = store.state.settings || {};
+    if (s.liveWallpaperEnabled && s.liveWallpaperId) {
+      const wp = getWallpaperById(app.getPath('userData'), s.liveWallpaperId);
+      if (wp) {
+        if (wp.type === 'custom-image' && wp.filePath && fs.existsSync(wp.filePath)) {
+          const extracted = extractWallpaperAccent(wp.filePath);
+          if (extracted) return extracted;
+        }
+        if (wp.accentHint) return wp.accentHint;
+      }
+    }
+    const winWall = getWindowsWallpaperPath();
+    if (winWall) {
+      return extractWallpaperAccent(winWall);
+    }
+    return null;
+  }
+
+  function runAutoThemeEvaluation(forceWallpaperExtract = false) {
+    const s = store.state.settings || {};
+    if (!s.deskPulseActive) return { changed: false };
+    const wantSync = forceWallpaperExtract || !!s.autoThemeWallpaperSync;
+    const wantSchedule = !!s.autoThemeScheduleEnabled;
+    if (!wantSync && !wantSchedule) return { changed: false };
+
+    const wallpaperAccent = wantSync ? resolveCurrentWallpaperAccent() : null;
+    const evalResult = evaluateAutoTheme({
+      settings: {
+        ...s,
+        dayStartHour: Number(s.autoThemeDayHour ?? 7),
+        nightStartHour: Number(s.autoThemeNightHour ?? 19),
+        dayThemeId: s.autoThemeDayThemeId || 'nordic-light',
+        nightThemeId: s.autoThemeNightThemeId || 'obsidian-oled',
+        wallpaperAccentSyncEnabled: wantSync,
+        autoThemeScheduleEnabled: wantSchedule
+      },
+      wallpaperAccent
+    });
+
+    if (evalResult && evalResult.changed) {
+      if (wantSchedule && evalResult.themeId && evalResult.themeId !== s.themeId) {
+        store.applyTheme(evalResult.themeId);
+      }
+      if (wantSync && evalResult.accentColor && evalResult.accentColor !== store.state.settings.accentColor) {
+        store.updateSettings({ accentColor: evalResult.accentColor });
+      }
+      broadcastState();
+      // Keep live wallpaper accent synced
+      if (s.liveWallpaperEnabled) {
+        for (const win of wallpaperWindows.values()) {
+          if (win && !win.isDestroyed()) {
+            win.webContents.send('wallpaper:config', buildWallpaperPayload());
+          }
+        }
+      }
+      return { ...evalResult, wallpaperAccent };
+    }
+    return { ...evalResult, wallpaperAccent };
+  }
+
+  function syncAutoThemeTimer() {
+    const s = store.state.settings || {};
+    const wantTimer = !!(s.deskPulseActive && (s.autoThemeWallpaperSync || s.autoThemeScheduleEnabled));
+    if (!wantTimer) {
+      if (autoThemeTimer) {
+        clearInterval(autoThemeTimer);
+        autoThemeTimer = null;
+      }
+      return;
+    }
+    runAutoThemeEvaluation(false);
+    if (!autoThemeTimer) {
+      autoThemeTimer = setInterval(() => {
+        runAutoThemeEvaluation(false);
+      }, 60 * 1000);
+    }
+  }
+
+  // =========================================================================
+  // 5. LIVE-ORDNER-PORTALS & AUTO-SORT-REGELN
+  // =========================================================================
+  function syncFolderPortalsAndRules() {
+    const s = store.state.settings || {};
+    if (!folderPortalManager) {
+      folderPortalManager = new FolderPortalManager({
+        onPortalChanged: (fenceId, items) => {
+          const fence = (store.state.fences || []).find((f) => f.id === fenceId);
+          if (!fence || !fence.portalPath) return;
+          fence.items = items;
+          broadcastState();
+        }
+      });
+    }
+    folderPortalManager.syncWatchers(
+      store.state.fences || [],
+      !!(s.deskPulseActive && s.folderPortalsEnabled !== false)
+    );
+
+    if (!desktopRulesWatcher) {
+      desktopRulesWatcher = new DesktopRulesWatcher({
+        getRules: () => store.state.fenceRules || [],
+        getFences: () => store.state.fences || [],
+        onRuleMatched: (filePath, rule) => {
+          if (!rule || !rule.targetFenceId) return;
+          const target = (store.state.fences || []).find((f) => f.id === rule.targetFenceId && !f.portalPath);
+          if (!target) return;
+          const desc = describePath(filePath);
+          if (!desc) return;
+          store.addItemsToFence(target.id, [desc]);
+          syncFenceWindows();
+          syncDesktopCleanState().catch(() => {});
+          broadcastState();
+        }
+      });
+    }
+    desktopRulesWatcher.sync(
+      !!(s.deskPulseActive && s.fenceRulesEnabled),
+      store.state.fenceRules || [],
+      store.state.fences || []
+    );
+  }
+
+  // =========================================================================
+  // 6. PER-APP-LAUTSTÄRKEMIXER & AUDIO-GERÄTE-WECHSLER
+  // =========================================================================
+  function runAudioMixerPs(extraArgs = []) {
+    const scriptPath = resolveHelperScript('audio-mixer.ps1');
+    return new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, ...extraArgs],
+        { windowsHide: true, timeout: 7000, maxBuffer: 4 * 1024 * 1024 },
+        (err, stdout) => {
+          const raw = String(stdout || '').trim();
+          if (raw) {
+            try {
+              const start = raw.indexOf('{');
+              const parsed = JSON.parse(start >= 0 ? raw.slice(start) : raw);
+              return resolve(parsed);
+            } catch {}
+          }
+          resolve({ ok: false, error: err ? err.message : 'audio-mixer failed', devices: [], sessions: [] });
+        }
+      );
+    });
+  }
+
+  // =========================================================================
+  // 7. DYNAMIC SHELF
+  // =========================================================================
+  function computeShelfBounds() {
+    const primary = screen.getPrimaryDisplay();
+    const wa = primary.workArea;
+    const width = Math.min(780, Math.max(520, wa.width - 120));
+    const height = 186;
+    const x = Math.round(wa.x + (wa.width - width) / 2);
+    const y = wa.y + 10;
+    return { x, y, width, height };
+  }
+
+  function broadcastShelfState() {
+    if (shelfWindow && !shelfWindow.isDestroyed()) {
+      shelfWindow.webContents.send('shelf:changed', {
+        items: store.state.shelfItems || [],
+        pinned: !!store.state.settings.dynamicShelfPinned
+      });
+    }
+  }
+
+  function closeShelfSmooth() {
+    if (!shelfWindow || shelfWindow.isDestroyed() || !shelfIsOpen) return;
+    shelfIsOpen = false;
+    const mySeq = ++shelfOpenSeq;
+    const delay = getCloseFadeDelayMs();
+    if (delay > 0) {
+      shelfWindow.webContents.send('panel:close');
+      setTimeout(() => {
+        if (shelfOpenSeq === mySeq && !shelfIsOpen && shelfWindow && !shelfWindow.isDestroyed()) {
+          shelfWindow.hide();
+        }
+      }, delay);
+    } else {
+      shelfWindow.hide();
+    }
+  }
+
+  function ensureShelfWindow() {
+    if (shelfWindow && !shelfWindow.isDestroyed()) return shelfWindow;
+    const bounds = computeShelfBounds();
+    shelfWindow = new BrowserWindow({
+      ...bounds,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+    shelfWindow.setAlwaysOnTop(true, 'screen-saver');
+    shelfWindow.loadFile(path.join(__dirname, '..', 'public', 'shelf.html'));
+    shelfWindow.on('blur', () => {
+      if (!store.state.settings.dynamicShelfPinned && shelfIsOpen) {
+        closeShelfSmooth();
+      }
+    });
+    shelfWindow.on('closed', () => {
+      shelfWindow = null;
+      shelfIsOpen = false;
+    });
+    return shelfWindow;
+  }
+
+  function toggleShelf(forceOpen = null) {
+    if (!store.state.settings.deskPulseActive) return false;
+    const win = ensureShelfWindow();
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !shelfIsOpen;
+    if (!shouldOpen) {
+      closeShelfSmooth();
+      return false;
+    }
+    const bounds = computeShelfBounds();
+    win.setBounds(bounds);
+    shelfIsOpen = true;
+    shelfOpenSeq++;
+    win.show();
+    win.focus();
+    win.webContents.send('panel:open');
+    broadcastShelfState();
+    return true;
+  }
+
+  // =========================================================================
+  // 8. MULTI-MONITOR FENSTER-SNAP-ZONEN
+  // =========================================================================
+  function closeSnapOverlay() {
+    snapOverlayOpen = false;
+    activeSnapTarget = null;
+    if (snapOverlayWindow && !snapOverlayWindow.isDestroyed()) {
+      snapOverlayWindow.hide();
+    }
+  }
+
+  function ensureSnapOverlayWindow(workArea) {
+    if (snapOverlayWindow && !snapOverlayWindow.isDestroyed()) {
+      snapOverlayWindow.setBounds(workArea);
+      return snapOverlayWindow;
+    }
+    snapOverlayWindow = new BrowserWindow({
+      ...workArea,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+    snapOverlayWindow.setAlwaysOnTop(true, 'screen-saver');
+    snapOverlayWindow.loadFile(path.join(__dirname, '..', 'public', 'snap-overlay.html'));
+    snapOverlayWindow.on('blur', () => {
+      if (snapOverlayOpen) closeSnapOverlay();
+    });
+    snapOverlayWindow.on('closed', () => {
+      snapOverlayWindow = null;
+      snapOverlayOpen = false;
+    });
+    return snapOverlayWindow;
+  }
+
+  async function openSnapOverlay() {
+    const s = store.state.settings || {};
+    if (!s.deskPulseActive || s.snapZonesEnabled === false) return { ok: false, reason: 'disabled' };
+    if (snapOverlayOpen) {
+      closeSnapOverlay();
+      return { ok: true, closed: true };
+    }
+
+    // Sub-10ms foreground capture via AppBar host
+    const reqId = nextAppBarReqId();
+    const fgInfo = await sendAppBarRpc(`GETFG ${reqId}`, reqId, 1200);
+    if (!fgInfo || !fgInfo.ok || !fgInfo.hwnd) {
+      return { ok: false, error: 'Kein aktives Anwendungsfenster erkannt.' };
+    }
+
+    // Determine which monitor the target window (or cursor) is on
+    let display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (fgInfo.extRect && fgInfo.extRect.w > 0 && fgInfo.extRect.h > 0) {
+      try {
+        const dipRect = screen.screenToDipRect(null, {
+          x: fgInfo.extRect.x,
+          y: fgInfo.extRect.y,
+          width: fgInfo.extRect.w,
+          height: fgInfo.extRect.h
+        });
+        display = screen.getDisplayMatching(dipRect) || display;
+      } catch {}
+    }
+
+    const allDisplays = screen.getAllDisplays();
+    const dispIdx = Math.max(0, allDisplays.findIndex((d) => d.id === display.id)) + 1;
+    const monitorLabel = allDisplays.length > 1
+      ? `Monitor ${dispIdx} (${display.bounds.width}×${display.bounds.height})`
+      : `${display.bounds.width}×${display.bounds.height}`;
+
+    activeSnapTarget = {
+      hwnd: Number(fgInfo.hwnd),
+      title: fgInfo.title || fgInfo.name || 'Fenster',
+      display
+    };
+
+    const win = ensureSnapOverlayWindow(display.workArea);
+    const payload = {
+      hwnd: activeSnapTarget.hwnd,
+      title: activeSnapTarget.title,
+      layoutId: s.snapZonesLayoutId || 'halves',
+      gap: typeof s.snapZonesGap === 'number' ? s.snapZonesGap : 8,
+      workArea: display.workArea,
+      monitorLabel,
+      layouts: SNAP_LAYOUTS
+    };
+
+    const sendAndShow = () => {
+      if (!win || win.isDestroyed()) return;
+      snapOverlayOpen = true;
+      win.setBounds(display.workArea);
+      win.show();
+      win.focus();
+      win.webContents.send('snap:overlay-data', payload);
+      win.webContents.send('panel:open');
+    };
+
+    if (win.webContents.isLoading()) {
+      win.webContents.once('did-finish-load', sendAndShow);
+    } else {
+      sendAndShow();
+    }
+    return { ok: true };
+  }
+
+  // =========================================================================
+  // 9. SCREENSHOT- & NVIDIA-CLIP-HUB
+  // =========================================================================
+  function syncScreenshotWatcher() {
+    const s = store.state.settings || {};
+    const wantWatch = !!(s.deskPulseActive && s.screenshotHubEnabled !== false);
+    if (!wantWatch) {
+      if (screenshotHubWatcher) {
+        screenshotHubWatcher.stop();
+      }
+      return;
+    }
+    const customDirs = parseCustomScreenshotDirs();
+    if (!screenshotHubWatcher) {
+      screenshotHubWatcher = new ScreenshotHubWatcher({
+        userDataDir: app.getPath('userData'),
+        customDirs,
+        limit: 24,
+        onChange: (items) => {
+          sendToAllUiWindows('screenshots:changed', items);
+        }
+      });
+    } else {
+      screenshotHubWatcher.setCustomDirs(customDirs);
+    }
+    screenshotHubWatcher.start();
+  }
+
+  // =========================================================================
+  // IPC REGISTRATION
+  // =========================================================================
+  function setupModuleIpc() {
+    // 1. Phone Sync IPCs
+    ipcMain.handle('phone-sync:status', () => {
+      if (phoneSyncServer) return phoneSyncServer.getStatus();
+      const s = store.state.settings || {};
+      return {
+        running: false,
+        url: '',
+        qrSvg: '',
+        ip: '',
+        port: Number(s.phoneSyncPort) || 47821,
+        token: s.phoneSyncToken || '',
+        connectedDevices: [],
+        recentEvents: [],
+        lastPhoneBattery: null,
+        features: {
+          clipboardSync: s.phoneSyncClipboard !== false,
+          fileDrop: s.phoneSyncFileDrop !== false,
+          remoteControl: s.phoneSyncRemoteControl !== false,
+          notifications: s.phoneSyncNotifications !== false
+        },
+        dropFolder: getPhoneSyncDropDir(),
+        sharedFilesCount: 0
+      };
+    });
+
+    ipcMain.handle('phone-sync:start', async () => {
+      store.updateSettings({ phoneSyncEnabled: true });
+      await syncPhoneSync();
+      broadcastState();
+      return phoneSyncServer ? phoneSyncServer.getStatus() : { running: false };
+    });
+
+    ipcMain.handle('phone-sync:stop', async () => {
+      store.updateSettings({ phoneSyncEnabled: false });
+      await syncPhoneSync();
+      broadcastState();
+      return phoneSyncServer ? phoneSyncServer.getStatus() : { running: false };
+    });
+
+    ipcMain.handle('phone-sync:regen-token', () => {
+      const srv = ensurePhoneSyncInstance();
+      const st = srv.regenerateToken();
+      store.updateSettings({ phoneSyncToken: st.token });
+      sendToAllUiWindows('phone-sync:status-changed', st);
+      broadcastState();
+      return st;
+    });
+
+    ipcMain.handle('phone-sync:ring', (_e, message) => {
+      if (!phoneSyncServer || !phoneSyncServer.running) return { ok: false, clientsNotified: 0 };
+      return phoneSyncServer.ringPhone(message || 'DeskPulse Studio klingelt dein Handy an!');
+    });
+
+    ipcMain.handle('phone-sync:share-file', (_e, filePath) => {
+      if (!phoneSyncServer || !filePath) return { ok: false, error: 'Server nicht aktiv' };
+      try {
+        const entry = phoneSyncServer.sharePcFile(filePath);
+        sendToAllUiWindows('phone-sync:status-changed', phoneSyncServer.getStatus());
+        return { ok: true, entry };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    });
+
+    ipcMain.handle('phone-sync:pick-share-file', async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Datei für Smartphone freigeben',
+        properties: ['openFile', 'multiSelections']
+      });
+      if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+      const srv = ensurePhoneSyncInstance();
+      const shared = [];
+      for (const fp of res.filePaths) {
+        try { shared.push(srv.sharePcFile(fp)); } catch {}
+      }
+      sendToAllUiWindows('phone-sync:status-changed', srv.getStatus());
+      return { ok: true, shared, status: srv.getStatus() };
+    });
+
+    ipcMain.handle('phone-sync:unshare-file', (_e, id) => {
+      if (!phoneSyncServer) return false;
+      const ok = phoneSyncServer.unsharePcFile(id);
+      sendToAllUiWindows('phone-sync:status-changed', phoneSyncServer.getStatus());
+      return ok;
+    });
+
+    ipcMain.handle('phone-sync:push-clipboard', (_e, text) => {
+      if (!phoneSyncServer || !phoneSyncServer.running) return { ok: false, clientsNotified: 0 };
+      const val = typeof text === 'string' ? text : clipboard.readText();
+      return phoneSyncServer.pushPcClipboard(val || '');
+    });
+
+    // 2. AI Assistant & Desktop Sorter IPCs
+    ipcMain.handle('ai:ask', async (_e, prompt, extraContext = {}) => {
+      const s = store.state.settings || {};
+      if (s.aiEnabled === false) {
+        return { ok: false, answer: 'Der KI-Assistent ist derzeit im Studio deaktiviert.', mode: 'disabled' };
+      }
+      const context = {
+        clipboard: (() => { try { return clipboard.readText().slice(0, 2000); } catch { return ''; } })(),
+        media: getLastMediaInfo(),
+        fenceCount: (store.state.fences || []).length,
+        dockCount: (store.state.dockItems || []).length,
+        ...(extraContext || {})
+      };
+      const res = await askAssistant({ prompt, context, settings: s });
+      // Optional direct DeskPulse command execution
+      if (res && res.action && res.action.type) {
+        const aType = res.action.type;
+        if (aType === 'clean-desktop') toggleCleanDesktop().catch(() => {});
+        else if (aType === 'new-fence') createFenceNearCursor();
+        else if (aType === 'open-studio') openStudio(res.action.tab || 'dashboard');
+        else if (aType === 'open-snap') openSnapOverlay().catch(() => {});
+        else if (aType === 'open-shelf') toggleShelf(true);
+      }
+      return res;
+    });
+
+    ipcMain.handle('ai:classify-desktop', () => {
+      const desktopItems = scanDesktopItems();
+      return classifyDesktopItems(desktopItems, store.state.fences || []);
+    });
+
+    ipcMain.handle('ai:apply-sort-plan', async (_e, assignments = []) => {
+      if (!Array.isArray(assignments) || !assignments.length) return { ok: true, moved: 0 };
+      let moved = 0;
+      const createdByTitle = new Map();
+      const primary = screen.getPrimaryDisplay().workArea;
+
+      for (const item of assignments) {
+        const filePath = item.filePath || (item.item && item.item.path);
+        if (!filePath || !fs.existsSync(filePath)) continue;
+
+        let targetFence = item.targetFenceId
+          ? (store.state.fences || []).find((f) => f.id === item.targetFenceId && !f.portalPath)
+          : null;
+
+        if (!targetFence && item.targetFenceTitle) {
+          const titleKey = String(item.targetFenceTitle).trim().toLowerCase();
+          targetFence = (store.state.fences || []).find(
+            (f) => !f.portalPath && String(f.title || '').trim().toLowerCase() === titleKey
+          ) || createdByTitle.get(titleKey);
+
+          if (!targetFence) {
+            const idx = (store.state.fences || []).length;
+            const col = idx % 3;
+            const row = Math.floor(idx / 3);
+            targetFence = store.addFence({
+              title: item.targetFenceTitle,
+              x: primary.x + 40 + col * 340,
+              y: primary.y + 44 + row * 280,
+              width: 320,
+              height: 260
+            });
+            createdByTitle.set(titleKey, targetFence);
+          }
+        }
+
+        if (targetFence) {
+          const desc = describePath(filePath);
+          if (desc) {
+            store.addItemsToFence(targetFence.id, [desc]);
+            moved++;
+          }
+        }
+      }
+
+      if (moved > 0) {
+        syncFenceWindows();
+        await syncDesktopCleanState();
+        broadcastState();
+      }
+      return { ok: true, moved, state: getEnrichedState() };
+    });
+
+    ipcMain.handle('ai:context-suggestions', () => {
+      return getContextSuggestions({
+        dockItems: store.state.dockItems || [],
+        fences: store.state.fences || [],
+        recentFiles: getRecentFiles(12)
+      });
+    });
+
+    // 3. Live Wallpaper & Visualizer IPCs
+    ipcMain.handle('wallpaper:catalog', () => {
+      const items = getWallpaperCatalog(app.getPath('userData'));
+      return { categories: WALLPAPER_CATEGORIES, items };
+    });
+
+    ipcMain.handle('wallpaper:select', async (_e, wallpaperId) => {
+      const userDataDir = app.getPath('userData');
+      const item = getWallpaperById(userDataDir, wallpaperId);
+      if (!item) return { ok: false, error: 'Wallpaper nicht gefunden.' };
+
+      if (item.type === 'online-video' && !item.cached) {
+        const dl = await downloadOnlineWallpaper(userDataDir, item, (prog) => {
+          sendToAllUiWindows('wallpaper:download-progress', prog);
+        });
+        if (!dl || !dl.ok) {
+          // Graceful fallback to matching shader if offline
+          store.updateSettings({
+            liveWallpaperEnabled: true,
+            liveWallpaperId: item.fallbackShaderId || 'aurora-borealis'
+          });
+          await syncWallpaperWindows(false);
+          broadcastState();
+          return { ok: true, fallback: true, error: dl ? dl.error : 'Offline-Fallback' };
+        }
+      }
+
+      store.updateSettings({
+        liveWallpaperEnabled: true,
+        liveWallpaperId: item.id
+      });
+      await syncWallpaperWindows(false);
+      if (store.state.settings.autoThemeWallpaperSync) {
+        runAutoThemeEvaluation(true);
+      }
+      broadcastState();
+      return { ok: true, item: getWallpaperById(userDataDir, item.id) };
+    });
+
+    ipcMain.handle('wallpaper:download', async (_e, wallpaperId) => {
+      const userDataDir = app.getPath('userData');
+      const dl = await downloadOnlineWallpaper(userDataDir, wallpaperId, (prog) => {
+        sendToAllUiWindows('wallpaper:download-progress', prog);
+      });
+      return dl;
+    });
+
+    ipcMain.handle('wallpaper:import-custom', async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Eigenes Live-Wallpaper oder Bild hochladen',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Wallpaper-Medien (Video & Bild)', extensions: ['mp4', 'webm', 'gif', 'jpg', 'jpeg', 'png', 'webp'] }
+        ]
+      });
+      if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+      try {
+        const imported = importCustomWallpaper(res.filePaths[0], '', app.getPath('userData'));
+        store.updateSettings({
+          liveWallpaperEnabled: true,
+          liveWallpaperId: imported.id
+        });
+        await syncWallpaperWindows(false);
+        broadcastState();
+        return { ok: true, item: imported };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    });
+
+    ipcMain.handle('wallpaper:delete-custom', async (_e, id) => {
+      const userDataDir = app.getPath('userData');
+      const res = deleteCustomWallpaper(userDataDir, id);
+      if (store.state.settings.liveWallpaperId === id) {
+        store.updateSettings({ liveWallpaperId: 'aurora-borealis' });
+        await syncWallpaperWindows(false);
+      }
+      broadcastState();
+      return res;
+    });
+
+    ipcMain.handle('wallpaper:clear-cache', () => {
+      return clearWallpaperCache(app.getPath('userData'));
+    });
+
+    // 4. Auto-Theme IPCs
+    ipcMain.handle('auto-theme:extract-now', () => {
+      const accent = resolveCurrentWallpaperAccent();
+      if (accent) {
+        store.updateSettings({ accentColor: accent });
+        broadcastState();
+        return { ok: true, accentColor: accent };
+      }
+      return { ok: false, error: 'Keine dominante Wallpaper-Farbe ermittelbar.' };
+    });
+
+    ipcMain.handle('auto-theme:evaluate-now', () => {
+      return runAutoThemeEvaluation(true);
+    });
+
+    // 5. Folder Portals & Rules IPCs
+    ipcMain.handle('portal:presets', () => getPortalFolderPresets());
+
+    ipcMain.handle('portal:pick-folder', async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Ordner für Live-Ordner-Portal wählen',
+        properties: ['openDirectory']
+      });
+      if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+      const picked = res.filePaths[0];
+      return { ok: true, path: picked, name: path.basename(picked) || picked };
+    });
+
+    ipcMain.handle('portal:create', async (_e, opts = {}) => {
+      const resolved = resolvePortalPath(opts.portalPath || opts.path || 'downloads');
+      if (!resolved || !fs.existsSync(resolved)) {
+        return { ok: false, error: 'Zielordner existiert nicht.' };
+      }
+      const title = (opts.title || path.basename(resolved) || 'Ordner-Portal').trim();
+      const items = scanPortalItems(resolved);
+      const primary = screen.getPrimaryDisplay().workArea;
+      const offset = ((store.state.fences || []).length % 5) * 32;
+      const fence = store.addFence({
+        title,
+        x: primary.x + 80 + offset,
+        y: primary.y + 80 + offset,
+        width: 360,
+        height: 290,
+        portalPath: resolved,
+        items
+      });
+      syncFenceWindows();
+      syncFolderPortalsAndRules();
+      broadcastState();
+      return { ok: true, fence };
+    });
+
+    ipcMain.handle('portal:refresh', (_e, fenceId) => {
+      if (folderPortalManager && fenceId) {
+        folderPortalManager.refreshFence(fenceId);
+        return true;
+      }
+      return false;
+    });
+
+    ipcMain.handle('rules:presets', () => RULE_PRESETS);
+
+    ipcMain.handle('rules:save', (_e, rules) => {
+      const saved = store.setFenceRules(Array.isArray(rules) ? rules : []);
+      syncFolderPortalsAndRules();
+      broadcastState();
+      return saved;
+    });
+
+    ipcMain.handle('rules:run-now', async () => {
+      const desktopItems = scanDesktopItems();
+      const matches = evaluateFenceRules(desktopItems, store.state.fenceRules || [], {
+        fences: store.state.fences || []
+      });
+      let moved = 0;
+      for (const m of matches) {
+        const target = (store.state.fences || []).find((f) => f.id === m.targetFenceId && !f.portalPath);
+        if (!target) continue;
+        const desc = describePath(m.filePath);
+        if (desc) {
+          store.addItemsToFence(target.id, [desc]);
+          moved++;
+        }
+      }
+      if (moved > 0) {
+        syncFenceWindows();
+        await syncDesktopCleanState();
+        broadcastState();
+      }
+      return { ok: true, matched: matches.length, moved };
+    });
+
+    // 6. Per-App Audio Mixer & Device Switcher IPCs
+    ipcMain.handle('audio:mixer-state', async () => {
+      if (audioMixerInFlight) return audioMixerInFlight;
+      audioMixerInFlight = runAudioMixerPs(['-Mode', 'all']).finally(() => {
+        audioMixerInFlight = null;
+      });
+      return audioMixerInFlight;
+    });
+
+    ipcMain.handle('audio:set-device', async (_e, deviceId) => {
+      if (!deviceId) return { ok: false };
+      return runAudioMixerPs(['-Mode', 'set-device', '-DeviceId', String(deviceId)]);
+    });
+
+    ipcMain.handle('audio:set-app-volume', async (_e, pid, percent) => {
+      const p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+      return runAudioMixerPs(['-Mode', 'set-app-volume', '-ProcessId', String(Number(pid) || 0), '-Volume', String(p)]);
+    });
+
+    ipcMain.handle('audio:set-app-mute', async (_e, pid, muted) => {
+      return runAudioMixerPs(['-Mode', 'set-app-mute', '-ProcessId', String(Number(pid) || 0), '-Muted', muted ? '1' : '0']);
+    });
+
+    // 7. Dynamic Shelf IPCs
+    ipcMain.handle('shelf:toggle', () => toggleShelf());
+    ipcMain.handle('shelf:close', () => { closeShelfSmooth(); return true; });
+    ipcMain.handle('shelf:get-items', () => ({
+      items: store.state.shelfItems || [],
+      pinned: !!store.state.settings.dynamicShelfPinned
+    }));
+
+    ipcMain.handle('shelf:add-items', (_e, filePaths = []) => {
+      const list = Array.isArray(store.state.shelfItems) ? [...store.state.shelfItems] : [];
+      const existing = new Set(list.filter((i) => i.path).map((i) => i.path.toLowerCase()));
+      for (const fp of filePaths || []) {
+        if (!fp || typeof fp !== 'string' || !fs.existsSync(fp)) continue;
+        if (existing.has(fp.toLowerCase())) continue;
+        const stat = (() => { try { return fs.statSync(fp); } catch { return null; } })();
+        list.unshift({
+          id: `shelf-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          kind: stat && stat.isDirectory() ? 'folder' : 'file',
+          name: path.basename(fp) || fp,
+          path: fp,
+          size: stat && stat.isFile() ? stat.size : 0,
+          isDirectory: !!(stat && stat.isDirectory()),
+          addedAt: Date.now()
+        });
+        existing.add(fp.toLowerCase());
+      }
+      store.setShelfItems(list.slice(0, 40));
+      broadcastShelfState();
+      return { items: store.state.shelfItems, pinned: !!store.state.settings.dynamicShelfPinned };
+    });
+
+    ipcMain.handle('shelf:add-text', (_e, text = '', imageDataUrl = '') => {
+      const cleanText = String(text || '').trim();
+      if (!cleanText && !imageDataUrl) return { items: store.state.shelfItems || [], pinned: !!store.state.settings.dynamicShelfPinned };
+      const list = Array.isArray(store.state.shelfItems) ? [...store.state.shelfItems] : [];
+      list.unshift({
+        id: `shelf-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+        kind: imageDataUrl ? 'image' : 'text',
+        name: imageDataUrl ? 'Zwischenablage-Bild' : (cleanText.slice(0, 42) + (cleanText.length > 42 ? '…' : '')),
+        text: cleanText,
+        imageDataUrl: imageDataUrl || '',
+        addedAt: Date.now()
+      });
+      store.setShelfItems(list.slice(0, 40));
+      broadcastShelfState();
+      return { items: store.state.shelfItems, pinned: !!store.state.settings.dynamicShelfPinned };
+    });
+
+    ipcMain.handle('shelf:pick-files', async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Dateien in Dynamic Shelf ablegen',
+        properties: ['openFile', 'multiSelections']
+      });
+      if (res.canceled || !res.filePaths.length) return { items: store.state.shelfItems || [], pinned: !!store.state.settings.dynamicShelfPinned };
+      const list = Array.isArray(store.state.shelfItems) ? [...store.state.shelfItems] : [];
+      const existing = new Set(list.filter((i) => i.path).map((i) => i.path.toLowerCase()));
+      for (const fp of res.filePaths) {
+        if (!fp || existing.has(fp.toLowerCase())) continue;
+        const stat = (() => { try { return fs.statSync(fp); } catch { return null; } })();
+        list.unshift({
+          id: `shelf-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          kind: stat && stat.isDirectory() ? 'folder' : 'file',
+          name: path.basename(fp) || fp,
+          path: fp,
+          size: stat && stat.isFile() ? stat.size : 0,
+          isDirectory: !!(stat && stat.isDirectory()),
+          addedAt: Date.now()
+        });
+        existing.add(fp.toLowerCase());
+      }
+      store.setShelfItems(list.slice(0, 40));
+      broadcastShelfState();
+      return { items: store.state.shelfItems, pinned: !!store.state.settings.dynamicShelfPinned };
+    });
+
+    ipcMain.handle('shelf:remove-item', (_e, id) => {
+      const list = (store.state.shelfItems || []).filter((i) => i.id !== id);
+      store.setShelfItems(list);
+      broadcastShelfState();
+      return { items: store.state.shelfItems, pinned: !!store.state.settings.dynamicShelfPinned };
+    });
+
+    ipcMain.handle('shelf:clear', () => {
+      store.setShelfItems([]);
+      broadcastShelfState();
+      return { items: [], pinned: !!store.state.settings.dynamicShelfPinned };
+    });
+
+    ipcMain.handle('shelf:set-pinned', (_e, pinned) => {
+      store.updateSettings({ dynamicShelfPinned: !!pinned });
+      broadcastShelfState();
+      broadcastState();
+      return { items: store.state.shelfItems || [], pinned: !!pinned };
+    });
+
+    ipcMain.on('shelf:start-drag', async (event, filePath) => {
+      if (!filePath || !fs.existsSync(filePath)) return;
+      try {
+        let iconImg = nativeImage.createEmpty();
+        try {
+          const dataUrl = await getFileIconDataUrl(filePath);
+          if (dataUrl) iconImg = nativeImage.createFromDataURL(dataUrl);
+        } catch {}
+        if (iconImg.isEmpty()) {
+          try { iconImg = await app.getFileIcon(filePath, { size: 'normal' }); } catch {}
+        }
+        event.sender.startDrag({ file: filePath, icon: iconImg });
+      } catch {}
+    });
+
+    // 8. Window Snap Zones IPCs
+    ipcMain.handle('snap:open', () => openSnapOverlay());
+    ipcMain.handle('snap:close', () => { closeSnapOverlay(); return true; });
+    ipcMain.handle('snap:layouts', () => SNAP_LAYOUTS);
+    ipcMain.handle('snap:set-layout', (_e, layoutId) => {
+      if (SNAP_LAYOUTS[layoutId]) {
+        store.updateSettings({ snapZonesLayoutId: layoutId });
+        broadcastState();
+      }
+      return store.state.settings.snapZonesLayoutId;
+    });
+
+    ipcMain.handle('snap:select-zone', async (_e, payload = {}) => {
+      const hwnd = Number(payload.hwnd || (activeSnapTarget && activeSnapTarget.hwnd) || 0);
+      const display = (activeSnapTarget && activeSnapTarget.display) || screen.getPrimaryDisplay();
+      const layoutId = payload.layoutId || store.state.settings.snapZonesLayoutId || 'halves';
+      const gap = typeof store.state.settings.snapZonesGap === 'number' ? store.state.settings.snapZonesGap : 8;
+      closeSnapOverlay();
+      if (!hwnd) return { ok: false, error: 'Kein Zielfenster.' };
+
+      let dipZone = payload.zone;
+      if (!dipZone || typeof dipZone.width !== 'number') {
+        const rects = computeZoneRects(display.workArea, layoutId, gap);
+        dipZone = rects.find((z) => z.id === payload.zoneId || z.index === payload.zoneIndex) || rects[0];
+      }
+      if (!dipZone) return { ok: false, error: 'Zone nicht gefunden.' };
+
+      const phys = screen.dipToScreenRect(null, {
+        x: Math.round(dipZone.x),
+        y: Math.round(dipZone.y),
+        width: Math.round(dipZone.width),
+        height: Math.round(dipZone.height)
+      });
+
+      const reqId = nextAppBarReqId();
+      const rpcRes = await sendAppBarRpc(
+        `SNAP ${reqId} ${hwnd} ${Math.round(phys.x)} ${Math.round(phys.y)} ${Math.round(phys.width)} ${Math.round(phys.height)} 1`,
+        reqId,
+        2500
+      );
+      if (rpcRes && rpcRes.ok) return rpcRes;
+      return snapWindowToRect(hwnd, phys, { activate: true });
+    });
+
+    // 9. Screenshot & Clip Hub IPCs
+    ipcMain.handle('screenshots:scan', async (_e, limit = 24) => {
+      const customDirs = parseCustomScreenshotDirs();
+      return scanMediaCaptures({
+        userDataDir: app.getPath('userData'),
+        customDirs,
+        limit: Math.max(4, Math.min(80, Number(limit) || 24))
+      });
+    });
+
+    ipcMain.handle('screenshots:folders', () => discoverCaptureFolders(parseCustomScreenshotDirs()));
+    ipcMain.handle('screenshots:copy-image', (_e, filePath) => copyImageToClipboard(filePath));
+    ipcMain.handle('screenshots:clear-cache', () => clearThumbnailCache(app.getPath('userData')));
+    ipcMain.handle('screenshots:pick-dir', async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Zusätzlichen Screenshot- oder Clip-Ordner wählen',
+        properties: ['openDirectory']
+      });
+      if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+      const picked = res.filePaths[0];
+      const existing = parseCustomScreenshotDirs();
+      if (!existing.some((d) => d.toLowerCase() === picked.toLowerCase())) {
+        existing.push(picked);
+        store.updateSettings({ screenshotCustomDirs: existing.join(';') });
+        syncScreenshotWatcher();
+        broadcastState();
+      }
+      return { ok: true, dir: picked, customDirs: existing };
+    });
+  }
+
+  // =========================================================================
+  // LIFECYCLE SYNC / START / STOP
+  // =========================================================================
+  async function syncAllModules(forceWallpaperRepin = false) {
+    await syncPhoneSync();
+    await syncWallpaperWindows(forceWallpaperRepin);
+    syncAutoThemeTimer();
+    syncFolderPortalsAndRules();
+    syncScreenshotWatcher();
+    if (!store.state.settings.deskPulseActive) {
+      hidePanelImmediate(shelfWindow, (v) => { shelfIsOpen = v; });
+      closeSnapOverlay();
+    }
+  }
+
+  async function stopAllModules() {
+    if (autoThemeTimer) {
+      clearInterval(autoThemeTimer);
+      autoThemeTimer = null;
+    }
+    if (folderPortalManager) {
+      try { folderPortalManager.stopAll(); } catch {}
+    }
+    if (desktopRulesWatcher) {
+      try { desktopRulesWatcher.stop(); } catch {}
+    }
+    if (screenshotHubWatcher) {
+      try { screenshotHubWatcher.stop(); } catch {}
+    }
+    if (phoneSyncServer && phoneSyncServer.running) {
+      await phoneSyncServer.stop().catch(() => {});
+    }
+    hidePanelImmediate(shelfWindow, (v) => { shelfIsOpen = v; });
+    closeSnapOverlay();
+    await destroyAllWallpapers();
+  }
+
+  function stopAllModulesSync() {
+    if (autoThemeTimer) {
+      clearInterval(autoThemeTimer);
+      autoThemeTimer = null;
+    }
+    if (folderPortalManager) { try { folderPortalManager.stopAll(); } catch {} }
+    if (desktopRulesWatcher) { try { desktopRulesWatcher.stop(); } catch {} }
+    if (screenshotHubWatcher) { try { screenshotHubWatcher.stop(); } catch {} }
+    if (phoneSyncServer && phoneSyncServer.running) {
+      try { phoneSyncServer.stop(); } catch {}
+    }
+    for (const win of wallpaperWindows.values()) {
+      if (win && !win.isDestroyed()) {
+        try { win.destroy(); } catch {}
+      }
+    }
+    wallpaperWindows.clear();
+  }
+
+  function handleSettingsUpdate(patch) {
+    const p = patch || {};
+    const promises = [];
+    if (
+      p.phoneSyncEnabled !== undefined || p.phoneSyncPort !== undefined ||
+      p.phoneSyncClipboard !== undefined || p.phoneSyncFileDrop !== undefined ||
+      p.phoneSyncRemoteControl !== undefined || p.phoneSyncNotifications !== undefined ||
+      p.phoneSyncDropTarget !== undefined || p.phoneSyncToken !== undefined
+    ) {
+      promises.push(syncPhoneSync());
+    }
+    if (
+      p.liveWallpaperEnabled !== undefined || p.liveWallpaperId !== undefined ||
+      p.liveWallpaperMonitor !== undefined || p.liveWallpaperPauseFullscreen !== undefined ||
+      p.liveWallpaperDim !== undefined || p.audioVisualizerEnabled !== undefined ||
+      p.audioVisualizerStyle !== undefined || p.audioVisualizerOpacity !== undefined ||
+      p.audioVisualizerSensitivity !== undefined || p.accentColor !== undefined || p.themeId !== undefined
+    ) {
+      promises.push(syncWallpaperWindows(p.liveWallpaperMonitor !== undefined));
+    }
+    if (
+      p.autoThemeWallpaperSync !== undefined || p.autoThemeScheduleEnabled !== undefined ||
+      p.autoThemeDayHour !== undefined || p.autoThemeNightHour !== undefined ||
+      p.autoThemeDayThemeId !== undefined || p.autoThemeNightThemeId !== undefined
+    ) {
+      syncAutoThemeTimer();
+    }
+    if (p.folderPortalsEnabled !== undefined || p.fenceRulesEnabled !== undefined) {
+      syncFolderPortalsAndRules();
+    }
+    if (p.screenshotHubEnabled !== undefined || p.screenshotCustomDirs !== undefined) {
+      syncScreenshotWatcher();
+    }
+    if (p.dynamicShelfEnabled === false) {
+      closeShelfSmooth();
+    }
+    if (p.snapZonesEnabled === false) {
+      closeSnapOverlay();
+    }
+    return Promise.all(promises);
+  }
+
+  function getOverlayWindows() {
+    const list = [];
+    if (shelfWindow && !shelfWindow.isDestroyed()) list.push(shelfWindow);
+    if (snapOverlayWindow && !snapOverlayWindow.isDestroyed()) list.push(snapOverlayWindow);
+    for (const w of wallpaperWindows.values()) {
+      if (w && !w.isDestroyed()) list.push(w);
+    }
+    return list;
+  }
+
+  return {
+    setupModuleIpc,
+    syncAllModules,
+    stopAllModules,
+    stopAllModulesSync,
+    handleSettingsUpdate,
+    syncWallpaperWindows,
+    setWallpaperPaused,
+    broadcastMediaToWallpapers,
+    onPcClipboardChanged,
+    toggleShelf,
+    closeShelfSmooth,
+    openSnapOverlay,
+    closeSnapOverlay,
+    getOverlayWindows
+  };
+}
+
+module.exports = { createModulesManager };

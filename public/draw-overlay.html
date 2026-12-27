@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neue Kachel aufziehen</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: rgba(8, 12, 24, 0.32);
+      cursor: crosshair;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .banner {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+      z-index: 10;
+    }
+
+    .banner kbd {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      font-family: inherit;
+      font-size: 11px;
+    }
+
+    .selection-box {
+      position: fixed;
+      border: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      border-radius: 16px;
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.35);
+      display: none;
+      pointer-events: none;
+    }
+
+    .size-badge {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .name-prompt {
+      position: fixed;
+      z-index: 20;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 14px;
+      padding: 14px;
+      width: 280px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      cursor: default;
+    }
+
+    .name-prompt label {
+      font-size: 12px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .name-prompt input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .name-prompt input:focus {
+      border-color: #38bdf8;
+    }
+
+    .prompt-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: none;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-cancel {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+    }
+
+    .btn-create {
+      background: #38bdf8;
+      color: #082f49;
+    }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <span>Ziehe mit der Maus ein Rechteck auf dem Desktop auf, um eine neue Kachel zu erstellen</span>
+    <kbd>ESC zum Abbrechen</kbd>
+  </div>
+
+  <div class="selection-box" id="selectionBox">
+    <div class="size-badge" id="sizeBadge">0 × 0</div>
+  </div>
+
+  <div class="name-prompt" id="namePrompt">
+    <label for="fenceNameInput">Name der neuen Kachel</label>
+    <input id="fenceNameInput" type="text" placeholder="z. B. Games, Projekte, Tools..." value="Neue Kachel" />
+    <div class="prompt-actions">
+      <button class="btn btn-cancel" id="btnCancel">Abbrechen</button>
+      <button class="btn btn-create" id="btnCreate">Erstellen</button>
+    </div>
+  </div>
+
+  <script>
+    const box = document.getElementById('selectionBox');
+    const sizeBadge = document.getElementById('sizeBadge');
+    const namePrompt = document.getElementById('namePrompt');
+    const nameInput = document.getElementById('fenceNameInput');
+    const btnCancel = document.getElementById('btnCancel');
+    const btnCreate = document.getElementById('btnCreate');
+
+    let drawing = false;
+    let promptOpen = false;
+    let startX = 0;
+    let startY = 0;
+    let rect = null;
+
+    window.addEventListener('mousedown', (e) => {
+      if (promptOpen || e.button !== 0) return;
+      drawing = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      box.style.display = 'block';
+      updateBox(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!drawing) return;
+      updateBox(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!drawing) return;
+      drawing = false;
+      if (!rect || rect.width < 120 || rect.height < 90) {
+        box.style.display = 'none';
+        rect = null;
+        return;
+      }
+      promptOpen = true;
+      document.body.style.cursor = 'default';
+      namePrompt.style.display = 'flex';
+      const px = Math.min(window.innerWidth - 300, Math.max(20, rect.x + rect.width / 2 - 140));
+      const py = Math.min(window.innerHeight - 160, Math.max(20, rect.y + rect.height / 2 - 60));
+      namePrompt.style.left = `${px}px`;
+      namePrompt.style.top = `${py}px`;
+      nameInput.focus();
+      nameInput.select();
+    });
+
+    function updateBox(curX, curY) {
+      const x = Math.min(startX, curX);
+      const y = Math.min(startY, curY);
+      const width = Math.abs(curX - startX);
+      const height = Math.abs(curY - startY);
+      rect = { x, y, width, height };
+      box.style.left = `${x}px`;
+      box.style.top = `${y}px`;
+      box.style.width = `${width}px`;
+      box.style.height = `${height}px`;
+      sizeBadge.textContent = `${Math.round(width)} × ${Math.round(height)}`;
+    }
+
+    async function confirmCreate() {
+      if (!rect) return;
+      await window.deskpulse.finishDrawFence({
+        ...rect,
+        title: nameInput.value.trim() || 'Neue Kachel'
+      });
+    }
+
+    btnCreate.onclick = confirmCreate;
+    btnCancel.onclick = () => window.deskpulse.cancelDrawFence();
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        window.deskpulse.cancelDrawFence();
+      } else if (e.key === 'Enter' && promptOpen) {
+        confirmCreate();
+      }
+    });
+  </script>
+</body>
+</html>

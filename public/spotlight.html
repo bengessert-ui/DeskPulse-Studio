@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Spotlight</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    body {
+      padding: 8px;
+    }
+
+    .spotlight-panel {
+      width: 100%;
+      max-width: 640px;
+      max-height: 100%;
+      border-radius: calc(var(--dp-radius) + 4px);
+      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity) + 0.24)));
+      border: 1px solid var(--dp-border);
+      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sp-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--dp-border);
+      background: rgba(var(--dp-header-rgb), 0.35);
+    }
+
+    .sp-search-icon {
+      width: 20px;
+      height: 20px;
+      stroke: var(--dp-accent);
+      fill: none;
+      stroke-width: 2.2;
+      flex-shrink: 0;
+    }
+
+    .sp-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--dp-text);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      user-select: text;
+    }
+
+    .sp-input::placeholder {
+      color: var(--dp-muted);
+      opacity: 0.8;
+    }
+
+    .sp-kbd {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--dp-muted);
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      flex-shrink: 0;
+    }
+
+    .sp-results {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .sp-section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--dp-muted);
+      padding: 6px 10px 2px 10px;
+    }
+
+    .sp-calc-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--dp-accent) 14%, var(--dp-tint-1));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent);
+      cursor: pointer;
+      margin-bottom: 4px;
+    }
+
+    .sp-calc-card.active {
+      background: color-mix(in srgb, var(--dp-accent) 22%, var(--dp-tint-1));
+      border-color: var(--dp-accent);
+    }
+
+    .sp-calc-expr { font-size: 12px; color: var(--dp-muted); }
+    .sp-calc-val { font-size: 22px; font-weight: 700; color: var(--dp-text); font-variant-numeric: tabular-nums; }
+
+    /* DeskPulse 2.0: Quick AI Answer Card (DWM-safe) */
+    .sp-ai-wrap {
+      display: none;
+      flex-shrink: 0;
+      padding: 10px 12px 2px 12px;
+    }
+
+    .sp-ai-wrap.visible {
+      display: block;
+    }
+
+    .sp-ai-card {
+      border-radius: 12px;
+      padding: 11px 13px;
+      background: color-mix(in srgb, var(--dp-accent) 13%, var(--dp-tint-1));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 48%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sp-ai-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sp-ai-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      min-width: 0;
+    }
+
+    .sp-ai-mode {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--dp-tint-2);
+      color: var(--dp-accent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 35%, transparent);
+    }
+
+    .sp-ai-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .sp-ai-btn {
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .sp-ai-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+      color: var(--dp-accent);
+    }
+
+    .sp-ai-btn.copied {
+      border-color: var(--dp-success);
+      color: var(--dp-success);
+    }
+
+    .sp-ai-body {
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: var(--dp-text);
+      max-height: 190px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+
+    .sp-ai-body code {
+      font-family: Consolas, 'Cascadia Mono', monospace;
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--dp-tint-2);
+    }
+
+    .sp-ai-loading {
+      font-size: 12px;
+      color: var(--dp-muted);
+      font-style: italic;
+    }
+
+    .sp-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.1s ease, border-color 0.1s ease;
+    }
+
+    .sp-row:hover, .sp-row.active {
+      background: var(--dp-tint-2);
+      border-color: color-mix(in srgb, var(--dp-accent) 40%, transparent);
+    }
+
+    .sp-row.active {
+      background: color-mix(in srgb, var(--dp-accent) 16%, var(--dp-tint-1));
+      border-color: var(--dp-accent);
+    }
+
+    .sp-row.armed {
+      background: rgba(225, 29, 72, 0.22);
+      border-color: #f43f5e;
+    }
+
+    .sp-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--dp-tint-1);
+      font-size: 15px;
+    }
+
+    .sp-icon img { width: 22px; height: 22px; object-fit: contain; }
+    .sp-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .sp-title { font-size: 13px; font-weight: 600; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sp-sub { font-size: 11px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sp-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--dp-tint-1);
+      color: var(--dp-muted);
+      border: 1px solid var(--dp-border);
+      flex-shrink: 0;
+    }
+
+    .sp-footer {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      border-top: 1px solid var(--dp-border);
+      font-size: 11px;
+      color: var(--dp-muted);
+      background: var(--dp-footer-bg);
+    }
+    .sp-hints { display: flex; gap: 12px; }
+  </style>
+</head>
+<body>
+  <div class="spotlight-panel dp-panel" id="spotlightPanel">
+    <div class="sp-header">
+      <svg class="sp-search-icon" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+      </svg>
+      <input
+        id="spInput"
+        class="sp-input"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Apps, Kacheln, Rechner (15% von 200), ? / ai KI-Frage, g / yt ..."
+      />
+      <span class="sp-kbd">ESC</span>
+    </div>
+
+    <div class="sp-ai-wrap" id="spAiWrap">
+      <div class="sp-ai-card">
+        <div class="sp-ai-head">
+          <div class="sp-ai-title">
+            <span>✨ DeskPulse KI</span>
+            <span class="sp-ai-mode" id="spAiMode">Offline</span>
+          </div>
+          <div class="sp-ai-actions">
+            <button class="sp-ai-btn" id="btnAiCopy" type="button">📋 Kopieren</button>
+            <button class="sp-ai-btn" id="btnAiClose" type="button" title="Schließen">✕</button>
+          </div>
+        </div>
+        <div class="sp-ai-body" id="spAiBody"></div>
+      </div>
+    </div>
+
+    <div class="sp-results" id="spResults"></div>
+
+    <div class="sp-footer">
+      <div class="sp-hints">
+        <span>↑↓ Navigieren</span>
+        <span>↵ Ausführen</span>
+        <span>? / ai KI-Antwort</span>
+        <span>g / yt Websuche</span>
+      </div>
+      <span id="spStatus">DeskPulse Spotlight</span>
+    </div>
+  </div>
+
+  <script>
+    const panel = document.getElementById('spotlightPanel');
+    const input = document.getElementById('spInput');
+    const resultsEl = document.getElementById('spResults');
+    const statusEl = document.getElementById('spStatus');
+    const aiWrapEl = document.getElementById('spAiWrap');
+    const aiModeEl = document.getElementById('spAiMode');
+    const aiBodyEl = document.getElementById('spAiBody');
+    const btnAiCopy = document.getElementById('btnAiCopy');
+    const btnAiClose = document.getElementById('btnAiClose');
+
+    let latestState = null;
+    let startApps = [];
+    let sysCatalog = [];
+    let lastThemeSig = '';
+    let currentItems = [];
+    let selectedIdx = 0;
+    let armedId = null;
+    let isExecuting = false;
+    let openRaf1 = null;
+    let openRaf2 = null;
+    let aiReqSeq = 0;
+    let lastAiAnswerRaw = '';
+    let aiCopyResetTimer = null;
+    const iconCache = new Map();
+    const FALLBACK_SVG =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="9" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="2.5"/></svg>'
+      );
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      if (!state) return;
+      const s = state.settings;
+      const sig = `${s.themeId}|${s.accentColor}|${s.opacity}|${s.borderRadius}|${s.animationStyle}|${s.animationSpeed}|${s.animWindowOpen}|${s.animHoverEffects}`;
+      if (sig === lastThemeSig) return;
+      lastThemeSig = sig;
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', s.animationSpeed || 1);
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-header-rgb', theme.headerBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', s.opacity ?? theme.opacity);
+      root.style.setProperty('--dp-radius', `${s.borderRadius}px`);
+      root.style.setProperty('--dp-glow', theme.glow);
+    }
+
+    const COMMANDS = [
+      { id: 'cmd-studio', title: 'Studio öffnen', sub: 'DeskPulse Studio Dashboard öffnen', keywords: 'studio dashboard einstellungen settings', icon: '⚡', run: () => window.deskpulse.openStudio('dashboard') },
+      { id: 'cmd-snap', title: 'Fenster einrasten (Snap-Zonen)', sub: 'Aktives Fenster in Multi-Monitor-Zone einrasten (Alt+Z)', keywords: 'snap zonen fenster einrasten layout split screen monitor', icon: '🪟', hideFirst: true, run: () => window.deskpulse.snapOpenOverlay() },
+      { id: 'cmd-shelf', title: 'Dynamic Shelf öffnen', sub: 'Temporäre Datei- & Text-Ablage öffnen (Alt+S)', keywords: 'shelf dynamic ablage drop dateien zwischenablage', icon: '📥', run: () => window.deskpulse.shelfToggle() },
+      { id: 'cmd-wallpaper', title: 'Live-Wallpaper-Studio öffnen', sub: 'Animierte Shader, Videos & Audio-Visualizer verwalten', keywords: 'wallpaper live hintergrund shader video visualizer studio', icon: '🌌', run: () => window.deskpulse.openStudio('wallpaper') },
+      { id: 'cmd-smart-sync', title: 'Smartphone-Sync öffnen', sub: 'Handy per QR-Code verbinden (Clipboard, Datei-Drop, Remote)', keywords: 'smartphone handy phone sync qr lan verbinden mobile', icon: '📱', run: () => window.deskpulse.openStudio('smart-sync') },
+      { id: 'cmd-snap-shelf', title: 'Snap & Shelf Einstellungen', sub: 'Snap-Layouts, Abstände & Dynamic-Shelf im Studio konfigurieren', keywords: 'snap shelf einstellungen settings konfiguration zonen ablage', icon: '🧩', run: () => window.deskpulse.openStudio('snap-shelf') },
+      { id: 'cmd-fence', title: 'Neue Kachel', sub: 'Neue Desktop-Kachel am Cursor erstellen (Alt+N)', keywords: 'fence kachel neu create box', icon: '➕', run: () => window.deskpulse.createFenceAtCursor() },
+      { id: 'cmd-clean', title: 'Clean Desktop', sub: 'Alle Kacheln & Widgets ein-/ausblenden (Alt+D)', keywords: 'clean desktop sauber verstecken hide toggle', icon: '✨', run: () => window.deskpulse.toggleFencesVisible() },
+      {
+        id: 'cmd-gaming',
+        title: 'Gaming-Modus umschalten',
+        sub: 'Kacheln & Widgets für maximale FPS aus-/einblenden',
+        keywords: 'gaming game spiel fokus focus mode modus fps',
+        icon: '🎮',
+        run: async () => {
+          const cur = !!(latestState && latestState.settings && latestState.settings.gamingMode);
+          await window.deskpulse.updateSettings({ gamingMode: !cur });
+        }
+      },
+      { id: 'cmd-backup', title: 'Backup erstellen', sub: 'Desktop-Layout & DeskPulse-Konfiguration sichern', keywords: 'backup sichern snapshot save', icon: '💾', run: () => window.deskpulse.backupDesktopNow() },
+      { id: 'cmd-taskmgr', title: 'Task-Manager', sub: 'Windows Task-Manager starten', keywords: 'task manager prozesse cpu ram', icon: '📊', run: () => window.deskpulse.systemAction('task-manager') },
+      { id: 'cmd-screenshot', title: 'Screenshot', sub: 'Snipping Tool / Bildschirmfoto öffnen', keywords: 'screenshot snipping bildschirmfoto capture', icon: '📸', hideFirst: true, run: () => window.deskpulse.systemAction('snipping-tool') },
+      { id: 'cmd-recycle', title: 'Papierkorb', sub: 'Windows Papierkorb öffnen', keywords: 'papierkorb trash recycle bin müll', icon: '🗑', run: () => window.deskpulse.systemAction('recycle-bin') },
+      { id: 'cmd-lock', title: 'PC Sperren', sub: 'Windows-Sitzung sofort sperren', keywords: 'sperren lock screen abmelden', icon: '🔒', run: () => window.deskpulse.systemAction('lock-pc') },
+      { id: 'cmd-restart', title: 'Neustarten', sub: 'PC neu starten (2× bestätigen)', keywords: 'neustarten restart reboot', icon: '🔄', dangerous: true, run: () => window.deskpulse.systemAction('restart-pc') },
+      { id: 'cmd-shutdown', title: 'Herunterfahren', sub: 'PC herunterfahren (2× bestätigen)', keywords: 'herunterfahren shutdown ausschalten power off', icon: '⏻', dangerous: true, run: () => window.deskpulse.systemAction('shutdown-pc') }
+    ];
+
+    function evaluateSafeMath(rawQuery) {
+      let q = rawQuery.trim();
+      if (!q || !/\d/.test(q)) return null;
+      q = q.replace(/(\d*(?:[.,]\d+)?|\d+)\s*%\s*(?:von|of)\s*(\d*(?:[.,]\d+)?|\d+)/gi, '(($1 / 100) * $2)');
+      q = q.replace(/(\d+(?:[.,]\d+)?)\s*([+-])\s*(\d+(?:[.,]\d+)?)\s*%/g, '($1 * (1 $2 ($3 / 100)))');
+      q = q.replace(/,/g, '.').replace(/×/g, '*').replace(/÷/g, '/').replace(/(?<=\d)\s*x\s*(?=\d)/gi, '*');
+      // Support postfix percentage like "50%" or "(20+30)%"
+      q = q.replace(/(\d+(?:\.\d+)?)\s*%(?!\s*\d)/g, '($1/100)');
+      if (!/[+\-*/^%()]/.test(q)) return null;
+      if (!/^[\d.+\-*/^%()\s]+$/.test(q)) return null;
+      const tokens = q.match(/(?:\d+\.\d+|\.\d+|\d+)|[+\-*/^%()]/g);
+      if (!tokens || tokens.length < 2) return null;
+
+      let pos = 0;
+      const peek = () => tokens[pos];
+      const next = () => tokens[pos++];
+      function parseExpr() {
+        let left = parseTerm();
+        while (peek() === '+' || peek() === '-') {
+          const op = next();
+          const right = parseTerm();
+          left = op === '+' ? left + right : left - right;
+        }
+        return left;
+      }
+      function parseTerm() {
+        let left = parsePower();
+        while (peek() === '*' || peek() === '/' || peek() === '%') {
+          const op = next();
+          const right = parsePower();
+          if (op === '*') left *= right;
+          else if (op === '/') { if (right === 0) throw new Error('div0'); left /= right; }
+          else left %= right;
+        }
+        return left;
+      }
+      function parsePower() {
+        let base = parseUnary();
+        if (peek() === '^') { next(); base = Math.pow(base, parsePower()); }
+        return base;
+      }
+      function parseUnary() {
+        if (peek() === '-') { next(); return -parseUnary(); }
+        if (peek() === '+') { next(); return parseUnary(); }
+        if (peek() === '(') { next(); const val = parseExpr(); if (next() !== ')') throw new Error('paren'); return val; }
+        const num = Number(next());
+        if (!Number.isFinite(num)) throw new Error('nan');
+        return num;
+      }
+      try {
+        const result = parseExpr();
+        if (pos !== tokens.length || !Number.isFinite(result)) return null;
+        const clean = Number(result.toPrecision(12));
+        return { raw: String(clean), formatted: clean.toLocaleString('de-DE', { maximumFractionDigits: 8 }) };
+      } catch {
+        return null;
+      }
+    }
+
+    function fuzzyScore(text, query) {
+      if (!query) return 1;
+      const t = String(text || '').toLowerCase();
+      const q = query.toLowerCase();
+      if (t === q) return 1000;
+      if (t.startsWith(q)) return 800 - (t.length - q.length);
+      const idx = t.indexOf(q);
+      if (idx !== -1) return 500 + (idx === 0 || /[\s\-_.]/.test(t[idx - 1]) ? 120 : 0) - idx;
+      let qi = 0, score = 0, streak = 0;
+      for (let ti = 0; ti < t.length && qi < q.length; ti++) {
+        if (t[ti] === q[qi]) { streak++; score += 12 + streak * 6; qi++; }
+        else streak = 0;
+      }
+      return qi === q.length ? score : 0;
+    }
+
+    function hideAiCard() {
+      aiReqSeq++;
+      lastAiAnswerRaw = '';
+      if (aiCopyResetTimer) {
+        clearTimeout(aiCopyResetTimer);
+        aiCopyResetTimer = null;
+      }
+      if (aiWrapEl) aiWrapEl.classList.remove('visible');
+      if (aiBodyEl) aiBodyEl.innerHTML = '';
+      if (btnAiCopy) {
+        btnAiCopy.textContent = '📋 Kopieren';
+        btnAiCopy.classList.remove('copied');
+        btnAiCopy.disabled = true;
+      }
+    }
+
+    function formatAiAnswerHtml(text) {
+      const escaped = String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return escaped
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/(^|\s)_([^_\n]+)_(?=\s|[.,!?;:]|$)/g, '$1<em>$2</em>');
+    }
+
+    async function askQuickAi(query) {
+      const clean = String(query || '').trim();
+      if (!clean || !aiWrapEl || !aiBodyEl) return;
+      const mySeq = ++aiReqSeq;
+      lastAiAnswerRaw = '';
+      aiWrapEl.classList.add('visible');
+      if (aiModeEl) aiModeEl.textContent = 'Lädt…';
+      if (btnAiCopy) {
+        btnAiCopy.textContent = '📋 Kopieren';
+        btnAiCopy.classList.remove('copied');
+        btnAiCopy.disabled = true;
+      }
+      aiBodyEl.innerHTML = '<span class="sp-ai-loading">DeskPulse KI denkt nach…</span>';
+      statusEl.textContent = 'KI-Antwort wird erstellt…';
+
+      try {
+        const res = await window.deskpulse.aiAsk(clean);
+        if (mySeq !== aiReqSeq) return;
+        const answer = res && typeof res.answer === 'string' && res.answer.trim()
+          ? res.answer.trim()
+          : (res && res.error ? `Fehler: ${res.error}` : 'Keine Antwort erhalten.');
+        lastAiAnswerRaw = answer;
+        aiBodyEl.innerHTML = formatAiAnswerHtml(answer);
+        if (aiModeEl) {
+          const modeLabel = res && res.mode === 'gemini'
+            ? 'Gemini'
+            : (res && res.mode === 'openai' ? 'OpenAI' : (res && res.mode === 'disabled' ? 'Deaktiviert' : 'Offline-Smart'));
+          aiModeEl.textContent = modeLabel;
+        }
+        if (btnAiCopy) btnAiCopy.disabled = !lastAiAnswerRaw;
+        statusEl.textContent = 'KI-Antwort bereit';
+      } catch (err) {
+        if (mySeq !== aiReqSeq) return;
+        const msg = err && err.message ? err.message : 'Unbekannter Fehler';
+        lastAiAnswerRaw = '';
+        aiBodyEl.textContent = `KI-Anfrage fehlgeschlagen: ${msg}`;
+        if (aiModeEl) aiModeEl.textContent = 'Fehler';
+        statusEl.textContent = 'KI-Fehler';
+      }
+    }
+
+    if (btnAiCopy) {
+      btnAiCopy.onclick = async () => {
+        if (!lastAiAnswerRaw) return;
+        try {
+          await window.deskpulse.copyToClipboard(lastAiAnswerRaw);
+          btnAiCopy.textContent = '✓ Kopiert';
+          btnAiCopy.classList.add('copied');
+          if (aiCopyResetTimer) clearTimeout(aiCopyResetTimer);
+          aiCopyResetTimer = setTimeout(() => {
+            aiCopyResetTimer = null;
+            btnAiCopy.textContent = '📋 Kopieren';
+            btnAiCopy.classList.remove('copied');
+          }, 1600);
+        } catch {}
+      };
+    }
+
+    if (btnAiClose) {
+      btnAiClose.onclick = () => {
+        hideAiCard();
+        input.focus();
+      };
+    }
+
+    function buildResults(rawQuery) {
+      const q = rawQuery.trim();
+      const list = [];
+
+      const aiMatch = q.match(/^(?:\?\s*|ai\s+)([\s\S]+)/i);
+      if (aiMatch) {
+        const aiQuery = aiMatch[1].trim();
+        if (aiQuery) {
+          list.push({
+            id: 'ai-quick-ask',
+            type: 'ai',
+            section: 'DeskPulse KI',
+            icon: '✨',
+            title: `KI fragen: „${aiQuery}“`,
+            sub: 'Enter drücken für sofortige Antwort in Spotlight',
+            badge: 'KI ↵',
+            keepOpen: true,
+            run: () => askQuickAi(aiQuery)
+          });
+        }
+      }
+
+      const calc = evaluateSafeMath(q);
+      if (calc) {
+        list.push({
+          id: 'calc-result',
+          type: 'calc',
+          section: 'Rechner',
+          expr: q,
+          title: calc.formatted,
+          raw: calc.raw,
+          run: async () => { await window.deskpulse.copyToClipboard(calc.raw); }
+        });
+      }
+
+      const urlMatch = q.match(/^(https?:\/\/\S+|www\.\S+\.\S+)$/i);
+      if (urlMatch) {
+        const fullUrl = /^https?:\/\//i.test(q) ? q : `https://${q}`;
+        list.push({ id: 'web-url', type: 'web', section: 'Web', icon: '🌐', title: `URL öffnen: ${q}`, sub: fullUrl, badge: 'Browser', run: () => window.deskpulse.openExternalUrl(fullUrl) });
+      }
+      const gMatch = q.match(/^g\s+(.+)/i);
+      if (gMatch) {
+        const term = gMatch[1].trim();
+        list.push({ id: 'web-g', type: 'web', section: 'Web', icon: '🔍', title: `Google: „${term}“`, sub: 'Im Standardbrowser suchen', badge: 'Google', run: () => window.deskpulse.openExternalUrl(`https://www.google.com/search?q=${encodeURIComponent(term)}`) });
+      }
+      const ytMatch = q.match(/^yt\s+(.+)/i);
+      if (ytMatch) {
+        const term = ytMatch[1].trim();
+        list.push({ id: 'web-yt', type: 'web', section: 'Web', icon: '▶', title: `YouTube: „${term}“`, sub: 'Auf YouTube suchen', badge: 'YouTube', run: () => window.deskpulse.openExternalUrl(`https://www.youtube.com/results?search_query=${encodeURIComponent(term)}`) });
+      }
+
+      const cmdMatches = [];
+      for (const cmd of COMMANDS) {
+        const score = Math.max(fuzzyScore(cmd.title, q), q ? fuzzyScore(cmd.keywords, q) * 0.7 : 0);
+        if (!q || score > 0) cmdMatches.push({ ...cmd, type: 'cmd', section: 'Befehle', badge: 'Befehl', score });
+      }
+      if (q) {
+        const hideFirstActs = new Set(['snipping-tool', 'clipboard', 'notifications', 'emoji', 'task-view', 'project', 'win-run']);
+        for (const scItem of sysCatalog) {
+          const score = Math.max(fuzzyScore(scItem.name, q), fuzzyScore(scItem.keywords || '', q) * 0.75);
+          if (score > 0 && !cmdMatches.some((c) => c.title.toLowerCase() === scItem.name.toLowerCase())) {
+            cmdMatches.push({
+              id: `sys-${scItem.id}`,
+              type: 'cmd',
+              section: 'Windows-Werkzeuge',
+              title: scItem.name,
+              sub: scItem.category || 'System',
+              icon: '⚙',
+              badge: scItem.category || 'System',
+              score,
+              hideFirst: hideFirstActs.has(scItem.id),
+              run: () => window.deskpulse.systemAction(scItem.id)
+            });
+          }
+        }
+      }
+
+      const appMatches = [];
+      const seenPaths = new Set();
+      if (q && latestState && Array.isArray(latestState.fences)) {
+        for (const fence of latestState.fences) {
+          const fenceTitleScore = fuzzyScore(fence.title || '', q);
+          for (const item of fence.items || []) {
+            if (!item.path) continue;
+            const key = item.path.toLowerCase();
+            if (seenPaths.has(key)) continue;
+            const score = Math.max(fuzzyScore(item.name || '', q), fenceTitleScore * 0.6);
+            if (score > 0) {
+              seenPaths.add(key);
+              appMatches.push({
+                id: `fence-${item.id || key}`,
+                type: 'app',
+                section: 'Apps & Kacheln',
+                title: item.name,
+                sub: item.path,
+                path: item.path,
+                badge: `Kachel: ${fence.title}`,
+                score: score + 40,
+                run: () => window.deskpulse.openPath(item.path)
+              });
+            }
+          }
+        }
+      }
+      if (q) {
+        for (const app of startApps) {
+          if (!app.path) continue;
+          const key = app.path.toLowerCase();
+          if (seenPaths.has(key)) continue;
+          const score = fuzzyScore(app.name || '', q);
+          if (score > 0) {
+            seenPaths.add(key);
+            appMatches.push({
+              id: `app-${key}`,
+              type: 'app',
+              section: 'Apps & Kacheln',
+              title: app.name,
+              sub: app.path,
+              path: app.path,
+              badge: 'App',
+              score,
+              run: () => window.deskpulse.openPath(app.path)
+            });
+          }
+        }
+      }
+
+      appMatches.sort((a, b) => b.score - a.score);
+      cmdMatches.sort((a, b) => b.score - a.score);
+
+      if (!q) {
+        list.push(...cmdMatches.slice(0, 10));
+      } else {
+        list.push(...appMatches.slice(0, 8));
+        list.push(...cmdMatches.slice(0, 6));
+        if (!aiMatch && !gMatch && !ytMatch && !urlMatch) {
+          list.push({ id: 'web-g-fb', type: 'web', section: 'Websuche', icon: '🔍', title: `Auf Google suchen: „${q}“`, sub: 'https://www.google.com', badge: 'Google', run: () => window.deskpulse.openExternalUrl(`https://www.google.com/search?q=${encodeURIComponent(q)}`) });
+          list.push({ id: 'web-yt-fb', type: 'web', section: 'Websuche', icon: '▶', title: `Auf YouTube suchen: „${q}“`, sub: 'https://www.youtube.com', badge: 'YouTube', run: () => window.deskpulse.openExternalUrl(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`) });
+        }
+      }
+      return list;
+    }
+
+    function loadIcon(filePath, imgEl) {
+      if (iconCache.has(filePath)) { imgEl.src = iconCache.get(filePath); return; }
+      imgEl.src = FALLBACK_SVG;
+      window.deskpulse.getIcon(filePath).then((url) => {
+        if (url) { iconCache.set(filePath, url); if (imgEl.isConnected) imgEl.src = url; }
+      }).catch(() => {});
+    }
+
+    function render() {
+      currentItems = buildResults(input.value);
+      if (selectedIdx >= currentItems.length) selectedIdx = 0;
+      armedId = null;
+      resultsEl.innerHTML = '';
+
+      let lastSection = '';
+      currentItems.forEach((item, idx) => {
+        if (item.section !== lastSection) {
+          lastSection = item.section;
+          const lbl = document.createElement('div');
+          lbl.className = 'sp-section-label';
+          lbl.textContent = item.section;
+          resultsEl.appendChild(lbl);
+        }
+
+        if (item.type === 'calc') {
+          const card = document.createElement('div');
+          card.className = `sp-calc-card${idx === selectedIdx ? ' active' : ''}`;
+          card.dataset.idx = idx;
+          const exprEl = document.createElement('div');
+          exprEl.className = 'sp-calc-expr';
+          exprEl.textContent = `${item.expr} =`;
+          const valEl = document.createElement('div');
+          valEl.className = 'sp-calc-val';
+          valEl.textContent = item.title;
+          const left = document.createElement('div');
+          left.append(exprEl, valEl);
+          const badge = document.createElement('span');
+          badge.className = 'sp-badge';
+          badge.textContent = '↵ Kopieren';
+          card.append(left, badge);
+          card.onclick = () => executeItem(idx);
+          resultsEl.appendChild(card);
+          return;
+        }
+
+        const row = document.createElement('div');
+        row.className = `sp-row${idx === selectedIdx ? ' active' : ''}`;
+        row.dataset.idx = idx;
+
+        const iconBox = document.createElement('div');
+        iconBox.className = 'sp-icon';
+        if (item.path) {
+          const img = document.createElement('img');
+          iconBox.appendChild(img);
+          loadIcon(item.path, img);
+        } else {
+          iconBox.textContent = item.icon || '⚡';
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'sp-meta';
+        meta.innerHTML = '<div class="sp-title"></div><div class="sp-sub"></div>';
+        meta.querySelector('.sp-title').textContent = item.title;
+        meta.querySelector('.sp-sub').textContent = item.sub || '';
+
+        const badge = document.createElement('span');
+        badge.className = 'sp-badge';
+        badge.textContent = item.badge || '';
+
+        row.append(iconBox, meta, badge);
+        row.onmouseenter = () => {
+          if (selectedIdx !== idx) {
+            selectedIdx = idx;
+            clearArmedRow();
+            updateActiveHighlight();
+          }
+        };
+        row.onclick = () => executeItem(idx);
+        resultsEl.appendChild(row);
+      });
+
+      statusEl.textContent = `${currentItems.length} Ergebnisse`;
+    }
+
+    function clearArmedRow() {
+      if (!armedId) return;
+      const prevId = armedId;
+      armedId = null;
+      resultsEl.querySelectorAll('.sp-row.armed').forEach((row) => {
+        row.classList.remove('armed');
+        const idx = Number(row.dataset.idx);
+        const it = currentItems[idx];
+        const sub = row.querySelector('.sp-sub');
+        if (sub && it && it.id === prevId) sub.textContent = it.sub || '';
+      });
+    }
+
+    function updateActiveHighlight() {
+      resultsEl.querySelectorAll('[data-idx]').forEach((el) => {
+        const isSel = Number(el.dataset.idx) === selectedIdx;
+        el.classList.toggle('active', isSel);
+        if (isSel) el.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    async function executeItem(idx) {
+      if (isExecuting) return;
+      const item = currentItems[idx];
+      if (!item) return;
+      if (item.dangerous && armedId !== item.id) {
+        clearArmedRow();
+        armedId = item.id;
+        const row = resultsEl.querySelector(`[data-idx="${idx}"]`);
+        if (row) {
+          row.classList.add('armed');
+          const sub = row.querySelector('.sp-sub');
+          if (sub) sub.textContent = 'Sicher? Nochmal Enter drücken zum Ausführen!';
+        }
+        return;
+      }
+      clearArmedRow();
+      isExecuting = true;
+      try {
+        if (item.keepOpen) {
+          await item.run();
+        } else if (item.hideFirst) {
+          window.deskpulse.closeSpotlight();
+          await new Promise((r) => setTimeout(r, 180));
+          await item.run();
+        } else {
+          await item.run();
+          window.deskpulse.closeSpotlight();
+        }
+      } finally {
+        isExecuting = false;
+      }
+    }
+
+    input.addEventListener('input', () => {
+      if (!input.value.trim()) hideAiCard();
+      selectedIdx = 0;
+      render();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); clearArmedRow(); window.deskpulse.closeSpotlight(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); if (currentItems.length) { selectedIdx = (selectedIdx + 1) % currentItems.length; clearArmedRow(); updateActiveHighlight(); } }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (currentItems.length) { selectedIdx = (selectedIdx - 1 + currentItems.length) % currentItems.length; clearArmedRow(); updateActiveHighlight(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); executeItem(selectedIdx); }
+    });
+    document.body.addEventListener('mousedown', (e) => {
+      if (e.target === document.body) window.deskpulse.closeSpotlight();
+    });
+
+    window.deskpulse.onPanelOpen(async () => {
+      if (openRaf1) cancelAnimationFrame(openRaf1);
+      if (openRaf2) cancelAnimationFrame(openRaf2);
+      input.value = '';
+      selectedIdx = 0;
+      armedId = null;
+      hideAiCard();
+      render();
+      panel.classList.remove('is-open', 'is-closing');
+      void panel.offsetWidth;
+      panel.classList.add('is-open');
+      input.focus();
+
+      const [state, data] = await Promise.all([window.deskpulse.getState(), window.deskpulse.getStartMenuData()]);
+      if (state) { latestState = state; applyTheme(state); }
+      const nextApps = (data && Array.isArray(data.apps)) ? data.apps : startApps;
+      const nextCat = (data && Array.isArray(data.catalog)) ? data.catalog : sysCatalog;
+      const changed = nextApps.length !== startApps.length || nextCat.length !== sysCatalog.length;
+      startApps = nextApps;
+      sysCatalog = nextCat;
+      if (changed && input.value.trim()) render();
+    });
+
+    window.deskpulse.onPanelClose(() => {
+      if (openRaf1) cancelAnimationFrame(openRaf1);
+      if (openRaf2) cancelAnimationFrame(openRaf2);
+      panel.classList.remove('is-open');
+      panel.classList.add('is-closing');
+    });
+
+    window.deskpulse.onStateChanged((state) => { latestState = state; applyTheme(state); });
+
+    (async function init() {
+      const [state, data] = await Promise.all([window.deskpulse.getState(), window.deskpulse.getStartMenuData()]);
+      latestState = state;
+      applyTheme(state);
+      if (data && Array.isArray(data.apps)) startApps = data.apps;
+      if (data && Array.isArray(data.catalog)) sysCatalog = data.catalog;
+      render();
+    })();
+  </script>
+</body>
+</html>

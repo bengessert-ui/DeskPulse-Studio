@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Auswahl</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      padding: 4px;
+    }
+
+    .drag-box {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--dp-radius, 16px);
+      border: 2px solid var(--dp-accent);
+      background: color-mix(in srgb, var(--dp-accent) 16%, rgba(var(--dp-surface-rgb), 0.38));
+      box-shadow: 0 0 26px color-mix(in srgb, var(--dp-accent) 36%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .size-pill {
+      position: absolute;
+      bottom: 8px;
+      right: 10px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(var(--dp-surface-rgb), 0.92);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--dp-border);
+    }
+
+    .confirm-card {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      width: min(260px, calc(100% - 20px));
+      padding: 13px;
+      border-radius: 14px;
+      background: rgba(var(--dp-surface-rgb), 0.97);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 55%, var(--dp-border));
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    .drag-box.confirm .confirm-card {
+      display: flex;
+    }
+
+    .drag-box.confirm .size-pill {
+      display: none;
+    }
+
+    .confirm-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .confirm-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--dp-accent);
+      box-shadow: 0 0 8px var(--dp-accent);
+    }
+
+    .confirm-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-input-bg);
+      color: var(--dp-text);
+      font-size: 12.5px;
+      outline: none;
+      user-select: text;
+    }
+
+    .confirm-input:focus {
+      border-color: var(--dp-accent);
+    }
+
+    .confirm-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-cancel {
+      background: var(--dp-tint-2);
+      color: var(--dp-text);
+    }
+
+    .btn-create {
+      background: linear-gradient(135deg, #6366f1, var(--dp-accent));
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="drag-box" id="dragBox">
+    <div class="size-pill" id="sizePill">0 × 0</div>
+    <div class="confirm-card">
+      <div class="confirm-title"><span class="confirm-dot"></span> Kachel hier erstellen</div>
+      <input class="confirm-input" id="nameInput" type="text" value="Neue Kachel" placeholder="Name der Kachel..." />
+      <div class="confirm-btns">
+        <button class="btn btn-cancel" id="btnCancel" type="button">Abbrechen</button>
+        <button class="btn btn-create" id="btnCreate" type="button">Erstellen</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const dragBox = document.getElementById('dragBox');
+    const sizePill = document.getElementById('sizePill');
+    const nameInput = document.getElementById('nameInput');
+    const btnCancel = document.getElementById('btnCancel');
+    const btnCreate = document.getElementById('btnCreate');
+
+    let currentRect = null;
+    let isSubmitting = false;
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      if (!state || !state.settings) return;
+      const s = state.settings;
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-radius', `${s.borderRadius ?? 16}px`);
+    }
+
+    window.deskpulse.onDragPreviewUpdate((payload) => {
+      if (!payload) return;
+      isSubmitting = false;
+      currentRect = payload.rect;
+      if (payload.accentColor) {
+        document.documentElement.style.setProperty('--dp-accent', payload.accentColor);
+      }
+      if (payload.mode === 'dragging') {
+        dragBox.classList.remove('confirm');
+        sizePill.textContent = `${Math.round(payload.rect.width)} × ${Math.round(payload.rect.height)} px`;
+      } else if (payload.mode === 'confirm') {
+        dragBox.classList.add('confirm');
+        nameInput.value = payload.defaultTitle || 'Neue Kachel';
+        setTimeout(() => {
+          nameInput.focus();
+          nameInput.select();
+        }, 30);
+      }
+    });
+
+    async function confirmCreate() {
+      if (!currentRect || isSubmitting) return;
+      isSubmitting = true;
+      try {
+        await window.deskpulse.finishDrawFence({
+          x: currentRect.x,
+          y: currentRect.y,
+          width: currentRect.width,
+          height: currentRect.height,
+          title: nameInput.value.trim() || 'Neue Kachel'
+        });
+      } finally {
+        isSubmitting = false;
+      }
+    }
+
+    btnCreate.onclick = confirmCreate;
+    btnCancel.onclick = () => {
+      if (isSubmitting) return;
+      window.deskpulse.cancelDrawFence();
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        window.deskpulse.cancelDrawFence();
+      } else if (e.key === 'Enter' && document.activeElement !== btnCancel) {
+        e.preventDefault();
+        confirmCreate();
+      }
+    });
+
+    window.deskpulse.onStateChanged(applyTheme);
+    window.deskpulse.getState().then(applyTheme);
+  </script>
+</body>
+</html>

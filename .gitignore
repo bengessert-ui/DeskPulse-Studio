@@ -1,0 +1,25 @@
+# Dependencies & Build outputs
+node_modules/
+dist/
+out/
+*.exe
+*.blockmap
+*.yml
+
+# Logs & Temp
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+deskpulse-config.json
+
+# IDE
+.vscode/
+.idea/

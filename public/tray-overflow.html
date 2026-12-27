@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ausgeblendete Symbole</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    body {
+      padding: 6px;
+    }
+
+    .tray-shell {
+      width: 100%;
+      height: 100%;
+      border-radius: calc(var(--dp-radius) + 2px);
+      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity, 0.75) + 0.2)));
+      border: 1px solid var(--dp-border);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--dp-tint-2), var(--dp-glow, 0 0 0 transparent);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tray-head {
+      padding: 10px 12px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--dp-border);
+      flex-shrink: 0;
+    }
+
+    .tray-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      letter-spacing: 0.02em;
+    }
+
+    .tray-count {
+      font-size: 10.5px;
+      color: var(--dp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tray-grid {
+      flex: 1;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      align-content: start;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
+    .tray-item {
+      width: 100%;
+      min-width: 0;
+      height: 62px;
+      border-radius: 10px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 4px;
+      overflow: hidden;
+      transition: background 130ms ease, border-color 130ms ease, transform 120ms ease;
+    }
+
+    .tray-item:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+      transform: translateY(-2px);
+    }
+
+    .tray-item:active {
+      transform: scale(0.95);
+    }
+
+    .tray-item img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .tray-item span {
+      font-size: 9.5px;
+      color: var(--dp-muted);
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+
+    .tray-item:hover span {
+      color: var(--dp-text);
+    }
+
+    .tray-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      font-size: 12px;
+      color: var(--dp-muted);
+      padding: 24px 8px;
+    }
+
+    .tray-foot {
+      padding: 7px 10px;
+      border-top: 1px solid var(--dp-border);
+      background: var(--dp-footer-bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tray-foot-btn {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+    }
+
+    .tray-foot-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+      color: var(--dp-text);
+    }
+  </style>
+</head>
+<body>
+  <div class="tray-shell dp-panel" id="trayShell">
+    <div class="tray-head">
+      <span class="tray-title">Ausgeblendete Symbole</span>
+      <span class="tray-count" id="trayCount">Lädt...</span>
+    </div>
+    <div class="tray-grid" id="trayGrid"></div>
+    <div class="tray-foot">
+      <button class="tray-foot-btn" id="btnTrayTm">Task-Manager</button>
+      <button class="tray-foot-btn" id="btnTraySettings">Taskleisten-Einstellungen</button>
+    </div>
+  </div>
+
+  <script>
+    const trayShell = document.getElementById('trayShell');
+    const trayGrid = document.getElementById('trayGrid');
+    const trayCount = document.getElementById('trayCount');
+    const FALLBACK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="10" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="2.5"/></svg>');
+    const iconCache = new Map();
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      if (!state || !state.settings) return;
+      const s = state.settings;
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-dock-pos', s.dockPosition || 'bottom');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', String(s.animationSpeed || 1));
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', String(s.opacity ?? theme.opacity ?? 0.72));
+      root.style.setProperty('--dp-glow', theme.glow || 'none');
+      root.style.setProperty('--dp-radius', `${s.borderRadius ?? 16}px`);
+    }
+
+    let loadSeq = 0;
+
+    async function loadTrayApps() {
+      const seq = ++loadSeq;
+      const items = (await window.deskpulse.getTrayApps()) || [];
+      if (seq !== loadSeq) return;
+      trayCount.textContent = items.length === 1 ? '1 aktiv' : `${items.length} aktiv`;
+      trayGrid.innerHTML = '';
+
+      if (!items.length) {
+        trayGrid.innerHTML = '<div class="tray-empty">Keine ausgeblendeten Hintergrund-Apps gefunden.</div>';
+        return;
+      }
+
+      for (const app of items) {
+        const btn = document.createElement('button');
+        btn.className = 'tray-item';
+        btn.title = `${app.tooltip || app.name}\nLinksklick: Öffnen · Rechtsklick: Optionen`;
+
+        const img = document.createElement('img');
+        const iconKey = app.aumid ? `shell:AppsFolder\\${app.aumid}` : (app.path || '');
+        const hasSnap = !!(app.iconSnapshot && String(app.iconSnapshot).startsWith('data:image/'));
+
+        if (hasSnap) {
+          img.src = app.iconSnapshot;
+        } else if (iconKey && iconCache.has(iconKey)) {
+          img.src = iconCache.get(iconKey);
+        } else {
+          img.src = FALLBACK_SVG;
+        }
+
+        // Upgrade non-system apps to crisp high-DPI icon if available, keeping live IconSnapshot for Win11 shell items
+        if (!app.isSystem && iconKey && !iconCache.has(iconKey)) {
+          window.deskpulse.getIcon(iconKey).then((url) => {
+            if (url) {
+              iconCache.set(iconKey, url);
+              if (img.isConnected && !hasSnap) {
+                img.src = url;
+              }
+            }
+          });
+        }
+
+        const lbl = document.createElement('span');
+        lbl.textContent = app.name;
+
+        btn.append(img, lbl);
+
+        btn.onclick = async () => {
+          window.deskpulse.closeTrayOverflow();
+          await window.deskpulse.activateTrayApp(app);
+        };
+
+        btn.oncontextmenu = (e) => {
+          e.preventDefault();
+          window.deskpulse.showTrayAppMenu(app);
+        };
+
+        trayGrid.appendChild(btn);
+      }
+    }
+
+    document.getElementById('btnTrayTm').onclick = () => {
+      window.deskpulse.closeTrayOverflow();
+      window.deskpulse.systemAction('task-manager');
+    };
+    document.getElementById('btnTraySettings').onclick = () => {
+      window.deskpulse.closeTrayOverflow();
+      window.deskpulse.systemAction('taskbar-settings');
+    };
+
+    window.deskpulse.onPanelOpen(() => {
+      loadTrayApps();
+      trayShell.classList.remove('is-open', 'is-closing');
+      void trayShell.offsetWidth;
+      trayShell.classList.add('is-open');
+    });
+
+    window.deskpulse.onPanelClose(() => {
+      trayShell.classList.remove('is-open');
+      trayShell.classList.add('is-closing');
+    });
+
+    window.deskpulse.onTrayRefresh(() => {
+      if (trayShell.classList.contains('is-open')) loadTrayApps();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.deskpulse.closeTrayOverflow();
+    });
+
+    window.deskpulse.onStateChanged(applyTheme);
+    window.deskpulse.getState().then(applyTheme);
+  </script>
+</body>
+</html>

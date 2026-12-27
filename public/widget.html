@@ -1,0 +1,3368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Widget</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    :root {
+      --dp-anim-fast: calc(160ms / var(--dp-anim-speed, 1));
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .widget-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(120% 85% at 12% 0%, color-mix(in srgb, var(--w-accent, var(--dp-accent)) 18%, transparent), transparent 62%),
+        linear-gradient(160deg,
+          rgba(var(--dp-surface-rgb), calc(min(0.96, var(--dp-opacity) + 0.14))) 0%,
+          rgba(var(--dp-surface-rgb), calc(min(0.92, var(--dp-opacity) + 0.04))) 100%);
+      border: 1px solid var(--dp-border);
+      border-radius: var(--dp-radius);
+      color: var(--dp-text);
+      overflow: hidden;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+      animation: dpWindowIn calc(0.26s / var(--dp-anim-speed)) var(--dp-ease) both;
+      transition: border-color 180ms var(--dp-ease), background 300ms var(--dp-ease);
+    }
+
+    .widget-shell.locked {
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Weather mood overlays (DWM-safe, no backdrop-filter) */
+    .widget-shell[data-mood="sunny"] {
+      background:
+        linear-gradient(145deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.10) 58%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.88), rgba(var(--dp-surface-rgb), 0.78));
+    }
+    .widget-shell[data-mood="night"] {
+      background:
+        linear-gradient(145deg, rgba(99, 102, 241, 0.30), rgba(15, 23, 42, 0.24) 60%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.90), rgba(var(--dp-surface-rgb), 0.80));
+    }
+    .widget-shell[data-mood="cloudy"] {
+      background:
+        linear-gradient(145deg, rgba(148, 163, 184, 0.22), rgba(51, 65, 85, 0.14) 60%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.88), rgba(var(--dp-surface-rgb), 0.78));
+    }
+    .widget-shell[data-mood="rainy"] {
+      background:
+        linear-gradient(145deg, rgba(14, 165, 233, 0.28), rgba(37, 99, 235, 0.14) 60%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.88), rgba(var(--dp-surface-rgb), 0.78));
+    }
+    .widget-shell[data-mood="stormy"] {
+      background:
+        linear-gradient(145deg, rgba(139, 92, 246, 0.34), rgba(88, 28, 135, 0.18) 60%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.90), rgba(var(--dp-surface-rgb), 0.80));
+    }
+    .widget-shell[data-mood="snowy"] {
+      background:
+        linear-gradient(145deg, rgba(186, 230, 253, 0.26), rgba(125, 211, 252, 0.10) 60%, transparent),
+        linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.88), rgba(var(--dp-surface-rgb), 0.78));
+    }
+
+    .widget-header {
+      height: 30px;
+      padding: 0 8px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(var(--dp-header-rgb), calc(min(0.95, var(--dp-opacity) + 0.08)));
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+
+    .widget-shell.locked .widget-header {
+      -webkit-app-region: no-drag;
+    }
+
+    .widget-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .widget-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--w-accent, var(--dp-accent));
+      box-shadow: 0 0 8px var(--w-accent, var(--dp-accent));
+      flex-shrink: 0;
+    }
+
+    .widget-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--dp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .widget-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      -webkit-app-region: no-drag;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(4px);
+      transition: opacity var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+
+    .widget-shell:hover .widget-actions,
+    .widget-header:focus-within .widget-actions {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+
+    .w-btn {
+      height: 22px;
+      min-width: 22px;
+      padding: 0 5px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--dp-muted);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+      font-size: 11px;
+      user-select: none;
+      -webkit-app-region: no-drag;
+      transition: background var(--dp-anim-fast) var(--dp-ease), color var(--dp-anim-fast) var(--dp-ease);
+    }
+
+    .w-btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+      color: var(--dp-text);
+    }
+
+    .w-btn.active {
+      color: var(--w-accent, var(--dp-accent));
+    }
+
+    .w-btn.danger:hover {
+      background: rgba(239, 68, 68, 0.28);
+      color: #fecaca;
+    }
+
+    .w-btn.spin {
+      animation: spin360 700ms linear infinite;
+    }
+
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .widget-body {
+      flex: 1;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 0;
+      overflow: hidden;
+      -webkit-app-region: no-drag;
+    }
+
+    /* ================= 1. CLOCK ================= */
+    .clk-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .clk-greeting {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--dp-muted);
+    }
+    .clk-kw {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      color: var(--dp-accent);
+      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 34%, transparent);
+    }
+    .clock-time {
+      font-size: clamp(32px, 15vw, 52px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.02;
+      font-variant-numeric: tabular-nums;
+      color: var(--dp-text);
+      text-shadow: 0 0 24px color-mix(in srgb, var(--dp-accent) 32%, transparent);
+    }
+    .clock-sec {
+      font-size: 0.42em;
+      color: var(--dp-accent);
+      font-weight: 700;
+      margin-left: 4px;
+      vertical-align: top;
+    }
+    .clock-date {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--dp-muted);
+      font-weight: 500;
+    }
+    .clk-analog-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      height: 100%;
+    }
+    .clk-svg {
+      width: 104px;
+      height: 104px;
+      flex-shrink: 0;
+    }
+    .clk-analog-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .clk-analog-dig {
+      font-size: 24px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .clk-minimal-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .clk-minimal-time {
+      font-size: clamp(38px, 18vw, 58px);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .clk-minimal-bar {
+      width: 32px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--dp-accent);
+      margin: 8px 0 6px;
+      box-shadow: 0 0 10px var(--dp-accent);
+    }
+
+    /* ================= 2. SYSMON PRO ================= */
+    .sys-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      height: 100%;
+    }
+    .sys-card {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 6px 10px 5px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+    .sys-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--dp-muted);
+    }
+    .sys-head-left {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sys-head strong {
+      font-size: 13.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--dp-text);
+      flex-shrink: 0;
+    }
+    .sys-sub-pills {
+      display: flex;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--dp-muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: 1px;
+      flex-wrap: wrap;
+    }
+    .sys-spark {
+      width: 100%;
+      height: 28px;
+      display: block;
+      margin-top: 2px;
+    }
+    .sys-mini-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .sys-mini-box {
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 10.5px;
+      color: var(--dp-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .sys-mini-box span,
+    .sys-mini-box strong {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sys-mini-box strong {
+      color: var(--dp-text);
+      font-size: 11.5px;
+    }
+    .sys-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--dp-muted);
+      flex-shrink: 0;
+    }
+    .sys-tm-btn {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--dp-text);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .sys-tm-btn:hover {
+      border-color: var(--dp-accent);
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    /* ================= 3. MEDIA ================= */
+    .media-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: 100%;
+      justify-content: center;
+    }
+    .media-np {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .viz-bars {
+      width: 28px;
+      height: 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 2px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+    .viz-bars span {
+      width: 4px;
+      height: 22%;
+      border-radius: 2px;
+      background: var(--dp-accent);
+      transition: height 200ms ease;
+    }
+    .viz-bars.playing span {
+      animation: eqBar 0.65s ease-in-out infinite alternate;
+    }
+    .viz-bars.playing span:nth-child(1) { animation-duration: 0.48s; }
+    .viz-bars.playing span:nth-child(2) { animation-duration: 0.72s; animation-delay: 0.12s; }
+    .viz-bars.playing span:nth-child(3) { animation-duration: 0.56s; animation-delay: 0.24s; }
+    .viz-bars.playing span:nth-child(4) { animation-duration: 0.80s; animation-delay: 0.06s; }
+    .viz-bars.playing span:nth-child(5) { animation-duration: 0.52s; animation-delay: 0.18s; }
+    @keyframes eqBar {
+      0% { height: 20%; opacity: 0.6; }
+      100% { height: 100%; opacity: 1; }
+    }
+    .media-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .media-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .media-artist {
+      font-size: 11px;
+      color: var(--dp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .media-app-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--dp-muted);
+      flex-shrink: 0;
+    }
+    .media-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .media-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--dp-text);
+      font-size: 14px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: transform var(--dp-anim-fast) var(--dp-ease), background var(--dp-anim-fast) var(--dp-ease);
+    }
+    .media-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      transform: scale(1.06);
+    }
+    .media-btn.primary {
+      width: 44px;
+      height: 44px;
+      background: var(--dp-accent);
+      color: var(--dp-on-accent);
+      border-color: transparent;
+      font-size: 16px;
+      box-shadow: 0 0 14px color-mix(in srgb, var(--dp-accent) 45%, transparent);
+    }
+    .media-vol-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--dp-muted);
+    }
+    .media-mute-btn {
+      border: none;
+      background: transparent;
+      color: var(--dp-text);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+    }
+    .media-mute-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .media-vol-row input[type='range'] {
+      flex: 1;
+      accent-color: var(--dp-accent);
+      cursor: pointer;
+    }
+
+    /* ================= 4. NOTES ================= */
+    .notes-wrap {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      gap: 7px;
+    }
+    .notes-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .notes-tabs {
+      display: flex;
+      gap: 5px;
+      flex: 1;
+    }
+    .notes-tab {
+      flex: 1;
+      height: 25px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--dp-muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .notes-tab.active {
+      background: color-mix(in srgb, var(--w-accent, var(--dp-accent)) 22%, transparent);
+      border-color: var(--w-accent, var(--dp-accent));
+      color: var(--dp-text);
+    }
+    .note-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .note-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 120ms ease;
+    }
+    .note-dot:hover { transform: scale(1.2); }
+    .note-dot.active { box-shadow: 0 0 0 2px #fff; }
+    .notes-textarea {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-input-bg);
+      color: var(--dp-text);
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 12.5px;
+      line-height: 1.45;
+      outline: none;
+      user-select: text;
+      -webkit-app-region: no-drag;
+    }
+    .notes-textarea:focus {
+      border-color: var(--w-accent, var(--dp-accent));
+    }
+    .notes-status {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--dp-muted);
+      flex-shrink: 0;
+    }
+    .todo-prog-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--dp-muted);
+    }
+    .todo-clear-btn {
+      border: none;
+      background: transparent;
+      color: var(--w-accent, var(--dp-accent));
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .todo-prog-bar {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .todo-prog-fill {
+      height: 100%;
+      background: var(--w-accent, var(--dp-accent));
+      border-radius: 99px;
+      transition: width 240ms ease;
+    }
+    .todo-add-row {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .todo-input {
+      flex: 1;
+      height: 27px;
+      border-radius: 7px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-input-bg);
+      color: var(--dp-text);
+      padding: 0 8px;
+      font-size: 12px;
+      outline: none;
+      user-select: text;
+      -webkit-app-region: no-drag;
+    }
+    .todo-input:focus { border-color: var(--w-accent, var(--dp-accent)); }
+    .todo-add-btn {
+      width: 27px;
+      height: 27px;
+      border-radius: 7px;
+      border: none;
+      background: var(--w-accent, var(--dp-accent));
+      color: var(--dp-on-accent);
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .todo-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 12px;
+    }
+    .todo-item input[type="checkbox"] { accent-color: var(--w-accent, var(--dp-accent)); }
+    .todo-item.done span { text-decoration: line-through; color: var(--dp-muted); }
+    .todo-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .todo-del { border: none; background: transparent; color: var(--dp-muted); cursor: pointer; font-size: 11px; }
+    .todo-del:hover { color: #f87171; }
+
+    /* ================= 5. WEATHER ================= */
+    .weather-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      height: 100%;
+      justify-content: space-between;
+    }
+    .weather-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .weather-city-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+    .weather-city-input {
+      width: 100%;
+      max-width: 145px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--dp-text);
+      padding: 0 7px;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+      user-select: text;
+      -webkit-app-region: no-drag;
+    }
+    .weather-city-input:focus {
+      border-color: var(--dp-accent);
+      background: rgba(0, 0, 0, 0.28);
+    }
+    .weather-hero {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .weather-ico { font-size: 38px; line-height: 1; }
+    .weather-temp { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .weather-desc { font-size: 12px; color: var(--dp-text); font-weight: 600; margin-top: 2px; }
+    .weather-feels { font-size: 11px; color: var(--dp-muted); }
+    .weather-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .weather-pill {
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--dp-muted);
+    }
+    .weather-forecast {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .wf-day {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 5px 4px;
+      text-align: center;
+      font-size: 11px;
+    }
+    .wf-day span { display: block; color: var(--dp-muted); font-size: 10px; }
+    .wf-day .wf-ico { font-size: 16px; margin: 2px 0; }
+    .wf-day .lo { color: var(--dp-muted); font-weight: 500; }
+
+    /* ================= 6. CALENDAR ================= */
+    .cal-wrap { display: flex; flex-direction: column; height: 100%; gap: 6px; }
+    .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+    .cal-month { font-size: 13px; font-weight: 700; color: var(--dp-text); flex: 1; }
+    .cal-nav-btns { display: flex; align-items: center; gap: 4px; }
+    .cal-btn {
+      height: 23px; min-width: 23px; padding: 0 7px; border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.06);
+      color: var(--dp-text); font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .cal-btn:hover { background: rgba(255,255,255,0.15); border-color: var(--dp-accent); }
+    .cal-btn.heute { border-color: var(--dp-accent); color: var(--dp-accent); }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto repeat(6, 1fr); gap: 3px; flex: 1; min-height: 0; }
+    .cal-grid.with-kw { grid-template-columns: 24px repeat(7, 1fr); }
+    .cal-dow { text-align: center; font-size: 10px; font-weight: 700; color: var(--dp-muted); padding: 2px 0; text-transform: uppercase; }
+    .cal-dow.wknd { color: var(--dp-accent); opacity: 0.85; }
+    .cal-kw { display: grid; place-items: center; font-size: 9.5px; font-weight: 600; color: var(--dp-muted); opacity: 0.65; border-right: 1px solid var(--dp-border); font-variant-numeric: tabular-nums; }
+    .cal-day { display: grid; place-items: center; min-height: 20px; border-radius: 7px; font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--dp-text); }
+    .cal-day.other { opacity: 0.28; }
+    .cal-day.wknd:not(.today) { color: color-mix(in srgb, var(--dp-accent) 45%, var(--dp-text)); background: var(--dp-tint-1); }
+    .cal-day.today { background: var(--dp-accent); color: var(--dp-on-accent); font-weight: 800; box-shadow: 0 0 12px var(--dp-accent); }
+
+    /* ================= 7. POMODORO ================= */
+    .pomo-wrap { display: flex; flex-direction: column; height: 100%; gap: 8px; }
+    .pomo-wrap .notes-tabs { flex: 0 0 auto; }
+    .pomo-ring-box { position: relative; width: 118px; height: 118px; margin: 0 auto; flex-shrink: 0; display: grid; place-items: center; }
+    .pomo-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .pomo-track { fill: none; stroke: rgba(255,255,255,0.1); stroke-width: 7; }
+    .pomo-prog { fill: none; stroke: var(--dp-accent); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 250ms ease; filter: drop-shadow(0 0 5px var(--dp-accent)); }
+    .pomo-time-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+    .pomo-digits { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .pomo-sub { font-size: 10px; color: var(--dp-muted); margin-top: 2px; font-weight: 600; }
+    .pomo-presets { display: flex; gap: 4px; justify-content: center; align-items: center; }
+    .pomo-chip { height: 22px; padding: 0 7px; border-radius: 6px; font-size: 10.5px; font-weight: 600; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: var(--dp-muted); cursor: pointer; }
+    .pomo-chip.active { border-color: var(--dp-accent); color: var(--dp-text); background: color-mix(in srgb, var(--dp-accent) 18%, transparent); }
+    .pomo-custom { width: 44px; height: 22px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.24); color: var(--dp-text); font-size: 10.5px; text-align: center; outline: none; user-select: text; -webkit-app-region: no-drag; }
+    .pomo-controls { display: flex; justify-content: center; gap: 8px; }
+    .pomo-btn { height: 28px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.08); color: var(--dp-text); font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .pomo-btn.primary { background: var(--dp-accent); color: var(--dp-on-accent); border-color: transparent; }
+
+    /* ================= 8. STORAGE ================= */
+    .drv-list { display: flex; flex-direction: column; gap: 7px; height: 100%; overflow-y: auto; }
+    .drv-item { display: flex; flex-direction: column; gap: 4px; padding: 7px 9px; border-radius: 9px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); cursor: pointer; transition: background 140ms ease, border-color 140ms ease, transform 120ms ease; }
+    .drv-item:hover { background: rgba(255,255,255,0.12); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .drv-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 6px; }
+    .drv-name { font-weight: 700; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drv-pct { font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--dp-accent); }
+    .drv-pct.warn { color: #f87171; }
+    .drv-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.09); overflow: hidden; }
+    .drv-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--dp-accent), #38bdf8); transition: width 320ms ease; }
+    .drv-bar-fill.caution { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .drv-bar-fill.warn { background: linear-gradient(90deg, #ef4444, #f97316); box-shadow: 0 0 8px rgba(239,68,68,0.5); }
+    .drv-sub { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dp-muted); font-variant-numeric: tabular-nums; }
+
+    /* ================= 9. QUICK ACTIONS ================= */
+    .qa-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; height: 100%; align-content: center; }
+    .qa-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 8px 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05); color: var(--dp-text); cursor: pointer; transition: background 140ms ease, border-color 140ms ease, transform 120ms ease; }
+    .qa-tile:hover { background: rgba(255,255,255,0.14); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .qa-tile:active { transform: scale(0.95); }
+    .qa-tile.active { background: color-mix(in srgb, var(--dp-accent) 20%, transparent); border-color: var(--dp-accent); }
+    .qa-ico { font-size: 18px; line-height: 1; }
+    .qa-lbl { font-size: 10px; font-weight: 600; color: var(--dp-muted); text-align: center; line-height: 1.15; }
+    .qa-tile:hover .qa-lbl, .qa-tile.active .qa-lbl { color: var(--dp-text); }
+
+    /* ================= 10. CLIPBOARD HISTORY ================= */
+    .clip-wrap { display: flex; flex-direction: column; height: 100%; gap: 7px; }
+    .clip-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; min-height: 0; padding-right: 2px; }
+    .clip-item { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 9px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
+    .clip-item:hover { background: rgba(255,255,255,0.12); border-color: var(--dp-accent); }
+    .clip-item.pinned { background: color-mix(in srgb, var(--dp-accent) 12%, rgba(255,255,255,0.04)); border-color: color-mix(in srgb, var(--dp-accent) 40%, transparent); }
+    .clip-item.copied { border-color: #10b981; background: rgba(16,185,129,0.18); }
+    .clip-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .clip-text { font-size: 11.5px; font-weight: 500; color: var(--dp-text); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+    .clip-meta { font-size: 9.5px; color: var(--dp-muted); font-variant-numeric: tabular-nums; }
+    .clip-copied-tag { font-size: 10px; font-weight: 700; color: #34d399; }
+    .clip-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .clip-act-btn { width: 22px; height: 22px; border-radius: 6px; border: none; background: transparent; color: var(--dp-muted); font-size: 11px; cursor: pointer; display: grid; place-items: center; }
+    .clip-act-btn:hover { background: rgba(255,255,255,0.15); color: var(--dp-text); }
+    .clip-act-btn.pinned { color: var(--dp-accent); }
+    .clip-act-btn.del:hover { background: rgba(239,68,68,0.25); color: #fecaca; }
+    .clip-footer { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--dp-muted); flex-shrink: 0; }
+    .clip-clear-btn { height: 22px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: var(--dp-text); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+    .clip-clear-btn:hover { border-color: #f87171; background: rgba(239,68,68,0.2); color: #fecaca; }
+    .clip-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; color: var(--dp-muted); font-size: 11.5px; padding: 12px; }
+
+    /* ================= 11. GAMING PING & NETWORK ================= */
+    .np-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; }
+    .np-hero { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); flex-shrink: 0; }
+    .np-badge { display: flex; align-items: baseline; gap: 3px; padding: 5px 10px; border-radius: 9px; font-variant-numeric: tabular-nums; border: 1px solid rgba(16,185,129,0.4); background: rgba(16,185,129,0.16); color: #34d399; flex-shrink: 0; }
+    .np-badge.warn { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .np-badge.bad { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.18); color: #f87171; }
+    .np-badge strong { font-size: 21px; font-weight: 800; line-height: 1; }
+    .np-badge span { font-size: 10px; font-weight: 700; opacity: 0.85; }
+    .np-hero-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .np-targets { display: flex; gap: 5px; flex-wrap: wrap; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .np-pill { padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.09); color: var(--dp-muted); font-weight: 600; }
+    .np-pill strong { color: var(--dp-text); }
+    .np-loss { font-size: 10px; font-weight: 700; color: #34d399; font-variant-numeric: tabular-nums; }
+    .np-loss.warn { color: #fbbf24; }
+    .np-loss.bad { color: #f87171; }
+    .np-card { flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 6px 9px 5px; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; }
+    .np-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--dp-muted); font-variant-numeric: tabular-nums; }
+    .np-speeds { display: flex; gap: 8px; font-weight: 700; font-size: 11px; }
+    .np-dl { color: #38bdf8; }
+    .np-ul { color: #a855f7; }
+    .np-spark { width: 100%; height: 30px; display: block; margin-top: 2px; }
+
+    /* ================= 12. AI ASSISTANT & SORTER ================= */
+    .ai-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
+    .ai-input-row { display: flex; gap: 6px; flex-shrink: 0; }
+    .ai-input {
+      flex: 1; min-width: 0; height: 30px; border-radius: 8px;
+      border: 1px solid var(--dp-border); background: var(--dp-input-bg);
+      color: var(--dp-text); padding: 0 9px; font-family: inherit; font-size: 11.5px;
+      outline: none; user-select: text; -webkit-app-region: no-drag;
+      transition: border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-input::placeholder { color: var(--dp-muted); opacity: 0.8; }
+    .ai-input:focus { border-color: var(--dp-accent); }
+    .ai-send-btn {
+      width: 30px; height: 30px; border-radius: 8px; border: none; flex-shrink: 0;
+      background: var(--dp-accent); color: var(--dp-on-accent); font-size: 12px; font-weight: 800;
+      cursor: pointer; display: grid; place-items: center;
+      transition: transform var(--dp-anim-fast) var(--dp-ease), opacity var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-send-btn:hover { transform: scale(1.04); }
+    .ai-send-btn:disabled { opacity: 0.5; cursor: default; transform: none; }
+    .ai-pills { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; }
+    .ai-pill {
+      height: 24px; padding: 0 8px; border-radius: 999px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
+      color: var(--dp-text); font-size: 10.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-pill:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .ai-pill.active {
+      background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
+      border-color: var(--dp-accent); color: var(--dp-text);
+    }
+    .ai-stage {
+      flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
+    }
+    .ai-welcome {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 4px; padding: 10px 8px; border-radius: 10px;
+      background: var(--dp-tint-1); border: 1px dashed var(--dp-border); color: var(--dp-muted); font-size: 11px;
+    }
+    .ai-welcome strong { color: var(--dp-text); font-size: 11.5px; }
+    .ai-bubble {
+      display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border);
+    }
+    .ai-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ai-mode-badge {
+      font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 40%, transparent);
+      color: var(--dp-accent); letter-spacing: 0.02em;
+    }
+    .ai-mode-badge.gemini { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.42); color: #38bdf8; }
+    .ai-mode-badge.openai { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42); color: #34d399; }
+    .ai-mode-badge.disabled { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.36); color: var(--dp-danger); }
+    .ai-copy-btn {
+      height: 21px; padding: 0 7px; border-radius: 6px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
+      color: var(--dp-muted); font-size: 10px; font-weight: 600; cursor: pointer;
+    }
+    .ai-copy-btn:hover { background: var(--dp-tint-hover); color: var(--dp-text); border-color: var(--dp-accent); }
+    .ai-copy-btn.copied { color: var(--dp-success); border-color: var(--dp-success); }
+    .ai-answer-text {
+      font-size: 11.5px; line-height: 1.45; color: var(--dp-text); word-break: break-word; user-select: text;
+    }
+    .ai-answer-text code {
+      font-family: Consolas, monospace; font-size: 10.5px; padding: 1px 4px; border-radius: 4px;
+      background: var(--dp-input-bg); border: 1px solid var(--dp-border);
+    }
+    .ai-sort-card {
+      display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border-radius: 10px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border);
+    }
+    .ai-sort-title { font-size: 12px; font-weight: 700; color: var(--dp-text); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .ai-sort-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .ai-sort-chip {
+      font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 6px;
+      background: var(--dp-tint-2); border: 1px solid var(--dp-border); color: var(--dp-muted);
+    }
+    .ai-sort-preview { display: flex; flex-direction: column; gap: 3px; }
+    .ai-sort-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 10.5px; color: var(--dp-muted); padding: 3px 6px; border-radius: 6px; background: var(--dp-input-bg);
+    }
+    .ai-sort-row strong { color: var(--dp-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ai-sort-row span { color: var(--dp-accent); flex-shrink: 0; font-weight: 600; font-size: 10px; }
+    .ai-primary-btn {
+      height: 28px; padding: 0 11px; border-radius: 8px; border: none;
+      background: var(--dp-accent); color: var(--dp-on-accent);
+      font-size: 11px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: transform var(--dp-anim-fast) var(--dp-ease), opacity var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-primary-btn:hover { transform: translateY(-1px); }
+    .ai-primary-btn:disabled { opacity: 0.55; cursor: default; transform: none; }
+    .ai-ctx-head { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--dp-muted); font-weight: 700; }
+    .ai-ctx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .ai-ctx-item {
+      display: flex; align-items: center; gap: 7px; padding: 6px 7px; border-radius: 8px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
+      color: var(--dp-text); cursor: pointer; text-align: left; min-width: 0;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-ctx-item:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .ai-ctx-ico { width: 20px; height: 20px; border-radius: 5px; flex-shrink: 0; display: grid; place-items: center; font-size: 13px; overflow: hidden; }
+    .ai-ctx-ico img { width: 100%; height: 100%; object-fit: contain; }
+    .ai-ctx-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .ai-ctx-name { font-size: 11px; font-weight: 700; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ai-ctx-reason { font-size: 9.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ================= 13. PHONE SYNC & QR ================= */
+    .ps-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
+    .ps-empty {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 8px; padding: 12px 10px; border-radius: 12px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border);
+    }
+    .ps-empty-ico {
+      width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px;
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 36%, transparent);
+    }
+    .ps-empty-title { font-size: 13px; font-weight: 700; color: var(--dp-text); }
+    .ps-empty-sub { font-size: 11px; color: var(--dp-muted); line-height: 1.38; max-width: 240px; }
+    .ps-hero {
+      display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 11px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); flex-shrink: 0;
+    }
+    .ps-qr-box {
+      width: 92px; height: 92px; flex-shrink: 0; background: #ffffff; padding: 8px;
+      border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+      display: grid; place-items: center; overflow: hidden;
+    }
+    .ps-qr-box svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
+    .ps-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .ps-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+    .ps-pill {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--dp-tint-2); border: 1px solid var(--dp-border); color: var(--dp-muted);
+      font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .ps-pill.online { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42); color: var(--dp-success); }
+    .ps-pill.batt { background: color-mix(in srgb, var(--dp-accent) 14%, transparent); border-color: color-mix(in srgb, var(--dp-accent) 34%, transparent); color: var(--dp-text); }
+    .ps-pill.batt.low { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: var(--dp-danger); }
+    .ps-code-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 7px; border-radius: 7px; background: var(--dp-input-bg); border: 1px solid var(--dp-border);
+      cursor: pointer; transition: border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ps-code-row:hover { border-color: var(--dp-accent); }
+    .ps-code-lbl { font-size: 9.5px; color: var(--dp-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .ps-code-val { font-family: Consolas, monospace; font-size: 13px; font-weight: 800; letter-spacing: 0.12em; color: var(--dp-accent); }
+    .ps-url-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .ps-url-txt {
+      flex: 1; min-width: 0; font-size: 10px; color: var(--dp-muted); font-family: Consolas, monospace;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text;
+    }
+    .ps-url-copy {
+      height: 21px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 600;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .ps-url-copy:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .ps-url-copy.copied { color: var(--dp-success); border-color: var(--dp-success); }
+    .ps-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0; }
+    .ps-act-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      padding: 6px 4px; border-radius: 9px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); cursor: pointer; font-size: 10px; font-weight: 600;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ps-act-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .ps-act-btn span:first-child { font-size: 14px; line-height: 1; }
+    .ps-act-btn.ok { border-color: var(--dp-success); background: rgba(16, 185, 129, 0.16); color: var(--dp-success); }
+    .ps-events-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+    .ps-events-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; color: var(--dp-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .ps-events { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .ps-ev {
+      display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 7px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); font-size: 10.5px; min-width: 0;
+    }
+    .ps-ev-ico { font-size: 11.5px; flex-shrink: 0; }
+    .ps-ev-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dp-text); }
+    .ps-ev-txt small { color: var(--dp-muted); margin-left: 4px; }
+    .ps-ev-time { font-size: 9.5px; color: var(--dp-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+    /* ================= 14. SCREENSHOT & CLIP HUB ================= */
+    .sh-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
+    .sh-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+    .sh-filters { display: flex; gap: 4px; flex: 1; min-width: 0; }
+    .sh-pill {
+      height: 23px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
+      color: var(--dp-muted); font-size: 10.5px; font-weight: 700; cursor: pointer;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-pill:hover { background: var(--dp-tint-hover); color: var(--dp-text); }
+    .sh-pill.active {
+      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
+      border-color: var(--dp-accent); color: var(--dp-text);
+    }
+    .sh-refresh {
+      width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 12px; cursor: pointer;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .sh-refresh:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .sh-refresh.spin { animation: spin360 700ms linear infinite; }
+    .sh-grid {
+      flex: 1; min-height: 0; overflow-y: auto; display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; align-content: start; padding-right: 2px;
+    }
+    .sh-card {
+      position: relative; display: flex; flex-direction: column; border-radius: 9px; overflow: hidden;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); cursor: pointer;
+      transition: border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-card:hover { border-color: var(--dp-accent); transform: translateY(-1px); }
+    .sh-thumb {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; background: var(--dp-input-bg);
+      overflow: hidden; display: grid; place-items: center;
+    }
+    .sh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .sh-video-bg {
+      width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 24%, rgba(15, 23, 42, 0.92)), rgba(15, 23, 42, 0.96));
+    }
+    .sh-play-badge {
+      position: absolute; width: 28px; height: 28px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.78); border: 1.5px solid rgba(255, 255, 255, 0.72);
+      color: #ffffff; font-size: 11px; display: grid; place-items: center; padding-left: 2px;
+      pointer-events: none; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    }
+    .sh-video-tag {
+      position: absolute; left: 5px; bottom: 5px; font-size: 9px; font-weight: 700;
+      padding: 1px 5px; border-radius: 5px; background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.18); color: #f8fafc; font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .sh-overlay {
+      position: absolute; top: 5px; right: 5px; display: flex; gap: 4px;
+      opacity: 0; transition: opacity var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-card:hover .sh-overlay, .sh-card:focus-within .sh-overlay { opacity: 1; }
+    .sh-act {
+      width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 23, 42, 0.84); color: #f8fafc; font-size: 11px;
+      cursor: pointer; display: grid; place-items: center;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .sh-act:hover { background: var(--dp-accent); color: var(--dp-on-accent); border-color: var(--dp-accent); }
+    .sh-copied-toast {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      background: rgba(16, 185, 129, 0.86); color: #ffffff; font-size: 11.5px; font-weight: 800;
+      pointer-events: none;
+    }
+    .sh-meta { padding: 4px 6px 5px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .sh-name { font-size: 10.5px; font-weight: 600; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sh-sub { font-size: 9px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .sh-empty {
+      grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 4px; padding: 20px 10px; color: var(--dp-muted); font-size: 11px;
+    }
+    .sh-empty strong { color: var(--dp-text); font-size: 12px; }
+
+    /* RESIZE HANDLES */
+    .resize-handle { position: absolute; z-index: 30; -webkit-app-region: no-drag; }
+    .widget-shell.locked .resize-handle { display: none; }
+    .rh-n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+    .rh-s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+    .rh-e { top: 8px; bottom: 8px; right: 0; width: 5px; cursor: ew-resize; }
+    .rh-w { top: 8px; bottom: 8px; left: 0; width: 5px; cursor: ew-resize; }
+    .rh-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+    .rh-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+    .rh-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+    .rh-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+  </style>
+</head>
+<body>
+  <div class="widget-shell" id="shell">
+    <div class="widget-header">
+      <div class="widget-title-wrap">
+        <span class="widget-dot"></span>
+        <span class="widget-title" id="wTitle">Widget</span>
+      </div>
+      <div class="widget-actions" id="wActions">
+        <button class="w-btn" id="btnExtra" style="display:none;"></button>
+        <button class="w-btn" id="btnLock" title="Widget sperren / entsperren">🔓</button>
+        <button class="w-btn danger" id="btnClose" title="Widget ausblenden">✕</button>
+      </div>
+    </div>
+
+    <div class="widget-body" id="wBody"></div>
+
+    <div class="resize-handle rh-n" data-edge="n"></div>
+    <div class="resize-handle rh-s" data-edge="s"></div>
+    <div class="resize-handle rh-e" data-edge="e"></div>
+    <div class="resize-handle rh-w" data-edge="w"></div>
+    <div class="resize-handle rh-ne" data-edge="ne"></div>
+    <div class="resize-handle rh-nw" data-edge="nw"></div>
+    <div class="resize-handle rh-se" data-edge="se"></div>
+    <div class="resize-handle rh-sw" data-edge="sw"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const widgetId = params.get('id');
+
+    const shell = document.getElementById('shell');
+    const wTitle = document.getElementById('wTitle');
+    const wBody = document.getElementById('wBody');
+    const btnExtra = document.getElementById('btnExtra');
+    const btnLock = document.getElementById('btnLock');
+    const btnClose = document.getElementById('btnClose');
+
+    const NOTE_ACCENTS = {
+      cyan: '#38bdf8',
+      purple: '#a855f7',
+      amber: '#f59e0b',
+      emerald: '#10b981',
+      rose: '#f43f5e'
+    };
+
+    let currentState = null;
+    let currentWidget = null;
+    let initializedType = null;
+    let clockInterval = null;
+    let sysInterval = null;
+    let weatherInterval = null;
+    let storageInterval = null;
+    let calInterval = null;
+    let lastWeatherCity = null;
+    let lastWeatherUnit = null;
+    let lastClockStyle = null;
+    let notesTab = 'text';
+    let notesSaveTimer = null;
+
+    // Sysmon history buffers
+    let cpuHist = [];
+    let gpuHist = [];
+    let ramHist = [];
+    let netPingInterval = null;
+    let clipboardItems = [];
+    let copiedClipId = null;
+    let copiedClipTimer = null;
+    let npDownHist = [];
+    let npUpHist = [];
+    let npPingHist = [];
+
+    // Media live state
+    let latestMedia = { active: false, title: '', artist: '', album: '', status: 'Stopped', appName: '' };
+    let mediaMuted = false;
+
+    // Calendar state
+    const initNow = new Date();
+    let calYear = initNow.getFullYear();
+    let calMonth = initNow.getMonth();
+
+    // Pomodoro / Stopwatch state
+    let pomoMode = 'focus';
+    let pomoRunning = false;
+    let pomoTimer = null;
+    let pomoTotalSec = 25 * 60;
+    let pomoRemainingSec = 25 * 60;
+    let pomoEndTs = 0;
+    let swRunning = false;
+    let swElapsedMs = 0;
+    let swStartTs = 0;
+    let swTimer = null;
+    let lastStorageWarnThr = null;
+
+    // AI Assistant state
+    let aiViewMode = 'welcome'; // 'welcome' | 'answer' | 'sort' | 'context'
+    let aiLoading = false;
+    let aiLastAnswer = null;
+    let aiSortPlan = null;
+    let aiSortAppliedCount = null;
+    let aiContextData = null;
+    let aiCopiedTimer = null;
+
+    // Phone Sync state
+    let phoneSyncStatus = null;
+    let phoneSyncStarting = false;
+    let phoneSyncActionFeedback = { key: '', text: '' };
+    let phoneSyncFeedbackTimer = null;
+
+    // Screenshot & Clip Hub state
+    let screenshotItems = [];
+    let screenshotFilter = 'all'; // 'all' | 'image' | 'video'
+    let screenshotLoading = false;
+    let copiedShotPath = null;
+    let copiedShotTimer = null;
+
+    function isWidgetVisibleNow() {
+      if (!currentState || !currentWidget) return true;
+      const s = currentState.settings || {};
+      return s.deskPulseActive !== false && s.fencesVisible !== false && !s.gamingMode && !!currentWidget.enabled;
+    }
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function getISOWeek(date) {
+      const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    }
+
+    function getGreeting(h) {
+      if (h >= 5 && h <= 10) return 'Guten Morgen';
+      if (h >= 11 && h <= 13) return 'Guten Mittag';
+      if (h >= 14 && h <= 17) return 'Guten Nachmittag';
+      if (h >= 18 && h <= 21) return 'Guten Abend';
+      return 'Gute Nacht';
+    }
+
+    function applyTheme(state, widget) {
+      const s = state.settings;
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      const accent = widget.accentOverride || s.accentColor || theme.accentColor;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-accent', accent);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-header-rgb', theme.headerBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', String(widget.opacityOverride ?? s.opacity ?? 0.72));
+      root.style.setProperty('--dp-radius', `${s.borderRadius ?? 16}px`);
+      root.style.setProperty('--dp-anim-speed', String(s.animationSpeed || 1));
+
+      if (widget.type === 'notes') {
+        const key = (widget.config && widget.config.noteAccent) || 'cyan';
+        shell.style.setProperty('--w-accent', NOTE_ACCENTS[key] || accent);
+      } else {
+        shell.style.removeProperty('--w-accent');
+      }
+    }
+
+    function weatherEmoji(code) {
+      const n = Number(code);
+      if (n === 113) return '☀️';
+      if (n === 116) return '⛅';
+      if (n === 119 || n === 122) return '☁️';
+      if (n === 143 || n === 248 || n === 260) return '🌫️';
+      if ((n >= 200 && n <= 202) || (n >= 386 && n <= 395)) return '⛈️';
+      if ((n >= 320 && n <= 350) || (n >= 368 && n <= 377)) return '❄️';
+      if (n >= 176) return '🌧️';
+      return '🌤️';
+    }
+
+    function weatherMood(code) {
+      const n = Number(code);
+      const hr = new Date().getHours();
+      const isNight = hr >= 21 || hr < 6;
+      if ((n >= 200 && n <= 202) || (n >= 386 && n <= 395)) return 'stormy';
+      if ((n >= 320 && n <= 350) || (n >= 368 && n <= 377)) return 'snowy';
+      if ((n >= 176 && n <= 319) || (n >= 353 && n <= 365)) return 'rainy';
+      if (n === 113) return isNight ? 'night' : 'sunny';
+      if (n === 116 && isNight) return 'night';
+      return 'cloudy';
+    }
+
+    /* ================= 1. CLOCK ================= */
+    function initClock() {
+      const cfg = (currentWidget && currentWidget.config) || {};
+      const style = cfg.style || 'modern-digital';
+      lastClockStyle = style;
+
+      btnExtra.style.display = 'inline-grid';
+      btnExtra.textContent = '◷';
+      btnExtra.title = 'Uhr-Stil wechseln (Digital / Analog / Minimal)';
+      btnExtra.onclick = () => {
+        const order = ['modern-digital', 'analog-glass', 'minimal-bold'];
+        const cur = ((currentWidget && currentWidget.config && currentWidget.config.style) || 'modern-digital');
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        window.deskpulse.updateWidget(widgetId, { config: { style: next } });
+      };
+
+      if (style === 'analog-glass') {
+        let ticks = '';
+        for (let i = 0; i < 12; i++) {
+          const ang = i * 30;
+          const major = i % 3 === 0;
+          ticks += `<line x1="60" y1="${major ? 9 : 11}" x2="60" y2="${major ? 17 : 15}" stroke="var(--dp-text)" stroke-opacity="${major ? 0.78 : 0.3}" stroke-width="${major ? 2 : 1.2}" stroke-linecap="round" transform="rotate(${ang} 60 60)"/>`;
+        }
+        wBody.innerHTML = `
+          <div class="clk-analog-wrap">
+            <svg class="clk-svg" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="54" fill="var(--dp-input-bg)" stroke="var(--dp-border)" stroke-width="2"/>
+              <circle id="clkSecRing" cx="60" cy="60" r="54" fill="none" stroke="var(--dp-accent)" stroke-width="2.5" stroke-dasharray="339.29" stroke-dashoffset="339.29" stroke-linecap="round" transform="rotate(-90 60 60)"/>
+              ${ticks}
+              <line id="clkH" x1="60" y1="60" x2="60" y2="32" stroke="var(--dp-text)" stroke-width="3.4" stroke-linecap="round"/>
+              <line id="clkM" x1="60" y1="60" x2="60" y2="22" stroke="var(--dp-text)" stroke-opacity="0.86" stroke-width="2.4" stroke-linecap="round"/>
+              <line id="clkS" x1="60" y1="68" x2="60" y2="18" stroke="var(--dp-accent)" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="60" cy="60" r="3.2" fill="var(--dp-accent)"/>
+            </svg>
+            <div class="clk-analog-info">
+              <div class="clk-greeting" id="clkGreet"></div>
+              <div class="clk-analog-dig" id="clkMain">--:--</div>
+              <div class="clock-date" id="clkDate" style="margin-top:2px;"></div>
+              <div style="margin-top:4px;"><span class="clk-kw" id="clkKw">KW --</span></div>
+            </div>
+          </div>
+        `;
+      } else if (style === 'minimal-bold') {
+        wBody.innerHTML = `
+          <div class="clk-minimal-wrap">
+            <div class="clk-minimal-time"><span id="clkMain">--:--</span></div>
+            <div class="clk-minimal-bar"></div>
+            <div class="clock-date" id="clkDate" style="margin-top:0;"></div>
+          </div>
+        `;
+      } else {
+        wBody.innerHTML = `
+          <div class="clk-top-row">
+            <span class="clk-greeting" id="clkGreet"></span>
+            <span class="clk-kw" id="clkKw">KW --</span>
+          </div>
+          <div class="clock-time"><span id="clkMain">--:--</span><span class="clock-sec" id="clkSec"></span></div>
+          <div class="clock-date" id="clkDate"></div>
+        `;
+      }
+
+      const tick = () => {
+        if (!isWidgetVisibleNow()) return;
+        const now = new Date();
+        const c = (currentWidget && currentWidget.config) || {};
+        const hr24 = now.getHours();
+        const use24 = c.use24h !== false;
+        const dispH = use24 ? hr24 : (hr24 % 12 || 12);
+        const hh = String(dispH).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        const kw = getISOWeek(now);
+
+        const elMain = document.getElementById('clkMain');
+        if (elMain) elMain.textContent = `${hh}:${mm}`;
+        const elSec = document.getElementById('clkSec');
+        if (elSec) elSec.textContent = c.showSeconds !== false ? `:${ss}` : '';
+        const elGreet = document.getElementById('clkGreet');
+        if (elGreet) elGreet.textContent = getGreeting(hr24);
+        const elKw = document.getElementById('clkKw');
+        if (elKw) elKw.textContent = `KW ${kw}`;
+        const elDate = document.getElementById('clkDate');
+        if (elDate) {
+          elDate.textContent = style === 'minimal-bold'
+            ? `${now.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: 'short' })} · KW ${kw}`
+            : now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        }
+
+        if (style === 'analog-glass') {
+          const s = now.getSeconds();
+          const m = now.getMinutes() + s / 60;
+          const h = (hr24 % 12) + m / 60;
+          const hEl = document.getElementById('clkH');
+          const mEl = document.getElementById('clkM');
+          const sEl = document.getElementById('clkS');
+          const rEl = document.getElementById('clkSecRing');
+          if (hEl) hEl.setAttribute('transform', `rotate(${h * 30} 60 60)`);
+          if (mEl) mEl.setAttribute('transform', `rotate(${m * 6} 60 60)`);
+          if (sEl) sEl.setAttribute('transform', `rotate(${s * 6} 60 60)`);
+          if (rEl) rEl.setAttribute('stroke-dashoffset', String(339.29 * (1 - s / 60)));
+        }
+      };
+
+      tick();
+      if (clockInterval) clearInterval(clockInterval);
+      clockInterval = setInterval(tick, 1000);
+    }
+
+    /* ================= 2. SYSMON ================= */
+    function buildSparkPaths(values, width = 240, height = 34) {
+      if (!values.length) return { line: '', area: '', lastX: width - 4, lastY: height };
+      const padL = 2;
+      const padR = 4;
+      const usableW = Math.max(10, width - padL - padR);
+      const step = usableW / Math.max(1, values.length - 1);
+      const pts = values.map((v, i) => {
+        const clamped = Math.max(0, Math.min(100, v));
+        const x = +(padL + i * step).toFixed(1);
+        const y = +(height - 3 - (clamped / 100) * (height - 6)).toFixed(1);
+        return [x, y];
+      });
+      const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+      const last = pts[pts.length - 1];
+      const area = `${line} L${last[0]},${height} L${padL},${height} Z`;
+      return { line, area, lastX: last[0], lastY: last[1] };
+    }
+
+    function loadColor(pct) {
+      if (pct >= 85) return '#ef4444';
+      if (pct >= 65) return '#f59e0b';
+      return 'var(--dp-accent)';
+    }
+
+    function formatSpeed(bps) {
+      const b = Number(bps) || 0;
+      if (b >= 1048576) return `${(b / 1048576).toFixed(1)} MB/s`;
+      if (b >= 1024) return `${Math.round(b / 1024)} KB/s`;
+      return `${b} B/s`;
+    }
+
+    function initSysmon() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="sys-wrap">
+          <div class="sys-card">
+            <div class="sys-head"><span class="sys-head-left" id="smCpuLbl">CPU</span><strong id="smCpu">--%</strong></div>
+            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gCpu" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--dp-accent)" stop-opacity="0.45"/>
+                  <stop offset="100%" stop-color="var(--dp-accent)" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <path id="smCpuArea" fill="url(#gCpu)"/>
+              <path id="smCpuLine" fill="none" stroke="var(--dp-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle id="smCpuDot" cx="240" cy="24" r="2.6" fill="var(--dp-accent)"/>
+            </svg>
+          </div>
+          <div class="sys-card" id="smGpuCard" style="display:none;">
+            <div class="sys-head"><span class="sys-head-left" id="smGpuLbl">GPU</span><strong id="smGpu">--%</strong></div>
+            <div class="sys-sub-pills" id="smGpuPills"></div>
+            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gGpu" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.42"/>
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <path id="smGpuArea" fill="url(#gGpu)"/>
+              <path id="smGpuLine" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle id="smGpuDot" cx="240" cy="24" r="2.6" fill="#10b981"/>
+            </svg>
+          </div>
+          <div class="sys-card">
+            <div class="sys-head"><span class="sys-head-left" id="smRamLbl">RAM</span><strong id="smRam">--%</strong></div>
+            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gRam" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#a855f7" stop-opacity="0.42"/>
+                  <stop offset="100%" stop-color="#a855f7" stop-opacity="0.02"/>
+                </linearGradient>
+              </defs>
+              <path id="smRamArea" fill="url(#gRam)"/>
+              <path id="smRamLine" fill="none" stroke="#a855f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle id="smRamDot" cx="240" cy="24" r="2.6" fill="#a855f7"/>
+            </svg>
+          </div>
+          <div class="sys-mini-grid">
+            <div class="sys-mini-box">
+              <span id="smNetLbl">Netzwerk</span>
+              <strong id="smNetVal">⬇ 0 B/s · ⬆ 0 B/s</strong>
+            </div>
+            <div class="sys-mini-box">
+              <span>Laufwerk C:</span>
+              <strong id="smDiskVal">-- GB frei</strong>
+            </div>
+          </div>
+          <div class="sys-footer">
+            <span id="smUptime">⏱ -- · -- Proz.</span>
+            <button class="sys-tm-btn" id="smTaskMgr">Task-Manager</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('smTaskMgr').onclick = () => window.deskpulse.systemAction('task-manager');
+
+      const poll = async () => {
+        if (!isWidgetVisibleNow()) return;
+        try {
+          const st = await window.deskpulse.getProTelemetry();
+          if (!st) return;
+          const cpu = Math.round(Number(st.cpuPercent ?? 0));
+          const ram = Math.round(Number(st.memPercent ?? 0));
+          if (!cpuHist.length) cpuHist = Array(30).fill(cpu);
+          else { cpuHist.push(cpu); if (cpuHist.length > 30) cpuHist.shift(); }
+          if (!ramHist.length) ramHist = Array(30).fill(ram);
+          else { ramHist.push(ram); if (ramHist.length > 30) ramHist.shift(); }
+
+          const cpuEl = document.getElementById('smCpu');
+          const ramEl = document.getElementById('smRam');
+          if (!cpuEl || !ramEl) return;
+          cpuEl.textContent = `${cpu}%`;
+          cpuEl.style.color = loadColor(cpu);
+          document.getElementById('smCpuLbl').textContent = `CPU · ${st.cpuCores}T @ ${st.cpuSpeedGhz} GHz`;
+
+          ramEl.textContent = `${ram}%`;
+          ramEl.style.color = loadColor(ram);
+          document.getElementById('smRamLbl').textContent = `RAM (${st.usedMemGb} / ${st.totalMemGb} GB)`;
+
+          const cSpark = buildSparkPaths(cpuHist, 240, 28);
+          document.getElementById('smCpuLine').setAttribute('d', cSpark.line);
+          document.getElementById('smCpuArea').setAttribute('d', cSpark.area);
+          document.getElementById('smCpuDot').setAttribute('cx', String(cSpark.lastX));
+          document.getElementById('smCpuDot').setAttribute('cy', String(cSpark.lastY));
+
+          const rSpark = buildSparkPaths(ramHist, 240, 28);
+          document.getElementById('smRamLine').setAttribute('d', rSpark.line);
+          document.getElementById('smRamArea').setAttribute('d', rSpark.area);
+          document.getElementById('smRamDot').setAttribute('cx', String(rSpark.lastX));
+          document.getElementById('smRamDot').setAttribute('cy', String(rSpark.lastY));
+
+          const gpuCard = document.getElementById('smGpuCard');
+          if (st.gpu && gpuCard) {
+            gpuCard.style.display = 'flex';
+            const gLoad = Math.round(Number(st.gpu.load ?? 0));
+            if (!gpuHist.length) gpuHist = Array(30).fill(gLoad);
+            else { gpuHist.push(gLoad); if (gpuHist.length > 30) gpuHist.shift(); }
+            const gEl = document.getElementById('smGpu');
+            gEl.textContent = `${gLoad}%`;
+            gEl.style.color = loadColor(gLoad);
+            document.getElementById('smGpuLbl').textContent = `GPU · ${st.gpu.name}`;
+            const pills = [
+              `🌡 ${st.gpu.tempC}°C`,
+              `VRAM ${st.gpu.vramUsedGb}/${st.gpu.vramTotalGb} GB`
+            ];
+            if (st.gpu.powerW !== null && st.gpu.powerW !== undefined) pills.push(`⚡ ${st.gpu.powerW}W`);
+            if (st.gpu.fanPct !== null && st.gpu.fanPct !== undefined) pills.push(`🌀 ${st.gpu.fanPct}%`);
+            document.getElementById('smGpuPills').textContent = pills.join(' · ');
+
+            const gSpark = buildSparkPaths(gpuHist, 240, 28);
+            document.getElementById('smGpuLine').setAttribute('d', gSpark.line);
+            document.getElementById('smGpuArea').setAttribute('d', gSpark.area);
+            document.getElementById('smGpuDot').setAttribute('cx', String(gSpark.lastX));
+            document.getElementById('smGpuDot').setAttribute('cy', String(gSpark.lastY));
+          } else if (gpuCard) {
+            gpuCard.style.display = 'none';
+          }
+
+          if (st.net) {
+            document.getElementById('smNetLbl').textContent = `Netzwerk (${st.net.name || 'Aktiv'})`;
+            document.getElementById('smNetVal').textContent = `⬇ ${formatSpeed(st.net.downBps)} · ⬆ ${formatSpeed(st.net.upBps)}`;
+          }
+          if (st.disk) {
+            document.getElementById('smDiskVal').textContent = `${st.disk.freeGb} / ${st.disk.totalGb} GB (${st.disk.usedPercent}%)`;
+          }
+          document.getElementById('smUptime').textContent = `⏱ ${st.uptime || '--'} · ${st.procCount || '--'} Prozesse`;
+        } catch {}
+      };
+      poll();
+      if (sysInterval) clearInterval(sysInterval);
+      sysInterval = setInterval(poll, 2000);
+    }
+
+    /* ================= 3. MEDIA ================= */
+    function updateMediaUI(info) {
+      latestMedia = info || latestMedia;
+      const tEl = document.getElementById('mTitle');
+      const aEl = document.getElementById('mArtist');
+      const appEl = document.getElementById('mApp');
+      const viz = document.getElementById('mViz');
+      const playBtn = document.getElementById('mPlay');
+      if (!tEl) return;
+      const isPlaying = latestMedia.status === 'Playing';
+      if (latestMedia.active && latestMedia.title) {
+        tEl.textContent = latestMedia.title;
+        aEl.textContent = latestMedia.artist || latestMedia.album || 'Wiedergabe aktiv';
+        appEl.textContent = latestMedia.appName || 'Audio';
+        appEl.style.display = latestMedia.appName ? 'inline-block' : 'none';
+      } else if (latestMedia.active) {
+        tEl.textContent = latestMedia.appName || 'Aktive Wiedergabe';
+        aEl.textContent = isPlaying ? 'Wiedergabe läuft' : 'Pausiert';
+        appEl.style.display = 'none';
+      } else {
+        tEl.textContent = 'Keine Wiedergabe';
+        aEl.textContent = 'Starte Spotify, YouTube oder Player';
+        appEl.style.display = 'none';
+      }
+      if (viz) viz.classList.toggle('playing', isPlaying);
+      if (playBtn) playBtn.textContent = isPlaying ? '⏸' : '▶';
+    }
+
+    function initMedia() {
+      wBody.innerHTML = `
+        <div class="media-wrap">
+          <div class="media-np">
+            <div class="viz-bars" id="mViz"><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="media-meta">
+              <div class="media-title" id="mTitle">Keine Wiedergabe</div>
+              <div class="media-artist" id="mArtist">Starte Spotify, YouTube oder Player</div>
+            </div>
+            <span class="media-app-pill" id="mApp" style="display:none;">Audio</span>
+          </div>
+          <div class="media-controls">
+            <button class="media-btn" id="mPrev" title="Vorheriger Titel">⏮</button>
+            <button class="media-btn primary" id="mPlay" title="Play / Pause">▶</button>
+            <button class="media-btn" id="mNext" title="Nächster Titel">⏭</button>
+          </div>
+          <div class="media-vol-row">
+            <button class="media-mute-btn" id="mMute" title="Stummschalten">🔊</button>
+            <input type="range" id="mVol" min="0" max="100" value="50" />
+            <span id="mVolVal" style="min-width:34px; text-align:right; font-variant-numeric:tabular-nums;">50%</span>
+          </div>
+        </div>
+      `;
+      document.getElementById('mPrev').onclick = () => window.deskpulse.mediaKey('prev');
+      document.getElementById('mPlay').onclick = () => window.deskpulse.mediaKey('playpause');
+      document.getElementById('mNext').onclick = () => window.deskpulse.mediaKey('next');
+      const muteBtn = document.getElementById('mMute');
+      const sl = document.getElementById('mVol');
+      const val = document.getElementById('mVolVal');
+      muteBtn.onclick = async () => {
+        const st = await window.deskpulse.toggleMasterMute();
+        if (st) {
+          mediaMuted = !!st.muted;
+          muteBtn.textContent = mediaMuted ? '🔇' : '🔊';
+          sl.value = st.volume;
+          val.textContent = `${st.volume}%`;
+        }
+      };
+      window.deskpulse.getAudioState().then((st) => {
+        if (st && typeof st.volume === 'number') {
+          mediaMuted = !!st.muted;
+          muteBtn.textContent = mediaMuted ? '🔇' : '🔊';
+          sl.value = st.volume;
+          val.textContent = `${st.volume}%`;
+        }
+      });
+      let volTimer = null;
+      sl.oninput = () => {
+        val.textContent = `${sl.value}%`;
+        if (mediaMuted && Number(sl.value) > 0) {
+          mediaMuted = false;
+          muteBtn.textContent = '🔊';
+        }
+        if (volTimer) clearTimeout(volTimer);
+        volTimer = setTimeout(() => window.deskpulse.setMasterVolume(Number(sl.value)), 80);
+      };
+      window.deskpulse.getMediaInfo().then(updateMediaUI);
+    }
+
+    /* ================= 4. NOTES ================= */
+    function flushPendingNoteText() {
+      if (!notesSaveTimer) return;
+      clearTimeout(notesSaveTimer);
+      notesSaveTimer = null;
+      const area = document.getElementById('ntArea');
+      if (area) {
+        window.deskpulse.updateWidget(widgetId, { config: { text: area.value } });
+      }
+    }
+
+    function updateTodoListDOM(todos) {
+      const list = document.getElementById('tdList');
+      const tabBtn = document.getElementById('ntTodo');
+      const progWrap = document.getElementById('tdProgWrap');
+      if (!list) return;
+      const doneCount = todos.filter((t) => t.done).length;
+      const pct = todos.length ? Math.round((doneCount / todos.length) * 100) : 0;
+      if (tabBtn) tabBtn.textContent = `To-Do (${todos.length - doneCount})`;
+      if (progWrap) {
+        progWrap.innerHTML = todos.length
+          ? `<div class="todo-prog-head"><span>${doneCount === todos.length ? '🎉 Alle erledigt!' : `${doneCount} / ${todos.length} erledigt`}</span>${doneCount > 0 ? '<button class="todo-clear-btn" id="tdClearDone">Erledigte löschen</button>' : ''}</div><div class="todo-prog-bar"><div class="todo-prog-fill" style="width:${pct}%"></div></div>`
+          : '';
+        const clearBtn = document.getElementById('tdClearDone');
+        if (clearBtn) {
+          clearBtn.onclick = () => {
+            const next = todos.filter((t) => !t.done);
+            if (currentWidget) currentWidget.config = { ...(currentWidget.config || {}), todos: next };
+            updateTodoListDOM(next);
+            window.deskpulse.updateWidget(widgetId, { config: { todos: next } });
+          };
+        }
+      }
+      list.innerHTML = '';
+      for (const item of todos) {
+        const row = document.createElement('div');
+        row.className = 'todo-item' + (item.done ? ' done' : '');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!item.done;
+        cb.onchange = () => {
+          const next = todos.map((t) => (t.id === item.id ? { ...t, done: cb.checked } : t));
+          if (currentWidget) currentWidget.config = { ...(currentWidget.config || {}), todos: next };
+          updateTodoListDOM(next);
+          window.deskpulse.updateWidget(widgetId, { config: { todos: next } });
+        };
+        const sp = document.createElement('span');
+        sp.textContent = item.text;
+        const del = document.createElement('button');
+        del.className = 'todo-del';
+        del.textContent = '✕';
+        del.onclick = () => {
+          const next = todos.filter((t) => t.id !== item.id);
+          if (currentWidget) currentWidget.config = { ...(currentWidget.config || {}), todos: next };
+          updateTodoListDOM(next);
+          window.deskpulse.updateWidget(widgetId, { config: { todos: next } });
+        };
+        row.append(cb, sp, del);
+        list.appendChild(row);
+      }
+    }
+
+    function renderNotesUI() {
+      const cfg = (currentWidget && currentWidget.config) || { text: '', todos: [], noteAccent: 'cyan' };
+      const todos = Array.isArray(cfg.todos) ? cfg.todos : [];
+      const activeAccent = cfg.noteAccent || 'cyan';
+      const doneCount = todos.filter((t) => t.done).length;
+
+      wBody.style.justifyContent = 'flex-start';
+      const dotsHtml = Object.entries(NOTE_ACCENTS)
+        .map(([k, hex]) => `<button class="note-dot ${k === activeAccent ? 'active' : ''}" data-acc="${k}" style="background:${hex}" title="${k}"></button>`)
+        .join('');
+
+      wBody.innerHTML = `
+        <div class="notes-wrap">
+          <div class="notes-toolbar">
+            <div class="notes-tabs">
+              <button class="notes-tab ${notesTab === 'text' ? 'active' : ''}" id="ntText">Notiz</button>
+              <button class="notes-tab ${notesTab === 'todo' ? 'active' : ''}" id="ntTodo">To-Do (${todos.length - doneCount})</button>
+            </div>
+            <div class="note-dots">${dotsHtml}</div>
+          </div>
+          ${
+            notesTab === 'text'
+              ? `
+                <textarea class="notes-textarea" id="ntArea" placeholder="Schnelle Notizen hier tippen..."></textarea>
+                <div class="notes-status"><span id="ntCount">0 Zeichen</span><span id="ntSaved">Auto-Save aktiv</span></div>
+              `
+              : `
+                <div id="tdProgWrap"></div>
+                <div class="todo-add-row">
+                  <input class="todo-input" id="tdInput" placeholder="Neue Aufgabe..." />
+                  <button class="todo-add-btn" id="tdAdd">+</button>
+                </div>
+                <div class="todo-list" id="tdList"></div>
+              `
+          }
+        </div>
+      `;
+
+      wBody.querySelectorAll('.note-dot').forEach((d) => {
+        d.onclick = () => {
+          flushPendingNoteText();
+          window.deskpulse.updateWidget(widgetId, { config: { noteAccent: d.dataset.acc } });
+        };
+      });
+      document.getElementById('ntText').onclick = () => { notesTab = 'text'; renderNotesUI(); };
+      document.getElementById('ntTodo').onclick = () => { flushPendingNoteText(); notesTab = 'todo'; renderNotesUI(); };
+
+      if (notesTab === 'text') {
+        const area = document.getElementById('ntArea');
+        const cnt = document.getElementById('ntCount');
+        const sav = document.getElementById('ntSaved');
+        area.value = cfg.text || '';
+        cnt.textContent = `${area.value.length} Zeichen`;
+        area.onblur = flushPendingNoteText;
+        area.oninput = () => {
+          cnt.textContent = `${area.value.length} Zeichen`;
+          sav.textContent = 'Speichert...';
+          if (notesSaveTimer) clearTimeout(notesSaveTimer);
+          notesSaveTimer = setTimeout(async () => {
+            notesSaveTimer = null;
+            await window.deskpulse.updateWidget(widgetId, { config: { text: area.value } });
+            if (document.getElementById('ntSaved')) document.getElementById('ntSaved').textContent = 'Gespeichert ✓';
+          }, 350);
+        };
+      } else {
+        const inp = document.getElementById('tdInput');
+        const addTodo = () => {
+          const txt = inp.value.trim();
+          if (!txt) return;
+          const curTodos = Array.isArray(currentWidget?.config?.todos) ? currentWidget.config.todos : [];
+          const next = [...curTodos, { id: `td-${Date.now()}`, text: txt, done: false }];
+          if (currentWidget) currentWidget.config = { ...(currentWidget.config || {}), todos: next };
+          inp.value = '';
+          updateTodoListDOM(next);
+          window.deskpulse.updateWidget(widgetId, { config: { todos: next } });
+          inp.focus();
+        };
+        document.getElementById('tdAdd').onclick = addTodo;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addTodo(); } };
+        updateTodoListDOM(todos);
+      }
+    }
+
+    /* ================= 5. WEATHER ================= */
+    async function loadWeather(city, force = false) {
+      if (!force && !isWidgetVisibleNow()) return;
+      const unit = ((currentWidget && currentWidget.config && currentWidget.config.unit) || 'C').toUpperCase();
+      if (btnExtra) btnExtra.classList.add('spin');
+      let res = null;
+      try {
+        res = await window.deskpulse.getWeather(city, force);
+      } catch {
+        res = { ok: false, error: 'Netzwerkfehler' };
+      } finally {
+        if (btnExtra) btnExtra.classList.remove('spin');
+      }
+      const ico = document.getElementById('wIco');
+      const tmp = document.getElementById('wTemp');
+      const desc = document.getElementById('wDesc');
+      const feels = document.getElementById('wFeels');
+      const pills = document.getElementById('wPills');
+      const fc = document.getElementById('wForecast');
+      if (!ico || !tmp) return;
+      if (!res || !res.ok) {
+        delete shell.dataset.mood;
+        ico.textContent = '☁️';
+        tmp.textContent = '--°';
+        desc.textContent = (res && res.error) || 'Nicht verfügbar';
+        if (feels) feels.textContent = '';
+        if (pills) pills.innerHTML = '';
+        if (fc) fc.innerHTML = '';
+        return;
+      }
+      shell.dataset.mood = weatherMood(res.code);
+      ico.textContent = weatherEmoji(res.code);
+      tmp.textContent = unit === 'F' ? `${res.tempF}°F` : `${res.tempC}°C`;
+      desc.textContent = res.desc;
+      feels.textContent = `Gefühlt ${unit === 'F' ? (res.feelsLikeF ?? res.tempF) : res.feelsLikeC}°${unit}`;
+      pills.innerHTML = `
+        <span class="weather-pill">💧 ${res.humidity}%</span>
+        <span class="weather-pill">💨 ${res.windKmph} km/h</span>
+        <span class="weather-pill">🕒 ${res.updatedAt}</span>
+      `;
+      fc.innerHTML = (res.forecast || [])
+        .map((d, idx) => {
+          const dayLabel = idx === 0 ? 'Heute' : idx === 1 ? 'Morgen' : new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short' });
+          const lo = unit === 'F' ? d.minF : d.minC;
+          const hi = unit === 'F' ? d.maxF : d.maxC;
+          return `<div class="wf-day"><span>${dayLabel}</span><div class="wf-ico">${weatherEmoji(d.code || res.code)}</div><strong>${hi}°</strong> <span class="lo" style="display:inline;">${lo}°</span></div>`;
+        })
+        .join('');
+    }
+
+    function initWeather() {
+      const city = (currentWidget && currentWidget.config && currentWidget.config.city) || 'Berlin';
+      const unit = ((currentWidget && currentWidget.config && currentWidget.config.unit) || 'C').toUpperCase();
+
+      btnExtra.style.display = 'inline-grid';
+      btnExtra.textContent = '↻';
+      btnExtra.title = 'Wetter jetzt aktualisieren';
+      btnExtra.onclick = () => loadWeather(lastWeatherCity || city, true);
+
+      wBody.innerHTML = `
+        <div class="weather-wrap">
+          <div class="weather-top">
+            <div class="weather-city-wrap">
+              <span>📍</span>
+              <input class="weather-city-input" id="wCity" title="Stadt ändern + Enter" />
+            </div>
+            <button class="cal-btn" id="wUnit"></button>
+          </div>
+          <div class="weather-hero">
+            <div class="weather-ico" id="wIco">🌤️</div>
+            <div>
+              <div class="weather-temp" id="wTemp">--°</div>
+              <div class="weather-desc" id="wDesc">Lade Wetter...</div>
+              <div class="weather-feels" id="wFeels"></div>
+            </div>
+          </div>
+          <div class="weather-pills" id="wPills"></div>
+          <div class="weather-forecast" id="wForecast"></div>
+        </div>
+      `;
+      const cityInput = document.getElementById('wCity');
+      cityInput.value = city;
+      document.getElementById('wUnit').textContent = `°${unit}`;
+      cityInput.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          const nextCity = cityInput.value.trim() || 'Berlin';
+          lastWeatherCity = nextCity;
+          window.deskpulse.updateWidget(widgetId, { config: { city: nextCity } });
+          loadWeather(nextCity, true);
+        }
+      };
+      document.getElementById('wUnit').onclick = () => {
+        const curU = ((currentWidget && currentWidget.config && currentWidget.config.unit) || 'C').toUpperCase();
+        const nextU = curU === 'C' ? 'F' : 'C';
+        document.getElementById('wUnit').textContent = `°${nextU}`;
+        window.deskpulse.updateWidget(widgetId, { config: { unit: nextU } });
+      };
+      lastWeatherCity = city;
+      lastWeatherUnit = unit;
+      loadWeather(city, false);
+      if (weatherInterval) clearInterval(weatherInterval);
+      weatherInterval = setInterval(() => { if (isWidgetVisibleNow()) loadWeather(lastWeatherCity || city, true); }, 10 * 60 * 1000);
+    }
+
+    /* ================= 6. CALENDAR ================= */
+    function renderCalendarGrid() {
+      const monthEl = document.getElementById('calMonth');
+      const grid = document.getElementById('calGrid');
+      if (!monthEl || !grid) return;
+      const showKw = !(currentWidget && currentWidget.config && currentWidget.config.showWeekNumbers === false);
+      grid.className = 'cal-grid' + (showKw ? ' with-kw' : '');
+
+      const ref = new Date(calYear, calMonth, 1);
+      monthEl.textContent = ref.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+      const today = new Date();
+      const firstDow = (ref.getDay() + 6) % 7; // Mon=0..Sun=6
+      const startDate = new Date(calYear, calMonth, 1 - firstDow);
+
+      let html = '';
+      if (showKw) html += `<div class="cal-dow">KW</div>`;
+      ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach((d, i) => {
+        html += `<div class="cal-dow ${i >= 5 ? 'wknd' : ''}">${d}</div>`;
+      });
+
+      for (let row = 0; row < 6; row++) {
+        const weekStart = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + row * 7);
+        if (showKw) html += `<div class="cal-kw">${getISOWeek(weekStart)}</div>`;
+        for (let col = 0; col < 7; col++) {
+          const cell = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + col);
+          const isOther = cell.getMonth() !== calMonth;
+          const isToday =
+            cell.getFullYear() === today.getFullYear() &&
+            cell.getMonth() === today.getMonth() &&
+            cell.getDate() === today.getDate();
+          const cls = ['cal-day', isOther ? 'other' : '', col >= 5 ? 'wknd' : '', isToday ? 'today' : ''].filter(Boolean).join(' ');
+          html += `<div class="${cls}">${cell.getDate()}</div>`;
+        }
+      }
+      grid.innerHTML = html;
+    }
+
+    function initCalendar() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="cal-wrap">
+          <div class="cal-nav">
+            <span class="cal-month" id="calMonth"></span>
+            <div class="cal-nav-btns">
+              <button class="cal-btn" id="calPrev">‹</button>
+              <button class="cal-btn heute" id="calToday">Heute</button>
+              <button class="cal-btn" id="calNext">›</button>
+            </div>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+      `;
+      document.getElementById('calPrev').onclick = () => {
+        calMonth--;
+        if (calMonth < 0) { calMonth = 11; calYear--; }
+        renderCalendarGrid();
+      };
+      document.getElementById('calNext').onclick = () => {
+        calMonth++;
+        if (calMonth > 11) { calMonth = 0; calYear++; }
+        renderCalendarGrid();
+      };
+      document.getElementById('calToday').onclick = () => {
+        const n = new Date();
+        calYear = n.getFullYear();
+        calMonth = n.getMonth();
+        renderCalendarGrid();
+      };
+      renderCalendarGrid();
+      if (calInterval) clearInterval(calInterval);
+      calInterval = setInterval(() => { if (isWidgetVisibleNow()) renderCalendarGrid(); }, 60000);
+    }
+
+    /* ================= 7. POMODORO & STOPWATCH ================= */
+    function playGentleChime() {
+      if (currentWidget && currentWidget.config && currentWidget.config.soundEnabled === false) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const t0 = ctx.currentTime + i * 0.16;
+          gain.gain.setValueAtTime(0.001, t0);
+          gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.65);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.7);
+        });
+        setTimeout(() => { try { ctx.close(); } catch {} }, 1400);
+      } catch {}
+    }
+
+    function updatePomodoroDisplay() {
+      const digits = document.getElementById('pDigits');
+      const sub = document.getElementById('pSub');
+      const prog = document.getElementById('pProg');
+      const startBtn = document.getElementById('pStart');
+      if (!digits || !prog) return;
+      const C = 2 * Math.PI * 52;
+      if (pomoMode === 'focus') {
+        const m = String(Math.floor(pomoRemainingSec / 60)).padStart(2, '0');
+        const s = String(pomoRemainingSec % 60).padStart(2, '0');
+        digits.textContent = `${m}:${s}`;
+        sub.textContent = pomoRunning ? 'Fokus läuft' : (pomoRemainingSec === 0 ? 'Geschafft! 🎉' : 'Bereit');
+        const frac = pomoTotalSec > 0 ? pomoRemainingSec / pomoTotalSec : 0;
+        prog.setAttribute('stroke-dashoffset', String(C * (1 - frac)));
+        if (startBtn) startBtn.textContent = pomoRunning ? 'Pause' : 'Start';
+      } else {
+        const totalMs = swRunning ? swElapsedMs + (Date.now() - swStartTs) : swElapsedMs;
+        const m = String(Math.floor(totalMs / 60000)).padStart(2, '0');
+        const s = String(Math.floor((totalMs % 60000) / 1000)).padStart(2, '0');
+        const d = Math.floor((totalMs % 1000) / 100);
+        digits.textContent = `${m}:${s}.${d}`;
+        sub.textContent = swRunning ? 'Stoppuhr läuft' : 'Stoppuhr';
+        const frac = (totalMs % 60000) / 60000;
+        prog.setAttribute('stroke-dashoffset', String(C * (1 - frac)));
+        if (startBtn) startBtn.textContent = swRunning ? 'Stopp' : 'Start';
+      }
+    }
+
+    function renderPomodoroUI() {
+      const C = (2 * Math.PI * 52).toFixed(2);
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="pomo-wrap">
+          <div class="notes-tabs">
+            <button class="notes-tab ${pomoMode === 'focus' ? 'active' : ''}" id="pmFocus">Fokus</button>
+            <button class="notes-tab ${pomoMode === 'stopwatch' ? 'active' : ''}" id="pmSw">Stoppuhr</button>
+          </div>
+          <div class="pomo-ring-box">
+            <svg class="pomo-svg" viewBox="0 0 122 122">
+              <circle class="pomo-track" cx="61" cy="61" r="52"/>
+              <circle class="pomo-prog" id="pProg" cx="61" cy="61" r="52" stroke-dasharray="${C}" stroke-dashoffset="0"/>
+            </svg>
+            <div class="pomo-time-overlay">
+              <div class="pomo-digits" id="pDigits">25:00</div>
+              <div class="pomo-sub" id="pSub">Bereit</div>
+            </div>
+          </div>
+          ${pomoMode === 'focus' ? `
+            <div class="pomo-presets">
+              <button class="pomo-chip ${pomoTotalSec === 1500 ? 'active' : ''}" data-min="25">25m</button>
+              <button class="pomo-chip ${pomoTotalSec === 300 ? 'active' : ''}" data-min="5">5m</button>
+              <button class="pomo-chip ${pomoTotalSec === 900 ? 'active' : ''}" data-min="15">15m</button>
+              <input class="pomo-custom" id="pCustom" type="number" min="1" max="180" placeholder="Min" title="Eigene Minuten + Enter"/>
+            </div>
+          ` : ''}
+          <div class="pomo-controls">
+            <button class="pomo-btn primary" id="pStart">Start</button>
+            <button class="pomo-btn" id="pReset">Reset</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('pmFocus').onclick = () => { pomoMode = 'focus'; renderPomodoroUI(); };
+      document.getElementById('pmSw').onclick = () => { pomoMode = 'stopwatch'; renderPomodoroUI(); };
+
+      wBody.querySelectorAll('.pomo-chip').forEach((chip) => {
+        chip.onclick = () => {
+          if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; }
+          pomoRunning = false;
+          pomoTotalSec = Number(chip.dataset.min) * 60;
+          pomoRemainingSec = pomoTotalSec;
+          renderPomodoroUI();
+        };
+      });
+      const customInp = document.getElementById('pCustom');
+      if (customInp) {
+        customInp.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            const v = Math.max(1, Math.min(180, Number(customInp.value) || 25));
+            if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; }
+            pomoRunning = false;
+            pomoTotalSec = v * 60;
+            pomoRemainingSec = pomoTotalSec;
+            renderPomodoroUI();
+          }
+        };
+      }
+
+      document.getElementById('pStart').onclick = () => {
+        if (pomoMode === 'focus') {
+          if (pomoRunning) {
+            pomoRunning = false;
+            clearInterval(pomoTimer);
+            pomoTimer = null;
+          } else {
+            if (pomoRemainingSec <= 0) pomoRemainingSec = pomoTotalSec;
+            pomoEndTs = Date.now() + pomoRemainingSec * 1000;
+            pomoRunning = true;
+            pomoTimer = setInterval(() => {
+              pomoRemainingSec = Math.max(0, Math.ceil((pomoEndTs - Date.now()) / 1000));
+              if (pomoRemainingSec === 0) {
+                pomoRunning = false;
+                clearInterval(pomoTimer);
+                pomoTimer = null;
+                playGentleChime();
+              }
+              updatePomodoroDisplay();
+            }, 500);
+          }
+        } else {
+          if (swRunning) {
+            swElapsedMs += Date.now() - swStartTs;
+            swRunning = false;
+            clearInterval(swTimer);
+            swTimer = null;
+          } else {
+            swStartTs = Date.now();
+            swRunning = true;
+            swTimer = setInterval(updatePomodoroDisplay, 100);
+          }
+        }
+        updatePomodoroDisplay();
+      };
+
+      document.getElementById('pReset').onclick = () => {
+        if (pomoMode === 'focus') {
+          pomoRunning = false;
+          if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; }
+          pomoRemainingSec = pomoTotalSec;
+        } else {
+          swRunning = false;
+          if (swTimer) { clearInterval(swTimer); swTimer = null; }
+          swElapsedMs = 0;
+        }
+        updatePomodoroDisplay();
+      };
+
+      updatePomodoroDisplay();
+    }
+
+    function initPomodoro() {
+      renderPomodoroUI();
+    }
+
+    /* ================= 8. STORAGE ================= */
+    async function loadStorage(force = false) {
+      if (!force && !isWidgetVisibleNow()) return;
+      const list = document.getElementById('drvList');
+      if (!list) return;
+      const drives = await window.deskpulse.getDiskStats(force);
+      const warnThr = (currentWidget && currentWidget.config && currentWidget.config.warnThreshold) || 85;
+      lastStorageWarnThr = warnThr;
+      if (!Array.isArray(drives) || !drives.length) {
+        list.innerHTML = `<div style="font-size:12px; color:var(--dp-muted); text-align:center; padding:16px;">Keine Laufwerke gefunden</div>`;
+        return;
+      }
+      list.innerHTML = '';
+      for (const d of drives) {
+        const isWarn = d.percent >= warnThr;
+        const isCaution = !isWarn && d.percent >= 75;
+        const item = document.createElement('div');
+        item.className = 'drv-item';
+        item.title = `${d.letter} im Explorer öffnen`;
+        const top = document.createElement('div');
+        top.className = 'drv-top';
+        const nm = document.createElement('span');
+        nm.className = 'drv-name';
+        nm.textContent = `💾 ${d.letter} ${d.label || ''}`;
+        const pct = document.createElement('span');
+        pct.className = `drv-pct ${isWarn ? 'warn' : ''}`;
+        pct.textContent = `${d.percent}%`;
+        top.append(nm, pct);
+        const bar = document.createElement('div');
+        bar.className = 'drv-bar';
+        const fill = document.createElement('div');
+        fill.className = `drv-bar-fill ${isWarn ? 'warn' : isCaution ? 'caution' : ''}`;
+        fill.style.width = `${d.percent}%`;
+        bar.appendChild(fill);
+        const sub = document.createElement('div');
+        sub.className = 'drv-sub';
+        sub.innerHTML = `<span>${d.freeGb} GB frei</span><span>${d.usedGb} / ${d.totalGb} GB</span>`;
+        item.append(top, bar, sub);
+        item.onclick = () => window.deskpulse.openPath(d.mount || `${d.letter}\\`);
+        list.appendChild(item);
+      }
+    }
+
+    function initStorage() {
+      wBody.style.justifyContent = 'flex-start';
+      btnExtra.style.display = 'inline-grid';
+      btnExtra.textContent = '↻';
+      btnExtra.title = 'Laufwerke aktualisieren';
+      btnExtra.onclick = () => loadStorage(true);
+
+      wBody.innerHTML = `<div class="drv-list" id="drvList"><div style="font-size:12px; color:var(--dp-muted);">Lade Laufwerke...</div></div>`;
+      loadStorage(false);
+      if (storageInterval) clearInterval(storageInterval);
+      storageInterval = setInterval(() => { if (isWidgetVisibleNow()) loadStorage(true); }, 30000);
+    }
+
+    /* ================= 9. QUICK ACTIONS ================= */
+    function initQuickActions() {
+      const actions = [
+        { id: 'snip', ico: '📸', lbl: 'Screenshot', run: () => window.deskpulse.systemAction('snipping-tool') },
+        { id: 'tm', ico: '📊', lbl: 'Task-Mgr', run: () => window.deskpulse.systemAction('task-manager') },
+        { id: 'clean', ico: '✨', lbl: 'Clean Desk', run: () => window.deskpulse.toggleFencesVisible() },
+        { id: 'cc', ico: '🎛️', lbl: 'Kontrollfeld', run: () => window.deskpulse.toggleControlCenter() },
+        { id: 'bin', ico: '🗑️', lbl: 'Papierkorb', run: () => window.deskpulse.systemAction('recycle-bin') },
+        { id: 'calc', ico: '🧮', lbl: 'Rechner', run: () => window.deskpulse.systemAction('calculator') },
+        { id: 'lock', ico: '🔒', lbl: 'Sperren', run: () => window.deskpulse.systemAction('lock-pc') },
+        { id: 'studio', ico: '⚡', lbl: 'Studio', run: () => window.deskpulse.openStudio('dashboard') }
+      ];
+      wBody.innerHTML = `<div class="qa-grid" id="qaGrid"></div>`;
+      const grid = document.getElementById('qaGrid');
+      for (const a of actions) {
+        const btn = document.createElement('button');
+        btn.className = 'qa-tile';
+        btn.dataset.qa = a.id;
+        btn.innerHTML = `<span class="qa-ico">${a.ico}</span><span class="qa-lbl">${a.lbl}</span>`;
+        btn.onclick = a.run;
+        grid.appendChild(btn);
+      }
+      updateQuickActionsState();
+    }
+
+    function updateQuickActionsState() {
+      const cleanTile = document.querySelector('[data-qa="clean"]');
+      if (cleanTile && currentState) {
+        cleanTile.classList.toggle('active', !currentState.settings.fencesVisible);
+      }
+    }
+
+    /* ================= 10. CLIPBOARD HISTORY ================= */
+    function formatClipTime(ts) {
+      const diffSec = Math.max(0, Math.floor((Date.now() - Number(ts || 0)) / 1000));
+      if (diffSec < 15) return 'Gerade eben';
+      if (diffSec < 60) return `vor ${diffSec}s`;
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `vor ${mins}m`;
+      return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderClipboardUI() {
+      const list = document.getElementById('clipList');
+      const countEl = document.getElementById('clipCount');
+      if (!list) return;
+      if (countEl) countEl.textContent = `${clipboardItems.length} / 15 Einträge`;
+      if (!clipboardItems.length) {
+        list.innerHTML = `<div class="clip-empty"><span style="font-size:22px;">📋</span><strong>Zwischenablage ist leer</strong><span>Kopiere Text mit Strg+C – er erscheint sofort hier.</span></div>`;
+        return;
+      }
+      list.innerHTML = '';
+      for (const item of clipboardItems) {
+        const isCopied = copiedClipId === item.id;
+        const row = document.createElement('div');
+        row.className = 'clip-item' + (item.pinned ? ' pinned' : '') + (isCopied ? ' copied' : '');
+        row.title = 'Klicken zum Kopieren';
+        const main = document.createElement('div');
+        main.className = 'clip-main';
+        const txt = document.createElement('div');
+        txt.className = 'clip-text';
+        txt.textContent = item.text.replace(/\s+/g, ' ').trim();
+        const meta = document.createElement('div');
+        meta.className = 'clip-meta';
+        if (isCopied) meta.innerHTML = `<span class="clip-copied-tag">Kopiert ✓</span>`;
+        else meta.textContent = `${formatClipTime(item.ts)} · ${item.text.length} Zeichen`;
+        main.append(txt, meta);
+
+        const acts = document.createElement('div');
+        acts.className = 'clip-acts';
+        const pinBtn = document.createElement('button');
+        pinBtn.className = 'clip-act-btn' + (item.pinned ? ' pinned' : '');
+        pinBtn.textContent = '📌';
+        pinBtn.title = item.pinned ? 'Lösen' : 'Anpinnen';
+        pinBtn.onclick = (e) => { e.stopPropagation(); window.deskpulse.pinClipboardItem(item.id); };
+        const delBtn = document.createElement('button');
+        delBtn.className = 'clip-act-btn del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Entfernen';
+        delBtn.onclick = (e) => { e.stopPropagation(); window.deskpulse.deleteClipboardItem(item.id); };
+        acts.append(pinBtn, delBtn);
+        row.append(main, acts);
+
+        row.onclick = async () => {
+          await window.deskpulse.copyClipboardItem(item.id);
+          copiedClipId = item.id;
+          renderClipboardUI();
+          if (copiedClipTimer) clearTimeout(copiedClipTimer);
+          copiedClipTimer = setTimeout(() => { copiedClipId = null; renderClipboardUI(); }, 1200);
+        };
+        list.appendChild(row);
+      }
+    }
+
+    function initClipboard() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="clip-wrap">
+          <div class="clip-list" id="clipList"></div>
+          <div class="clip-footer">
+            <span id="clipCount">0 / 15 Einträge</span>
+            <button class="clip-clear-btn" id="clipClear">Verlauf leeren</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('clipClear').onclick = () => window.deskpulse.clearClipboardHistory();
+      window.deskpulse.getClipboardHistory().then((items) => {
+        clipboardItems = Array.isArray(items) ? items : [];
+        renderClipboardUI();
+      });
+    }
+
+    /* ================= 11. GAMING PING & NETWORK ================= */
+    function buildScaledSpark(values, maxVal, width = 240, height = 30) {
+      if (!values.length) return { line: '', area: '', lastX: width - 4, lastY: height };
+      const cap = Math.max(1, maxVal);
+      const padL = 2;
+      const padR = 4;
+      const usableW = Math.max(10, width - padL - padR);
+      const step = usableW / Math.max(1, values.length - 1);
+      const pts = values.map((v, i) => {
+        const norm = Math.min(1, Math.max(0, Number(v) || 0) / cap);
+        return [+(padL + i * step).toFixed(1), +(height - 3 - norm * (height - 6)).toFixed(1)];
+      });
+      const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+      const last = pts[pts.length - 1];
+      return { line, area: `${line} L${last[0]},${height} L${padL},${height} Z`, lastX: last[0], lastY: last[1] };
+    }
+
+    function pingTier(ms) {
+      if (ms === null || ms === undefined) return { cls: 'bad', color: '#ef4444' };
+      if (ms < 40) return { cls: '', color: '#10b981' };
+      if (ms <= 90) return { cls: 'warn', color: '#f59e0b' };
+      return { cls: 'bad', color: '#ef4444' };
+    }
+
+    function initNetPing() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="np-wrap">
+          <div class="np-hero">
+            <div class="np-badge" id="npBadge"><strong id="npPingVal">--</strong><span id="npPingUnit">ms</span></div>
+            <div class="np-hero-meta">
+              <div class="np-targets">
+                <span class="np-pill">1.1.1.1 <strong id="npCf">--</strong></span>
+                <span class="np-pill">8.8.8.8 <strong id="npGg">--</strong></span>
+              </div>
+              <div class="np-loss" id="npLoss">● 0% Loss · ±0 ms Jitter</div>
+            </div>
+          </div>
+          <div class="np-card">
+            <div class="np-card-head">
+              <span id="npNic" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Netzwerk</span>
+              <div class="np-speeds"><span class="np-dl" id="npDl">⬇ 0 B/s</span><span class="np-ul" id="npUl">⬆ 0 B/s</span></div>
+            </div>
+            <svg class="np-spark" viewBox="0 0 240 30" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gNpDl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.38"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/></linearGradient>
+                <linearGradient id="gNpUl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a855f7" stop-opacity="0.30"/><stop offset="100%" stop-color="#a855f7" stop-opacity="0.02"/></linearGradient>
+              </defs>
+              <path id="npDlArea" fill="url(#gNpDl)"/><path id="npUlArea" fill="url(#gNpUl)"/>
+              <path id="npDlLine" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round"/>
+              <path id="npUlLine" fill="none" stroke="#a855f7" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="np-card">
+            <div class="np-card-head"><span>Ping-Verlauf</span><span id="npPingStats">Min -- · Ø -- · Max --</span></div>
+            <svg class="np-spark" viewBox="0 0 240 30" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="gNpPing" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" id="npPingGradTop" stop-color="#10b981" stop-opacity="0.4"/><stop offset="100%" id="npPingGradBot" stop-color="#10b981" stop-opacity="0.02"/></linearGradient>
+              </defs>
+              <path id="npPingArea" fill="url(#gNpPing)"/>
+              <path id="npPingLine" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
+              <circle id="npPingDot" cx="240" cy="26" r="2.6" fill="#10b981"/>
+            </svg>
+          </div>
+        </div>
+      `;
+      const poll = async () => {
+        if (!isWidgetVisibleNow()) return;
+        try {
+          const st = await window.deskpulse.getNetPingStats();
+          if (!st) return;
+          const dl = Number(st.downBps) || 0;
+          const ul = Number(st.upBps) || 0;
+          const pMs = typeof st.pingMs === 'number' ? st.pingMs : null;
+          if (!npDownHist.length) npDownHist = Array(30).fill(dl);
+          else { npDownHist.push(dl); if (npDownHist.length > 30) npDownHist.shift(); }
+          if (!npUpHist.length) npUpHist = Array(30).fill(ul);
+          else { npUpHist.push(ul); if (npUpHist.length > 30) npUpHist.shift(); }
+          if (pMs !== null) {
+            if (!npPingHist.length) npPingHist = Array(30).fill(pMs);
+            else { npPingHist.push(pMs); if (npPingHist.length > 30) npPingHist.shift(); }
+          }
+
+          const badge = document.getElementById('npBadge');
+          const pingVal = document.getElementById('npPingVal');
+          const pingUnit = document.getElementById('npPingUnit');
+          if (!badge || !pingVal) return;
+          const tier = pingTier(pMs);
+          badge.className = 'np-badge' + (tier.cls ? ` ${tier.cls}` : '');
+          pingVal.textContent = pMs !== null ? String(pMs) : 'OFF';
+          if (pingUnit) pingUnit.style.display = pMs !== null ? 'inline' : 'none';
+          document.getElementById('npCf').textContent = st.cloudflareMs !== null ? `${st.cloudflareMs}ms` : 'Timeout';
+          document.getElementById('npGg').textContent = st.googleMs !== null ? `${st.googleMs}ms` : 'Timeout';
+          const lossEl = document.getElementById('npLoss');
+          const loss = Number(st.packetLossPct) || 0;
+          lossEl.className = 'np-loss' + (loss >= 10 ? ' bad' : loss > 0 ? ' warn' : '');
+          lossEl.textContent = `● ${loss}% Loss · ±${st.jitterMs || 0} ms Jitter`;
+          document.getElementById('npNic').textContent = st.nicName || 'Netzwerk';
+          document.getElementById('npDl').textContent = `⬇ ${formatSpeed(dl)}`;
+          document.getElementById('npUl').textContent = `⬆ ${formatSpeed(ul)}`;
+
+          const maxBw = Math.max(10240, ...npDownHist, ...npUpHist);
+          const dlSpark = buildScaledSpark(npDownHist, maxBw, 240, 30);
+          const ulSpark = buildScaledSpark(npUpHist, maxBw, 240, 30);
+          document.getElementById('npDlLine').setAttribute('d', dlSpark.line);
+          document.getElementById('npDlArea').setAttribute('d', dlSpark.area);
+          document.getElementById('npUlLine').setAttribute('d', ulSpark.line);
+          document.getElementById('npUlArea').setAttribute('d', ulSpark.area);
+
+          const validPings = npPingHist.filter((v) => v > 0);
+          const pSpark = buildScaledSpark(npPingHist, Math.max(60, ...validPings, 1), 240, 30);
+          document.getElementById('npPingLine').setAttribute('d', pSpark.line);
+          document.getElementById('npPingLine').setAttribute('stroke', tier.color);
+          document.getElementById('npPingArea').setAttribute('d', pSpark.area);
+          document.getElementById('npPingGradTop').setAttribute('stop-color', tier.color);
+          document.getElementById('npPingGradBot').setAttribute('stop-color', tier.color);
+          document.getElementById('npPingDot').setAttribute('cx', String(pSpark.lastX));
+          document.getElementById('npPingDot').setAttribute('cy', String(pSpark.lastY));
+          document.getElementById('npPingDot').setAttribute('fill', tier.color);
+          if (validPings.length) {
+            const minP = Math.min(...validPings), maxP = Math.max(...validPings);
+            const avgP = Math.round(validPings.reduce((a, b) => a + b, 0) / validPings.length);
+            document.getElementById('npPingStats').textContent = `Min ${minP} · Ø ${avgP} · Max ${maxP} ms`;
+          } else {
+            document.getElementById('npPingStats').textContent = 'Min -- · Ø -- · Max --';
+          }
+        } catch {}
+      };
+      poll();
+      if (netPingInterval) clearInterval(netPingInterval);
+      netPingInterval = setInterval(poll, 2000);
+    }
+
+    /* ================= 12. AI ASSISTANT & SORTER ================= */
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatAiText(text) {
+      return escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\r?\n/g, '<br>');
+    }
+
+    function getAiModeMeta(res) {
+      const m = String((res && res.mode) || '').toLowerCase();
+      const p = String((res && res.provider) || '').toLowerCase();
+      if (m === 'disabled') return { label: 'Deaktiviert', cls: 'disabled' };
+      if (m === 'gemini' || (m !== 'local' && p === 'gemini')) return { label: 'Gemini', cls: 'gemini' };
+      if (m === 'openai' || (m !== 'local' && p === 'openai')) return { label: 'OpenAI', cls: 'openai' };
+      return { label: 'Lokal', cls: '' };
+    }
+
+    function renderAiStage() {
+      const stage = document.getElementById('aiStage');
+      const btnSort = document.getElementById('aiBtnSort');
+      const btnClip = document.getElementById('aiBtnClip');
+      const btnCtx = document.getElementById('aiBtnCtx');
+      const sendBtn = document.getElementById('aiSend');
+      if (!stage) return;
+
+      if (btnSort) btnSort.classList.toggle('active', aiViewMode === 'sort');
+      if (btnCtx) btnCtx.classList.toggle('active', aiViewMode === 'context');
+      if (btnClip) btnClip.classList.toggle('active', false);
+      if (sendBtn) sendBtn.disabled = aiLoading;
+
+      if (aiLoading) {
+        stage.innerHTML = `<div class="ai-welcome"><span style="font-size:18px;">✨</span><strong>KI verarbeitet Anfrage…</strong><span>Einen kurzen Moment bitte.</span></div>`;
+        return;
+      }
+
+      if (aiViewMode === 'sort') {
+        if (aiSortAppliedCount !== null) {
+          stage.innerHTML = `
+            <div class="ai-sort-card">
+              <div class="ai-sort-title"><span>✅ Sortierung abgeschlossen</span></div>
+              <div style="font-size:11px; color:var(--dp-muted);">${aiSortAppliedCount} ${aiSortAppliedCount === 1 ? 'Element wurde' : 'Elemente wurden'} automatisch in Kacheln eingeordnet.</div>
+            </div>
+          `;
+          return;
+        }
+        const suggestions = (aiSortPlan && Array.isArray(aiSortPlan.suggestions)) ? aiSortPlan.suggestions : [];
+        const byCat = (aiSortPlan && aiSortPlan.summary && aiSortPlan.summary.byCategory) || {};
+        if (!suggestions.length) {
+          stage.innerHTML = `
+            <div class="ai-sort-card">
+              <div class="ai-sort-title"><span>✨ Desktop ist aufgeräumt</span></div>
+              <div style="font-size:11px; color:var(--dp-muted);">Keine unsortierten Desktop-Elemente gefunden. Alle Dateien sind bereits in Kacheln organisiert.</div>
+            </div>
+          `;
+          return;
+        }
+        const catChips = Object.entries(byCat)
+          .filter(([, count]) => count > 0)
+          .map(([cat, count]) => `<span class="ai-sort-chip">${escapeHtml(cat)}: ${count}</span>`)
+          .join('');
+        const previewRows = suggestions.slice(0, 4).map((s) => {
+          const nm = (s.item && s.item.name) || 'Element';
+          const target = s.targetFenceTitle || s.category || 'Kachel';
+          return `<div class="ai-sort-row"><strong>${escapeHtml(nm)}</strong><span>→ ${escapeHtml(target)}${s.isNewFence ? ' (Neu)' : ''}</span></div>`;
+        }).join('');
+        const moreText = suggestions.length > 4 ? `<div style="font-size:10px; color:var(--dp-muted); text-align:center;">+ ${suggestions.length - 4} weitere Elemente</div>` : '';
+        stage.innerHTML = `
+          <div class="ai-sort-card">
+            <div class="ai-sort-title">
+              <span>✨ ${suggestions.length} unsortierte ${suggestions.length === 1 ? 'Datei' : 'Dateien'}</span>
+            </div>
+            ${catChips ? `<div class="ai-sort-chips">${catChips}</div>` : ''}
+            <div class="ai-sort-preview">${previewRows}${moreText}</div>
+            <button class="ai-primary-btn" id="aiApplySort">✨ Jetzt in Kacheln sortieren</button>
+          </div>
+        `;
+        const applyBtn = document.getElementById('aiApplySort');
+        if (applyBtn) {
+          applyBtn.onclick = async () => {
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'Sortiere…';
+            try {
+              const res = await window.deskpulse.aiApplySortPlan(suggestions);
+              aiSortAppliedCount = (res && typeof res.moved === 'number') ? res.moved : suggestions.length;
+              aiSortPlan = null;
+              renderAiStage();
+            } catch {
+              applyBtn.disabled = false;
+              applyBtn.textContent = '✨ Jetzt in Kacheln sortieren';
+            }
+          };
+        }
+        return;
+      }
+
+      if (aiViewMode === 'context') {
+        const items = (aiContextData && Array.isArray(aiContextData.suggestions)) ? aiContextData.suggestions : [];
+        const label = (aiContextData && aiContextData.label) || 'Kontext-Apps';
+        stage.innerHTML = `
+          <div class="ai-ctx-head">
+            <span>⚡ ${escapeHtml(label)}</span>
+            <span style="font-weight:500;">${items.length} Vorschläge</span>
+          </div>
+          <div class="ai-ctx-grid" id="aiCtxGrid"></div>
+        `;
+        const grid = document.getElementById('aiCtxGrid');
+        if (!grid) return;
+        for (const item of items) {
+          const btn = document.createElement('button');
+          btn.className = 'ai-ctx-item';
+          btn.title = `${item.name}${item.reason ? ' · ' + item.reason : ''}`;
+          const ico = document.createElement('span');
+          ico.className = 'ai-ctx-ico';
+          ico.textContent = item.isDirectory ? '📁' : '🚀';
+          const meta = document.createElement('span');
+          meta.className = 'ai-ctx-meta';
+          const nm = document.createElement('span');
+          nm.className = 'ai-ctx-name';
+          nm.textContent = item.name || 'App';
+          const rs = document.createElement('span');
+          rs.className = 'ai-ctx-reason';
+          rs.textContent = item.reason || item.fenceTitle || 'Schnellstart';
+          meta.append(nm, rs);
+          btn.append(ico, meta);
+          btn.onclick = () => {
+            if (item.path) window.deskpulse.openPath(item.path);
+          };
+          grid.appendChild(btn);
+          if (item.path && !item.path.startsWith('ms-') && window.deskpulse.getIcon) {
+            window.deskpulse.getIcon(item.path).then((dataUrl) => {
+              if (dataUrl && ico.isConnected) {
+                ico.innerHTML = `<img src="${dataUrl}" alt="" />`;
+              }
+            }).catch(() => {});
+          }
+        }
+        return;
+      }
+
+      if (aiViewMode === 'answer' && aiLastAnswer) {
+        const badge = getAiModeMeta(aiLastAnswer);
+        const answerText = String(aiLastAnswer.answer || 'Keine Antwort erhalten.');
+        stage.innerHTML = `
+          <div class="ai-bubble">
+            <div class="ai-bubble-head">
+              <span class="ai-mode-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
+              <button class="ai-copy-btn" id="aiCopyAns">📋 Kopieren</button>
+            </div>
+            <div class="ai-answer-text">${formatAiText(answerText)}</div>
+          </div>
+        `;
+        const copyBtn = document.getElementById('aiCopyAns');
+        if (copyBtn) {
+          copyBtn.onclick = async () => {
+            try {
+              if (window.deskpulse.copyToClipboard) await window.deskpulse.copyToClipboard(answerText);
+              else if (navigator.clipboard) await navigator.clipboard.writeText(answerText);
+            } catch {}
+            copyBtn.textContent = '✓ Kopiert';
+            copyBtn.classList.add('copied');
+            if (aiCopiedTimer) clearTimeout(aiCopiedTimer);
+            aiCopiedTimer = setTimeout(() => {
+              if (copyBtn.isConnected) {
+                copyBtn.textContent = '📋 Kopieren';
+                copyBtn.classList.remove('copied');
+              }
+            }, 1300);
+          };
+        }
+        return;
+      }
+
+      stage.innerHTML = `
+        <div class="ai-welcome">
+          <span style="font-size:20px;">✨</span>
+          <strong>DeskPulse KI bereit</strong>
+          <span>Stell eine Frage, analysiere die Ablage oder sortiere deinen Desktop mit 1 Klick.</span>
+        </div>
+      `;
+    }
+
+    async function askAiPrompt(promptText) {
+      const q = String(promptText || '').trim();
+      if (!q || aiLoading) return;
+      aiLoading = true;
+      aiViewMode = 'answer';
+      renderAiStage();
+      try {
+        aiLastAnswer = await window.deskpulse.aiAsk(q);
+      } catch (err) {
+        aiLastAnswer = { ok: false, mode: 'local', answer: `Fehler bei der Anfrage: ${(err && err.message) || 'Unbekannt'}` };
+      } finally {
+        aiLoading = false;
+        renderAiStage();
+      }
+    }
+
+    function initAiAssistant() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="ai-wrap">
+          <div class="ai-input-row">
+            <input class="ai-input" id="aiPrompt" placeholder="Frag die KI oder tippe Befehl…" />
+            <button class="ai-send-btn" id="aiSend" title="Senden (Enter)">➤</button>
+          </div>
+          <div class="ai-pills">
+            <button class="ai-pill" id="aiBtnSort">✨ Desktop sortieren</button>
+            <button class="ai-pill" id="aiBtnClip">📋 Ablage prüfen</button>
+            <button class="ai-pill" id="aiBtnCtx">⚡ Kontext-Apps</button>
+          </div>
+          <div class="ai-stage" id="aiStage"></div>
+        </div>
+      `;
+
+      const inp = document.getElementById('aiPrompt');
+      const submit = () => {
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        askAiPrompt(val);
+      };
+      document.getElementById('aiSend').onclick = submit;
+      inp.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submit();
+        }
+      };
+
+      document.getElementById('aiBtnSort').onclick = async () => {
+        if (aiLoading) return;
+        aiLoading = true;
+        aiSortAppliedCount = null;
+        aiViewMode = 'sort';
+        renderAiStage();
+        try {
+          aiSortPlan = await window.deskpulse.aiClassifyDesktop();
+        } catch {
+          aiSortPlan = { suggestions: [], summary: { total: 0, byCategory: {} } };
+        } finally {
+          aiLoading = false;
+          renderAiStage();
+        }
+      };
+
+      document.getElementById('aiBtnClip').onclick = async () => {
+        if (aiLoading) return;
+        let clip = '';
+        try {
+          const hist = await window.deskpulse.getClipboardHistory();
+          if (Array.isArray(hist) && hist.length && hist[0].text) {
+            clip = String(hist[0].text).trim();
+          }
+        } catch {}
+        const prompt = clip ? `Zusammenfassen: ${clip.slice(0, 1200)}` : 'Zusammenfassen: Zwischenablage';
+        askAiPrompt(prompt);
+      };
+
+      document.getElementById('aiBtnCtx').onclick = async () => {
+        if (aiLoading) return;
+        if (aiViewMode === 'context') {
+          aiViewMode = aiLastAnswer ? 'answer' : 'welcome';
+          renderAiStage();
+          return;
+        }
+        aiLoading = true;
+        aiViewMode = 'context';
+        renderAiStage();
+        try {
+          aiContextData = await window.deskpulse.aiGetContextSuggestions();
+        } catch {
+          aiContextData = { label: 'Kontext-Apps', suggestions: [] };
+        } finally {
+          aiLoading = false;
+          renderAiStage();
+        }
+      };
+
+      renderAiStage();
+    }
+
+    /* ================= 13. PHONE SYNC & QR ================= */
+    function phoneEventIcon(type) {
+      switch (type) {
+        case 'connect': return '📱';
+        case 'clipboard-in': return '📋';
+        case 'file-in': return '📥';
+        case 'file-out':
+        case 'share': return '📤';
+        case 'ring': return '🔔';
+        case 'remote': return '🎵';
+        case 'action': return '⚡';
+        case 'notify': return '💬';
+        case 'security': return '🔑';
+        default: return '●';
+      }
+    }
+
+    function flashPhoneFeedback(key, text) {
+      phoneSyncActionFeedback = { key, text };
+      renderPhoneSyncUI();
+      if (phoneSyncFeedbackTimer) clearTimeout(phoneSyncFeedbackTimer);
+      phoneSyncFeedbackTimer = setTimeout(() => {
+        phoneSyncActionFeedback = { key: '', text: '' };
+        if (currentWidget && currentWidget.type === 'phone-sync') renderPhoneSyncUI();
+      }, 1500);
+    }
+
+    function renderPhoneSyncUI() {
+      const wrap = document.getElementById('psWrap');
+      if (!wrap) return;
+      const st = phoneSyncStatus;
+
+      if (!st || !st.running) {
+        wrap.innerHTML = `
+          <div class="ps-empty">
+            <div class="ps-empty-ico">📱</div>
+            <div class="ps-empty-title">Smartphone-Sync pausiert</div>
+            <div class="ps-empty-sub">Starte den lokalen WLAN-Sync und scanne den QR-Code mit deinem Handy.</div>
+            <button class="ai-primary-btn" id="psStartBtn" ${phoneSyncStarting ? 'disabled' : ''}>
+              ${phoneSyncStarting ? '⏳ Starte Server…' : '📱 Phone-Sync starten'}
+            </button>
+          </div>
+        `;
+        const startBtn = document.getElementById('psStartBtn');
+        if (startBtn) {
+          startBtn.onclick = async () => {
+            if (phoneSyncStarting) return;
+            phoneSyncStarting = true;
+            renderPhoneSyncUI();
+            try {
+              const next = await window.deskpulse.phoneSyncStart();
+              if (next) phoneSyncStatus = next;
+            } catch {} finally {
+              phoneSyncStarting = false;
+              renderPhoneSyncUI();
+            }
+          };
+        }
+        return;
+      }
+
+      const devices = Array.isArray(st.connectedDevices) ? st.connectedDevices : [];
+      const onlineCount = devices.filter((d) => d.online).length;
+      const batt = st.lastPhoneBattery;
+      const battHtml = (batt && typeof batt.level === 'number')
+        ? `<span class="ps-pill batt ${batt.level <= 20 && !batt.charging ? 'low' : ''}" title="${escapeHtml(batt.deviceName || 'Smartphone')}">${batt.charging ? '⚡' : '🔋'} ${batt.level}%</span>`
+        : '';
+      const displayUrl = st.url || (st.ip && st.port ? `http://${st.ip}:${st.port}` : '');
+      const shortUrl = st.ip && st.port ? `http://${st.ip}:${st.port}` : displayUrl;
+      const tokenCode = st.token || '------';
+      const safeQr = (typeof st.qrSvg === 'string' && st.qrSvg.trim().startsWith('<svg')) ? st.qrSvg : '<span style="color:#0f172a;font-size:10px;font-weight:700;">QR</span>';
+      const events = (Array.isArray(st.recentEvents) ? st.recentEvents : []).slice(0, 3);
+      const fb = phoneSyncActionFeedback;
+
+      wrap.innerHTML = `
+        <div class="ps-hero">
+          <div class="ps-qr-box" title="Mit Smartphone-Kamera scannen">${safeQr}</div>
+          <div class="ps-info">
+            <div class="ps-badges">
+              <span class="ps-pill ${onlineCount > 0 ? 'online' : ''}">● ${onlineCount} verbunden</span>
+              ${battHtml}
+            </div>
+            <div class="ps-code-row" id="psCodeCopy" title="6-stelligen Kopplungs-Code kopieren">
+              <span class="ps-code-lbl">Code</span>
+              <span class="ps-code-val">${fb.key === 'code' ? 'KOPIERT' : escapeHtml(tokenCode)}</span>
+            </div>
+            <div class="ps-url-row">
+              <span class="ps-url-txt" title="${escapeHtml(displayUrl)}">${escapeHtml(shortUrl)}</span>
+              <button class="ps-url-copy ${fb.key === 'url' ? 'copied' : ''}" id="psCopyUrl" title="LAN-URL kopieren">
+                ${fb.key === 'url' ? '✓' : '📋'}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="ps-actions">
+          <button class="ps-act-btn ${fb.key === 'ring' ? 'ok' : ''}" id="psRing" title="Handy anklingeln">
+            <span>🔔</span><span>${fb.key === 'ring' ? escapeHtml(fb.text) : 'Anklingeln'}</span>
+          </button>
+          <button class="ps-act-btn ${fb.key === 'file' ? 'ok' : ''}" id="psShare" title="Datei an Smartphone senden">
+            <span>📤</span><span>${fb.key === 'file' ? escapeHtml(fb.text) : 'Datei senden'}</span>
+          </button>
+          <button class="ps-act-btn ${fb.key === 'clip' ? 'ok' : ''}" id="psPushClip" title="PC-Zwischenablage senden">
+            <span>📋</span><span>${fb.key === 'clip' ? escapeHtml(fb.text) : 'Ablage'}</span>
+          </button>
+        </div>
+        <div class="ps-events-wrap">
+          <div class="ps-events-head"><span>Letzte Sync-Events</span><span>${st.sharedFilesCount ? `${st.sharedFilesCount} geteilt` : 'LAN aktiv'}</span></div>
+          <div class="ps-events" id="psEvents">
+            ${
+              events.length
+                ? events.map((ev) => `
+                  <div class="ps-ev">
+                    <span class="ps-ev-ico">${phoneEventIcon(ev.type)}</span>
+                    <span class="ps-ev-txt">${escapeHtml(ev.title || 'Event')}${ev.detail ? `<small>· ${escapeHtml(ev.detail)}</small>` : ''}</span>
+                    <span class="ps-ev-time">${formatClipTime(ev.timestamp)}</span>
+                  </div>
+                `).join('')
+                : `<div class="ps-ev"><span class="ps-ev-ico">✨</span><span class="ps-ev-txt" style="color:var(--dp-muted);">Scanne den QR-Code im gleichen WLAN.</span></div>`
+            }
+          </div>
+        </div>
+      `;
+
+      const copyUrlBtn = document.getElementById('psCopyUrl');
+      if (copyUrlBtn) {
+        copyUrlBtn.onclick = async () => {
+          if (!displayUrl) return;
+          try { await window.deskpulse.copyToClipboard(displayUrl); } catch {}
+          flashPhoneFeedback('url', 'Kopiert');
+        };
+      }
+      const codeRow = document.getElementById('psCodeCopy');
+      if (codeRow) {
+        codeRow.onclick = async () => {
+          if (!st.token) return;
+          try { await window.deskpulse.copyToClipboard(st.token); } catch {}
+          flashPhoneFeedback('code', 'Kopiert');
+        };
+      }
+      const ringBtn = document.getElementById('psRing');
+      if (ringBtn) {
+        ringBtn.onclick = async () => {
+          try {
+            const res = await window.deskpulse.phoneSyncRingPhone();
+            const n = (res && res.clientsNotified) || 0;
+            flashPhoneFeedback('ring', n > 0 ? 'Klingelt!' : 'Kein Gerät');
+          } catch {
+            flashPhoneFeedback('ring', 'Fehler');
+          }
+        };
+      }
+      const shareBtn = document.getElementById('psShare');
+      if (shareBtn) {
+        shareBtn.onclick = async () => {
+          try {
+            const res = await window.deskpulse.phoneSyncPickShareFile();
+            if (res && res.ok) {
+              if (res.status) phoneSyncStatus = res.status;
+              flashPhoneFeedback('file', 'Geteilt ✓');
+            }
+          } catch {}
+        };
+      }
+      const clipBtn = document.getElementById('psPushClip');
+      if (clipBtn) {
+        clipBtn.onclick = async () => {
+          try {
+            const res = await window.deskpulse.phoneSyncPushClipboard();
+            flashPhoneFeedback('clip', (res && res.ok) ? 'Gesendet ✓' : 'Fehler');
+          } catch {
+            flashPhoneFeedback('clip', 'Fehler');
+          }
+        };
+      }
+    }
+
+    function initPhoneSync() {
+      wBody.style.justifyContent = 'flex-start';
+      btnExtra.style.display = 'inline-grid';
+      btnExtra.textContent = '↻';
+      btnExtra.title = 'Phone-Sync-Status aktualisieren';
+      btnExtra.onclick = async () => {
+        btnExtra.classList.add('spin');
+        try {
+          phoneSyncStatus = await window.deskpulse.phoneSyncGetStatus();
+        } catch {} finally {
+          btnExtra.classList.remove('spin');
+          renderPhoneSyncUI();
+        }
+      };
+
+      wBody.innerHTML = `<div class="ps-wrap" id="psWrap"></div>`;
+      window.deskpulse.phoneSyncGetStatus().then((st) => {
+        phoneSyncStatus = st;
+        renderPhoneSyncUI();
+      }).catch(() => renderPhoneSyncUI());
+    }
+
+    /* ================= 14. SCREENSHOT & CLIP HUB ================= */
+    function isVideoCapture(item) {
+      if (!item) return false;
+      if (item.kind === 'video') return true;
+      return /\.(mp4|mkv|webm)$/i.test(String(item.name || item.path || ''));
+    }
+
+    function normalizeScreenshotPayload(payload) {
+      if (Array.isArray(payload)) return payload;
+      if (payload && Array.isArray(payload.items)) return payload.items;
+      return [];
+    }
+
+    function formatCaptureSize(item) {
+      if (typeof item.sizeMb === 'number' && Number.isFinite(item.sizeMb)) {
+        if (item.sizeMb >= 1) return `${item.sizeMb.toFixed(1)} MB`;
+        return `${Math.max(1, Math.round(item.sizeMb * 1024))} KB`;
+      }
+      if (typeof item.size === 'number' && item.size > 0) {
+        if (item.size >= 1048576) return `${(item.size / 1048576).toFixed(1)} MB`;
+        return `${Math.max(1, Math.round(item.size / 1024))} KB`;
+      }
+      return '';
+    }
+
+    function renderScreenshotGrid() {
+      const grid = document.getElementById('shGrid');
+      const refreshBtn = document.getElementById('shRefresh');
+      if (!grid) return;
+      if (refreshBtn) refreshBtn.classList.toggle('spin', screenshotLoading);
+
+      wBody.querySelectorAll('.sh-pill').forEach((p) => {
+        p.classList.toggle('active', p.dataset.filter === screenshotFilter);
+      });
+
+      const filtered = screenshotItems.filter((item) => {
+        const vid = isVideoCapture(item);
+        if (screenshotFilter === 'image') return !vid;
+        if (screenshotFilter === 'video') return vid;
+        return true;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="sh-empty">
+            <span style="font-size:22px;">${screenshotFilter === 'video' ? '🎬' : '🖼️'}</span>
+            <strong>${screenshotLoading ? 'Suche Aufnahmen…' : 'Keine Aufnahmen gefunden'}</strong>
+            <span>${screenshotFilter === 'video' ? 'NVIDIA- & Xbox-Clips erscheinen automatisch hier.' : 'Mache einen Screenshot (Win+Druck) – er erscheint live hier.'}</span>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = '';
+      for (const item of filtered) {
+        const vid = isVideoCapture(item);
+        const thumbUrl = item.thumbnailDataUrl || item.thumb || '';
+        const isCopied = copiedShotPath === item.path;
+        const sizeLabel = formatCaptureSize(item);
+        const extLabel = String(item.ext || (item.name && item.name.split('.').pop()) || (vid ? 'MP4' : 'PNG')).toUpperCase();
+        const videoTagText = [item.duration || extLabel, sizeLabel].filter(Boolean).join(' · ');
+
+        const card = document.createElement('div');
+        card.className = 'sh-card';
+        card.draggable = true;
+        card.title = `${item.name || ''}\nKlicken zum Öffnen · Ziehen für Discord/Browser`;
+
+        card.addEventListener('dragstart', (e) => {
+          e.preventDefault();
+          if (item.path) window.deskpulse.shelfStartDrag(item.path);
+        });
+        card.onclick = () => {
+          if (item.path) window.deskpulse.openPath(item.path);
+        };
+
+        const thumb = document.createElement('div');
+        thumb.className = 'sh-thumb';
+        if (thumbUrl) {
+          const img = document.createElement('img');
+          img.src = thumbUrl;
+          img.alt = item.name || '';
+          img.draggable = false;
+          thumb.appendChild(img);
+        } else {
+          const bg = document.createElement('div');
+          bg.className = 'sh-video-bg';
+          if (!vid) {
+            bg.innerHTML = '<span style="font-size:20px;opacity:0.8;">🖼️</span>';
+          }
+          thumb.appendChild(bg);
+        }
+
+        if (vid) {
+          const play = document.createElement('div');
+          play.className = 'sh-play-badge';
+          play.textContent = '▶';
+          thumb.appendChild(play);
+          if (videoTagText) {
+            const tag = document.createElement('span');
+            tag.className = 'sh-video-tag';
+            tag.textContent = videoTagText;
+            thumb.appendChild(tag);
+          }
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'sh-overlay';
+
+        const primaryAct = document.createElement('button');
+        primaryAct.className = 'sh-act';
+        if (vid) {
+          primaryAct.textContent = '▶';
+          primaryAct.title = 'Video öffnen';
+          primaryAct.onclick = (e) => {
+            e.stopPropagation();
+            if (item.path) window.deskpulse.openPath(item.path);
+          };
+        } else {
+          primaryAct.textContent = '📋';
+          primaryAct.title = 'Bild in Zwischenablage kopieren';
+          primaryAct.onclick = async (e) => {
+            e.stopPropagation();
+            if (!item.path) return;
+            try {
+              const res = await window.deskpulse.screenshotsCopyImage(item.path);
+              if (!res || res.ok !== false) {
+                copiedShotPath = item.path;
+                renderScreenshotGrid();
+                if (copiedShotTimer) clearTimeout(copiedShotTimer);
+                copiedShotTimer = setTimeout(() => {
+                  copiedShotPath = null;
+                  if (currentWidget && currentWidget.type === 'screenshot-hub') renderScreenshotGrid();
+                }, 1300);
+              }
+            } catch {}
+          };
+        }
+
+        const folderAct = document.createElement('button');
+        folderAct.className = 'sh-act';
+        folderAct.textContent = '📂';
+        folderAct.title = 'Im Explorer zeigen';
+        folderAct.onclick = (e) => {
+          e.stopPropagation();
+          if (item.path) window.deskpulse.showInFolder(item.path);
+        };
+
+        overlay.append(primaryAct, folderAct);
+        thumb.appendChild(overlay);
+
+        if (isCopied) {
+          const toast = document.createElement('div');
+          toast.className = 'sh-copied-toast';
+          toast.textContent = '✓ Kopiert';
+          thumb.appendChild(toast);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'sh-meta';
+        const nm = document.createElement('div');
+        nm.className = 'sh-name';
+        nm.textContent = item.name || 'Aufnahme';
+        const sub = document.createElement('div');
+        sub.className = 'sh-sub';
+        sub.textContent = [item.folderName || extLabel, item.mtimeMs ? formatClipTime(item.mtimeMs) : sizeLabel].filter(Boolean).join(' · ');
+        meta.append(nm, sub);
+
+        card.append(thumb, meta);
+        grid.appendChild(card);
+      }
+    }
+
+    async function loadScreenshots() {
+      if (screenshotLoading) return;
+      screenshotLoading = true;
+      renderScreenshotGrid();
+      try {
+        const res = await window.deskpulse.screenshotsScan(12);
+        screenshotItems = normalizeScreenshotPayload(res);
+      } catch {
+        screenshotItems = [];
+      } finally {
+        screenshotLoading = false;
+        renderScreenshotGrid();
+      }
+    }
+
+    function initScreenshotHub() {
+      wBody.style.justifyContent = 'flex-start';
+      wBody.innerHTML = `
+        <div class="sh-wrap">
+          <div class="sh-bar">
+            <div class="sh-filters">
+              <button class="sh-pill active" data-filter="all">Alle</button>
+              <button class="sh-pill" data-filter="image">Bilder</button>
+              <button class="sh-pill" data-filter="video">Clips</button>
+            </div>
+            <button class="sh-refresh" id="shRefresh" title="Screenshots & Clips neu scannen">↻</button>
+          </div>
+          <div class="sh-grid" id="shGrid"></div>
+        </div>
+      `;
+
+      wBody.querySelectorAll('.sh-pill').forEach((btn) => {
+        btn.onclick = () => {
+          screenshotFilter = btn.dataset.filter || 'all';
+          renderScreenshotGrid();
+        };
+      });
+      document.getElementById('shRefresh').onclick = () => loadScreenshots();
+      loadScreenshots();
+    }
+
+    /* ================= MAIN RENDER ================= */
+    function render(state) {
+      currentState = state;
+      const widget = (state.widgets || []).find((w) => w.id === widgetId);
+      if (!widget) return;
+      currentWidget = widget;
+
+      applyTheme(state, widget);
+      wTitle.textContent = widget.title;
+
+      const isLocked = !!state.settings.fencesLocked || !!widget.locked;
+      shell.classList.toggle('locked', isLocked);
+      btnLock.textContent = isLocked ? '🔒' : '🔓';
+      btnLock.classList.toggle('active', isLocked);
+
+      if (initializedType !== widget.type) {
+        initializedType = widget.type;
+        btnExtra.style.display = 'none';
+        if (widget.type === 'clock') initClock();
+        else if (widget.type === 'sysmon') initSysmon();
+        else if (widget.type === 'media') initMedia();
+        else if (widget.type === 'notes') renderNotesUI();
+        else if (widget.type === 'weather') initWeather();
+        else if (widget.type === 'calendar') initCalendar();
+        else if (widget.type === 'pomodoro') initPomodoro();
+        else if (widget.type === 'storage') initStorage();
+        else if (widget.type === 'quickactions') initQuickActions();
+        else if (widget.type === 'clipboard') initClipboard();
+        else if (widget.type === 'netping') initNetPing();
+        else if (widget.type === 'ai-assistant') initAiAssistant();
+        else if (widget.type === 'phone-sync') initPhoneSync();
+        else if (widget.type === 'screenshot-hub') initScreenshotHub();
+      } else if (widget.type === 'clock') {
+        const nextStyle = (widget.config && widget.config.style) || 'modern-digital';
+        if (nextStyle !== lastClockStyle) initClock();
+      } else if (widget.type === 'notes') {
+        const activeEl = document.activeElement;
+        if (!activeEl || (activeEl.id !== 'ntArea' && activeEl.id !== 'tdInput')) {
+          renderNotesUI();
+        }
+      } else if (widget.type === 'weather') {
+        const nextCity = (widget.config && widget.config.city) || 'Berlin';
+        const nextUnit = ((widget.config && widget.config.unit) || 'C').toUpperCase();
+        const cityInput = document.getElementById('wCity');
+        const unitBtn = document.getElementById('wUnit');
+        if (cityInput && document.activeElement !== cityInput) cityInput.value = nextCity;
+        if (unitBtn) unitBtn.textContent = `°${nextUnit}`;
+        if (nextCity !== lastWeatherCity || nextUnit !== lastWeatherUnit) {
+          lastWeatherCity = nextCity;
+          lastWeatherUnit = nextUnit;
+          loadWeather(nextCity, false);
+        }
+      } else if (widget.type === 'calendar') {
+        renderCalendarGrid();
+      } else if (widget.type === 'storage') {
+        const nextThr = (widget.config && widget.config.warnThreshold) || 85;
+        if (nextThr !== lastStorageWarnThr) loadStorage(false);
+      } else if (widget.type === 'quickactions') {
+        updateQuickActionsState();
+      }
+    }
+
+    btnLock.onclick = () => {
+      if (!currentWidget) return;
+      window.deskpulse.updateWidget(widgetId, { locked: !currentWidget.locked });
+    };
+
+    btnClose.onclick = () => {
+      flushPendingNoteText();
+      window.deskpulse.toggleWidget(widgetId, false);
+    };
+
+    // Custom 8-edge resize via Pointer Capture with catalog min sizes
+    let resizeSession = null;
+    const finishWidgetResize = () => {
+      if (!resizeSession) return;
+      resizeSession = null;
+      window.deskpulse.commitWidgetBounds(widgetId);
+    };
+    window.addEventListener('blur', finishWidgetResize);
+    document.querySelectorAll('.resize-handle').forEach((handle) => {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !currentWidget || currentWidget.locked || (currentState && currentState.settings.fencesLocked)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { handle.setPointerCapture(e.pointerId); } catch {}
+        const cat = (currentState && currentState.widgetCatalog || []).find((c) => c.type === currentWidget.type);
+        resizeSession = {
+          edge: handle.dataset.edge,
+          startX: e.screenX,
+          startY: e.screenY,
+          initX: window.screenX,
+          initY: window.screenY,
+          initW: window.outerWidth,
+          initH: window.outerHeight,
+          minW: (cat && cat.minWidth) || 220,
+          minH: (cat && cat.minHeight) || 110
+        };
+      });
+
+      handle.addEventListener('pointermove', (e) => {
+        if (!resizeSession) return;
+        const dx = e.screenX - resizeSession.startX;
+        const dy = e.screenY - resizeSession.startY;
+        const { edge, minW, minH } = resizeSession;
+        let x = resizeSession.initX;
+        let y = resizeSession.initY;
+        let width = resizeSession.initW;
+        let height = resizeSession.initH;
+
+        if (edge.includes('e')) width = Math.max(minW, resizeSession.initW + dx);
+        if (edge.includes('s')) height = Math.max(minH, resizeSession.initH + dy);
+        if (edge.includes('w')) {
+          const nw = Math.max(minW, resizeSession.initW - dx);
+          x = resizeSession.initX + (resizeSession.initW - nw);
+          width = nw;
+        }
+        if (edge.includes('n')) {
+          const nh = Math.max(minH, resizeSession.initH - dy);
+          y = resizeSession.initY + (resizeSession.initH - nh);
+          height = nh;
+        }
+
+        window.deskpulse.setWidgetBounds(widgetId, {
+          x: Math.round(x),
+          y: Math.round(y),
+          width: Math.round(width),
+          height: Math.round(height)
+        });
+      });
+
+      handle.addEventListener('pointerup', finishWidgetResize);
+      handle.addEventListener('pointercancel', finishWidgetResize);
+    });
+
+    window.deskpulse.onMediaChanged((info) => {
+      latestMedia = info;
+      if (currentWidget && currentWidget.type === 'media') {
+        updateMediaUI(info);
+      }
+    });
+    window.deskpulse.onClipboardChanged((items) => {
+      clipboardItems = Array.isArray(items) ? items : [];
+      if (currentWidget && currentWidget.type === 'clipboard') {
+        renderClipboardUI();
+      }
+    });
+    if (window.deskpulse.onPhoneSyncStatus) {
+      window.deskpulse.onPhoneSyncStatus((status) => {
+        if (!status) return;
+        phoneSyncStatus = status;
+        if (currentWidget && currentWidget.type === 'phone-sync') {
+          renderPhoneSyncUI();
+        }
+      });
+    }
+    if (window.deskpulse.onScreenshotsChanged) {
+      window.deskpulse.onScreenshotsChanged((payload) => {
+        if (payload === undefined || payload === null) {
+          if (currentWidget && currentWidget.type === 'screenshot-hub') loadScreenshots();
+          return;
+        }
+        screenshotItems = normalizeScreenshotPayload(payload).slice(0, 12);
+        if (currentWidget && currentWidget.type === 'screenshot-hub') {
+          renderScreenshotGrid();
+        }
+      });
+    }
+    window.deskpulse.onPanelOpen(() => {
+      if (document.documentElement.getAttribute('data-anim-open') === 'off' || document.documentElement.getAttribute('data-anim') === 'off') return;
+      shell.classList.remove('dp-replay-in');
+      void shell.offsetWidth;
+      shell.classList.add('dp-replay-in');
+      shell.addEventListener('animationend', () => shell.classList.remove('dp-replay-in'), { once: true });
+    });
+    window.deskpulse.onStateChanged(render);
+    window.deskpulse.getState().then(render);
+  </script>
+</body>
+</html>

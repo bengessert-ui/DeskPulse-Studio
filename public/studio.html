@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Studio</title>
+  <link rel="stylesheet" href="theme.css" />
+  <link rel="stylesheet" href="studio.css" />
+</head>
+<body>
+  <div class="studio-app">
+    <header class="titlebar">
+      <div class="brand-mark">
+        <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
+        <span class="brand-name">DeskPulse Studio</span>
+        <span class="brand-tag">v2.0 · Win11</span>
+      </div>
+      <div class="win-controls">
+        <button class="win-btn" id="winMin" title="Minimieren">—</button>
+        <button class="win-btn" id="winMax" title="Maximieren">▢</button>
+        <button class="win-btn close" id="winClose" title="In System-Tray minimieren">✕</button>
+      </div>
+    </header>
+
+    <div class="studio-body">
+      <aside class="sidebar">
+        <button class="nav-item active" data-tab="dashboard">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          Schnell-Setups
+        </button>
+        <button class="nav-item" data-tab="fences">
+          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          Desktop-Kacheln
+        </button>
+        <button class="nav-item" data-tab="widgets">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+          Desktop-Widgets
+        </button>
+        <button class="nav-item" data-tab="design">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
+          Design & Themes
+        </button>
+        <button class="nav-item" data-tab="dock">
+          <svg viewBox="0 0 24 24"><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 11h10"/></svg>
+          Taskleiste & Dock
+        </button>
+        <button class="nav-item" data-tab="wallpaper">
+          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m8 14 3-3 3 3 4-4 2 2"/><path d="M8 21h8"/></svg>
+          Live-Wallpaper
+        </button>
+        <button class="nav-item" data-tab="snap-shelf">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+          Snap & Shelf
+        </button>
+        <button class="nav-item" data-tab="smart-sync">
+          <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+          Smart & Sync
+        </button>
+        <button class="nav-item" data-tab="backups">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Desktop-Backups
+        </button>
+        <button class="nav-item" data-tab="system">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          System & Shortcuts
+        </button>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-footer-title">Schnelltasten</div>
+          <div class="shortcut-line"><span>Neue Kachel</span><kbd id="sideHkDraw">Alt+N</kbd></div>
+          <div class="shortcut-line"><span>Desktop Clean</span><kbd id="sideHkClean">Alt+D</kbd></div>
+          <div class="shortcut-line"><span>Kontrollfeld</span><kbd id="sideHkCc">Alt+C</kbd></div>
+          <div class="shortcut-line"><span>Spotlight</span><kbd id="sideHkSpotlight">Alt+Space</kbd></div>
+          <div class="shortcut-line"><span>Snap-Zonen</span><kbd id="sideHkSnap">Alt+Z</kbd></div>
+          <div class="shortcut-line"><span>Dynamic Shelf</span><kbd id="sideHkShelf">Alt+S</kbd></div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- DASHBOARD / QUICK SETUPS -->
+        <section class="tab-panel active" id="tab-dashboard">
+          <div class="page-header">
+            <div>
+              <h1>Willkommen im DeskPulse Studio</h1>
+              <p>Richte deinen gesamten Windows-11-Desktop mit einem Klick ein oder ziehe eigene Kacheln direkt auf dem Desktop auf.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnDashDraw">+ Neue Kachel</button>
+              <button class="btn" id="btnDashGaming">🎮 Gaming-Modus</button>
+              <button class="btn" id="btnDashClean">Desktop Clean</button>
+              <button class="btn" id="btnDashCC">Kontrollfeld</button>
+            </div>
+          </div>
+
+          <div class="panel-box" style="border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08);">
+            <div class="control-row">
+              <div class="control-label">
+                <strong id="masterModeTitle">DeskPulse-Modus: AKTIV</strong>
+                <span id="masterModeSub">Schaltet alle Kacheln, Taskleiste & Desktop-Icons mit einem Klick zwischen DeskPulse und deinem Original-Windows hin und her.</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-danger" id="btnToggleMasterMode">Alles ausschalten (Original Windows)</button>
+                <button class="btn btn-danger" id="btnKillAppDash" title="Beendet DeskPulse Studio vollständig und stellt deine originale Windows-Taskleiste wieder her">☠ Kill</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-card">
+              <span>Aktive Desktop-Kacheln</span>
+              <strong id="statFenceCount">0</strong>
+            </div>
+            <div class="stat-card">
+              <span>Aktives Design</span>
+              <strong id="statThemeName">Frosted Glass</strong>
+            </div>
+            <div class="stat-card">
+              <span>Desktop-Modus</span>
+              <strong id="statCleanStatus">Sichtbar</strong>
+            </div>
+          </div>
+
+          <div class="section-title">Schnell-Setups (1-Klick-Startpakete)</div>
+          <div class="cards-grid-2" id="quickSetupsGrid"></div>
+        </section>
+
+        <!-- FENCES MANAGER -->
+        <section class="tab-panel" id="tab-fences">
+          <div class="page-header">
+            <div>
+              <h1>Desktop-Kacheln (wie Fences)</h1>
+              <p>Alle Kacheln bleiben fest auf der Desktop-Ebene hinter deinen offenen Programmen. Du kannst sie auch direkt per Rechtsklick auf den Desktop → <strong>DeskPulse Studio</strong> erstellen.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnFenceCreate">+ Neue Kachel</button>
+              <button class="btn" id="btnFenceNewPortal">📂 + Ordner-Portal</button>
+              <button class="btn btn-danger" id="btnFenceClearAll">Alle entfernen</button>
+            </div>
+          </div>
+
+          <div class="fence-list" id="fenceList"></div>
+        </section>
+
+        <!-- DESKTOP WIDGETS -->
+        <section class="tab-panel" id="tab-widgets">
+          <div class="page-header">
+            <div>
+              <h1>Desktop-Widgets (14 Premium-Widgets)</h1>
+              <p>Aktiviere moderne Glas-Widgets direkt auf deinem Desktop – frei auf allen Monitoren verschiebbar, skalierbar, sperrbar und perfekt ans Theme angepasst.</p>
+            </div>
+          </div>
+
+          <div class="widgets-grid" id="widgetsList"></div>
+        </section>
+
+        <!-- DESIGN & THEMES -->
+        <section class="tab-panel" id="tab-design">
+          <div class="page-header">
+            <div>
+              <h1>Design & Themes</h1>
+              <p>Alle Änderungen wirken sich sofort live auf deine Kacheln, das Floating Dock und das Kontrollfeld aus.</p>
+            </div>
+          </div>
+
+          <div class="cards-grid-3" id="themesGrid"></div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Akzentfarbe</strong>
+                <span>Leuchtfarbe für Titelpunkte, Ränder und aktive Schalter</span>
+              </div>
+              <div class="swatches" id="accentSwatches">
+                <input type="color" id="accentPicker" value="#38bdf8" />
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Transparenz / Deckkraft</strong>
+                <span>Wie stark dein Desktop-Hintergrund durchscheint</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slOpacity" min="35" max="98" value="72" />
+                <span class="slider-val" id="valOpacity">72%</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Eckenradius</strong>
+                <span>Von kantig-modern bis weich abgerundet</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slRadius" min="6" max="28" value="16" />
+                <span class="slider-val" id="valRadius">16px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Glas-Weichzeichner (Blur)</strong>
+                <span>Stärke des Milchglas-Effekts</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slBlur" min="0" max="30" value="18" />
+                <span class="slider-val" id="valBlur">18px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Icon-Größe in Kacheln</strong>
+                <span>Größe der Programm- und Ordner-Symbole</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slIconSize" min="28" max="56" value="40" />
+                <span class="slider-val" id="valIconSize">40px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Animations-Stil</strong>
+                <span>Steuert Hover-Physik, Übergänge, Einblendungen & Effekte überall</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <select id="selAnimStyle">
+                  <option value="fluid">Fluid & Smooth (Standard)</option>
+                  <option value="bouncy">Elastic Bounce (Federnd)</option>
+                  <option value="liquid-morph">Liquid Morph (Dynamic Island)</option>
+                  <option value="flip-3d">3D Perspective Flip (Kino-3D)</option>
+                  <option value="aurora-wave">Aurora Shimmer (Leucht-Welle)</option>
+                  <option value="zoom-pop">Zoom-Pop (Dynamisch)</option>
+                  <option value="slide-glide">Sanftes Gleiten (Elegant)</option>
+                  <option value="cyber">Cyber Pulse (Neon-Glow)</option>
+                  <option value="minimal">Dezent / Minimal</option>
+                  <option value="off">Aus (Keine Animationen)</option>
+                </select>
+                <button class="btn" id="btnTestAnim" title="Animation sofort live testen">✨ Testen</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Animations-Geschwindigkeit</strong>
+                <span>Von entspannt-geschmeidig bis ultra-schnell</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slAnimSpeed" min="60" max="160" value="100" />
+                <span class="slider-val" id="valAnimSpeed">1.0x</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fenster-Öffnungs-Animationen</strong>
+                <span>Sanftes Einblenden für Startmenü, Kontrollfeld, Spotlight, Kacheln & Widgets</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimOpen" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Hover- & Icon-Physik</strong>
+                <span>Geschmeidiges Anheben & Federn von Taskleisten-Icons, Kacheln & Buttons</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimHover" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- DOCK & TASKBAR -->
+        <section class="tab-panel" id="tab-dock">
+          <div class="page-header">
+            <div>
+              <h1>Moderne Taskleiste & Floating Dock</h1>
+              <p>Ersetze oder ergänze deine Windows-Taskleiste mit einem schwebenden Dock samt integriertem Kontrollfeld.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="btnImportWinPins">Windows-Taskleiste importieren</button>
+              <button class="btn" id="btnWinTaskbar">Win-Einstellungen</button>
+              <button class="btn btn-primary" id="btnDockPickApp">+ App anpinnen</button>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>DeskPulse Taskleiste aktivieren</strong>
+                <span>Moderne Glas-Taskleiste mit Apps, Mediensteuerung, CPU/RAM, Uhr & Kontrollfeld</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkDockEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Echte Windows-Taskleiste ausblenden & ersetzen</strong>
+                <span>Versteckt automatisch die Standard-Taskleiste von Windows und stellt sie beim Beenden sauber wieder her</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkReplaceWinTaskbar" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Taskleisten-Stil</strong>
+                <span>Volle Breite wie eine moderne Taskleiste oder schwebendes Dock</span>
+              </div>
+              <select id="selDockStyle">
+                <option value="full">Volle Breite (Taskleiste)</option>
+                <option value="floating">Schwebendes Dock</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Taskleisten-Icons Ausrichtung</strong>
+                <span>Apps mittig zentriert (Windows-11-Look) oder klassisch linksbündig</span>
+              </div>
+              <select id="selDockAlign">
+                <option value="center">Mittig zentriert</option>
+                <option value="left">Linksbündig</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Startmenü-Position</strong>
+                <span>Unabhängig wählbar: links über dem Windows-Button oder mittig</span>
+              </div>
+              <select id="selStartAlign">
+                <option value="left">Linksbündig (Standard)</option>
+                <option value="center">Mittig zentriert</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Position</strong>
+                <span>Unten wie eine klassische Taskleiste oder oben als Status-Leiste</span>
+              </div>
+              <select id="selDockPos">
+                <option value="bottom">Unten (Standard)</option>
+                <option value="top">Oben</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Größe / Höhe</strong>
+                <span>Wähle eine übersichtliche, komfortable Höhe</span>
+              </div>
+              <select id="selDockSize">
+                <option value="compact">Kompakt (46 px)</option>
+                <option value="normal">Normal (52 px)</option>
+                <option value="large">Groß & Übersichtlich (60 px)</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Live CPU & RAM Anzeige</strong>
+                <span>Zeigt aktuelle System-Auslastung direkt in der Taskleiste an</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkDockStats" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Arbeitsbereich reservieren (Fenster nicht überdecken)</strong>
+                <span>Maximierte Fenster enden sauber über der DeskPulse-Taskleiste statt dahinter</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkReserveWorkArea" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Bei Vollbild-Spielen & Videos automatisch ausblenden</strong>
+                <span>Blendet die Taskleiste im Vollbild- oder rahmenlosen Vollbild-Modus automatisch aus</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkHideInFullscreen" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="section-title">Angepinnte Apps im Dock (du kannst auch Dateien direkt aufs Dock ziehen)</div>
+          <div class="dock-pinned-list" id="dockPinnedList"></div>
+        </section>
+
+        <!-- LIVE-WALLPAPER, AUDIO-VISUALIZER & AUTO-THEMES -->
+        <section class="tab-panel" id="tab-wallpaper">
+          <div class="page-header">
+            <div>
+              <h1>Animierte Live-Wallpaper & Audio-Visualizer</h1>
+              <p>Wähle aus 26+ animierten Shadern & Online-HD-Loops oder lade eigene Videos/Bilder hoch. Im Vollbild & Gaming-Modus automatisch pausiert (0% GPU).</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnWpUpload">⬆️ Eigenes hochladen</button>
+              <button class="btn" id="btnWpClearCache">Cache leeren</button>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Live-Wallpaper-Engine aktivieren</strong>
+                <span>Zeigt animierte Shader, HD-Video-Loops oder eigene Medien direkt hinter deinen Desktop-Icons</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkWpEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Monitor-Auswahl</strong>
+                <span>Nur Hauptmonitor (spart Ressourcen) oder auf allen angeschlossenen Monitoren</span>
+              </div>
+              <select id="selWpMonitor">
+                <option value="primary">Nur Hauptmonitor</option>
+                <option value="all">Alle Monitore</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Bei Spielen & Vollbild automatisch pausieren</strong>
+                <span>Stoppt Render-Loop & Video sofort bei Vollbild-Apps (0% GPU/CPU-Last)</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkWpPauseFs" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Reaktiver Audio-Visualizer</strong>
+                <span>Zeigt pulsierende Musik-Balken, Wellen oder Ringe synchron zur Wiedergabe</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkVizEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Visualizer-Stil & Deckkraft</strong>
+                <span>Wähle zwischen Balken, Welle, Ring oder Spiegel-Spektrum</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <select id="selVizStyle">
+                  <option value="bars">Frequenz-Balken</option>
+                  <option value="wave">Neon-Welle</option>
+                  <option value="ring">Puls-Ring</option>
+                  <option value="mirror">Spiegel-Spektrum</option>
+                </select>
+                <div class="slider-wrap" style="min-width:160px;">
+                  <input type="range" id="slVizOpacity" min="15" max="100" value="78" />
+                  <span class="slider-val" id="valVizOpacity">78%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🎨 Dynamische Auto-Themes: Wallpaper-Farb-Sync</strong>
+                <span>Extrahiert automatisch die passende Akzentfarbe aus deinem Windows- oder Live-Wallpaper</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnAutoThemeExtract">Jetzt abgleichen</button>
+                <label class="switch">
+                  <input type="checkbox" id="chkAutoThemeWall" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🌗 Tag-/Nacht-Theme-Wechsel</strong>
+                <span>Wechselt tagsüber (z. B. Nordic Light) und abends (z. B. Obsidian OLED) automatisch</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAutoThemeSched" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Tag- & Nacht-Themes + Uhrzeiten</strong>
+                <span>Frei konfigurierbar für morgens und abends</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <select id="selAutoDayTheme"></select>
+                <input class="text-input" id="inpAutoDayHour" type="number" min="0" max="23" style="width:62px;" title="Tag ab (Stunde)" />
+                <span style="color:#94a3b8; font-size:12px;">h / Nacht:</span>
+                <select id="selAutoNightTheme"></select>
+                <input class="text-input" id="inpAutoNightHour" type="number" min="0" max="23" style="width:62px;" title="Nacht ab (Stunde)" />
+                <span style="color:#94a3b8; font-size:12px;">h</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-title">Online- & Shader-Bibliothek (Klick zum Aktivieren)</div>
+          <div id="wpDownloadStatus" style="font-size:12px; color:#7dd3fc; display:none;"></div>
+          <div class="wp-cat-bar" id="wpCatBar"></div>
+          <div class="wp-grid" id="wpGalleryGrid"></div>
+        </section>
+
+        <!-- SNAP ZONES, DYNAMIC SHELF, FOLDER PORTALS & RULES, SCREENSHOT HUB -->
+        <section class="tab-panel" id="tab-snap-shelf">
+          <div class="page-header">
+            <div>
+              <h1>Snap-Zonen, Dynamic Shelf & Ordner-Portals</h1>
+              <p>Produktivitäts-Werkzeuge für Multi-Monitor-Fenster, schnelle Datei-Ablage, Live-Ordner-Spiegelung und Screenshot-Hub.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnTestSnap">🪟 Snap-Overlay (Alt+Z)</button>
+              <button class="btn" id="btnTestShelf">📥 Dynamic Shelf (Alt+S)</button>
+            </div>
+          </div>
+
+          <!-- Window Snap Zones -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fenster-Snap-Zonen (Multi-Monitor)</strong>
+                <span>Aktives Fenster per Alt+Z pixelgenau in Zonen einrasten – respektiert die DeskPulse-Taskleiste</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkSnapEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Abstand zwischen Zonen (Gap)</strong>
+                <span>Luftiger Rahmen zwischen eingerasteten Fenstern</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slSnapGap" min="0" max="24" value="8" />
+                <span class="slider-val" id="valSnapGap">8px</span>
+              </div>
+            </div>
+
+            <div class="snap-grid" id="snapLayoutsGrid"></div>
+          </div>
+
+          <!-- Dynamic Shelf -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Dynamic Shelf (Quick-Drop-Ablage am oberen Rand)</strong>
+                <span>Dateien, Bilder oder Texte per Alt+S kurz parken und in andere Apps herausziehen</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnShelfOpenNow">Öffnen</button>
+                <button class="btn btn-danger" id="btnShelfClearNow">Leeren</button>
+                <label class="switch">
+                  <input type="checkbox" id="chkShelfEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Folder Portals & Auto-Sort Rules -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>📂 Live-Ordner-Portals (Fences-5-Style)</strong>
+                <span>Spiegelt echte Windows-Ordner (Downloads, Screenshots, Dokumente) live als Kachel auf deinen Desktop</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkPortalsEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+            <div class="portal-presets" id="portalPresetsRow"></div>
+
+            <div class="control-row" style="margin-top:6px;">
+              <div class="control-label">
+                <strong>⚙️ Automatische Kachel-Regeln (Auto-Sort)</strong>
+                <span>Sortiert neue Desktop-Dateien automatisch anhand von Endung, Stichwort oder Spiel-Typ in deine Kacheln</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnRulesAddPresets">+ Standard-Regeln</button>
+                <button class="btn btn-primary" id="btnRulesRunNow">Jetzt anwenden</button>
+                <label class="switch">
+                  <input type="checkbox" id="chkRulesEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+            <div id="fenceRulesList" class="dock-pinned-list"></div>
+          </div>
+
+          <!-- Screenshot & NVIDIA Clip Hub -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>📸 Screenshot- & NVIDIA-Clip-Hub</strong>
+                <span>Überwacht Windows-Screenshots & NVIDIA ShadowPlay-Ordner für das Screenshot-Hub-Widget</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnScrAddDir">+ Ordner</button>
+                <button class="btn" id="btnScrOpenWidget">Widget aktivieren</button>
+                <label class="switch">
+                  <input type="checkbox" id="chkScrEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </div>
+            <div id="scrFoldersInfo" style="font-size:11.5px; color:#94a3b8;"></div>
+          </div>
+        </section>
+
+        <!-- SMARTPHONE-SYNC, KI-ASSISTENT & AUDIO-MIXER -->
+        <section class="tab-panel" id="tab-smart-sync">
+          <div class="page-header">
+            <div>
+              <h1>Smartphone-Sync, KI-Assistent & Audio-Mixer</h1>
+              <p>Verbinde dein Handy lokal im WLAN per QR-Code, nutze den modularen KI-Assistenten und steuere den Per-App-Audiomixer.</p>
+            </div>
+          </div>
+
+          <!-- 1. Smartphone-Sync -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>📱 Smartphone-Sync (Lokales WLAN – 0% Cloud)</strong>
+                <span>QR-Code scannen für geteilte Zwischenablage, kabellosen Datei-/Foto-Drop, Medien-Fernbedienung & Handy anklingeln</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkPhoneSyncEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div id="phoneSyncLiveBox" class="qr-panel" style="display:none;">
+              <div class="qr-svg-wrap" id="phoneQrBox"></div>
+              <div class="qr-info">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="badge badge-original" id="phoneStatusBadge">Aktiv im WLAN</span>
+                  <span style="font-size:12px; color:#cbd5e1;" id="phoneDevicesLabel">0 Geräte verbunden</span>
+                  <span style="font-size:12px; color:#7dd3fc;" id="phoneBatteryLabel"></span>
+                </div>
+                <div class="qr-url-code" id="phoneSyncUrl"></div>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btnPhoneRing">🔔 Handy anklingeln</button>
+                  <button class="btn" id="btnPhoneShareFile">📤 Datei ans Handy</button>
+                  <button class="btn" id="btnPhoneCopyUrl">Link kopieren</button>
+                  <button class="btn" id="btnPhoneRegenCode">Neuer Code</button>
+                </div>
+                <div id="phoneEventsLog" style="font-size:11.5px; color:#94a3b8;"></div>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Sync-Funktionen einzeln steuern</strong>
+                <span>Zwischenablage, Datei-Drop, PC-Fernbedienung & Benachrichtigungen</span>
+              </div>
+              <div class="btn-row" style="align-items:center; gap:12px;">
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsClip" /> Ablage</label>
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsDrop" /> Datei-Drop</label>
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsRemote" /> Fernbedienung</label>
+                <select id="selPsDropTarget" title="Ziel für empfangene Dateien">
+                  <option value="desktop">Ziel: Desktop</option>
+                  <option value="downloads">Ziel: Downloads</option>
+                  <option value="fence">Ziel: Kachel „Smartphone-Drop“</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. KI-Assistent & Desktop-Sortierer -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🤖 Smarte KI-Widgets & Desktop-Sortier-Assistent</strong>
+                <span>Funktioniert 100% lokal (offline) – optional mit eigenem Gemini- oder OpenAI-API-Key erweiterbar</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAiEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>KI-Modus & Optionaler API-Key</strong>
+                <span>Ohne Key läuft alles komplett lokal und blitzschnell auf deinem PC</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <select id="selAiProvider">
+                  <option value="local">Lokal (Offline, gratis)</option>
+                  <option value="gemini">Google Gemini API</option>
+                  <option value="openai">OpenAI / Kompatibel</option>
+                </select>
+                <input class="text-input" id="inpAiKey" type="password" placeholder="Optionaler API-Key..." style="width:190px;" />
+                <button class="btn" id="btnAiSaveKey">Speichern</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>KI-Desktop-Sortier-Assistent</strong>
+                <span>Analysiert alle noch unsortierten Desktop-Icons und schlägt passende Kacheln vor</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btnAiScanDesktop">✨ Desktop analysieren</button>
+                <button class="btn" id="btnAiApplyPlan" style="display:none;">Plan anwenden</button>
+              </div>
+            </div>
+            <div id="aiSortPreview" class="ai-output-box" style="display:none;"></div>
+
+            <div class="control-row">
+              <input class="text-input" id="inpAiQuickPrompt" placeholder="KI testen (z. B. 240 EUR in USD, 50 GB in MB, oder Frage stellen)..." style="flex:1;" />
+              <button class="btn btn-primary" id="btnAiQuickAsk">Fragen</button>
+            </div>
+            <div id="aiQuickAnswer" class="ai-output-box" style="display:none;"></div>
+          </div>
+
+          <!-- 3. Per-App Audio Mixer & Device Switcher -->
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🎚 Per-App-Lautstärkemixer im Kontrollfeld</strong>
+                <span>Steuere Discord, Spotify, Browser & Spiele getrennt direkt im Kontrollfeld (Alt+C)</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkPerAppMixer" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🔊 1-Klick-Audio-Ausgabegerät-Wechsel</strong>
+                <span>Wechsle blitzschnell zwischen Headset, FxSound, Voicemeeter & Lautsprechern</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAudioDeviceSwitch" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- BACKUPS -->
+        <section class="tab-panel" id="tab-backups">
+          <div class="page-header">
+            <div>
+              <h1>Desktop-Backups & Snapshots</h1>
+              <p>Erstelle jederzeit manuelle Abbilder deines aktuellen Desktops (inkl. Windows-Icon-Positionen, Kacheln, Taskleiste & Design) und lege fest, welches Backup beim Wechsel in den <strong>Original-Windows-Modus</strong> automatisch wiederhergestellt wird.</p>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Neues Desktop-Backup erstellen</strong>
+                <span>Gib einen Namen ein (z. B. „Gaming-Layout“, „Arbeit“ oder „Vor Aufräumen“)</span>
+              </div>
+              <div class="btn-row">
+                <input class="text-input" id="backupNameInput" placeholder="Name des Backups..." style="width: 220px;" />
+                <button class="btn btn-primary" id="btnCreateNamedBackup">+ Backup erstellen</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-title">Gespeicherte Desktop-Backups</div>
+          <div class="dock-pinned-list" id="backupsList"></div>
+        </section>
+
+        <!-- SYSTEM & SHORTCUTS -->
+        <section class="tab-panel" id="tab-system">
+          <div class="page-header">
+            <div>
+              <h1>System & Shortcuts</h1>
+              <p>Autostart, Kachel-Sperre und globale Tastenkombinationen für schnellen Zugriff.</p>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Desktop-Rechtsklick-Menü („DeskPulse Studio“)</strong>
+                <span>Fügt im Windows-Desktop-Kontextmenü ein Untermenü für Neue Kachel, Clean Desktop & Studio hinzu</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkDesktopMenu" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Direktes Windows-11-Rechtsklick-Menü (sofort sichtbar)</strong>
+                <span>Zeigt DeskPulse Studio direkt beim ersten Rechtsklick ohne „Weitere Optionen anzeigen“</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkDirectMenu" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Desktop-Abbild-Backup (Icon-Positionen)</strong>
+                <span id="backupStampText">Speichert deine Windows-Desktop-Icon-Positionen für den Wechsel zurück in den Original-Modus</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn" id="btnBackupNow">Jetzt sichern</button>
+                <button class="btn" id="btnRestoreBackup">Backup laden</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Raster-Einrasten (16 px Grid)</strong>
+                <span>Rastet Kacheln beim Verschieben und Skalieren sauber im Raster ein</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkSnapGrid" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Magnetisches Kachel-Andocken & Ausrichten</strong>
+                <span>Dockt Kacheln bündig aneinander an (mit 🔗-Symbol jederzeit wieder lösbar)</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkSnapFences" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Kacheln auf dem Desktop sperren</strong>
+                <span>Verhindert versehentliches Verschieben oder Größenändern</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkLocked" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Mit Windows starten (Autostart)</strong>
+                <span>Startet deine Kacheln und das Dock automatisch nach dem Hochfahren</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAutostart" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Beim Autostart minimiert im System-Tray starten</strong>
+                <span>Startet leise im Hintergrund (Studio öffnet sich per Klick aufs Tray-Icon)</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkStartInTray" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Desktop Clean (Alle Kacheln aus-/einblenden)</strong>
+                <span>Standard: Alt+D</span>
+              </div>
+              <input class="text-input" id="hkClean" style="width: 140px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Neue Kachel auf Desktop aufziehen</strong>
+                <span>Standard: Alt+N</span>
+              </div>
+              <input class="text-input" id="hkDraw" style="width: 140px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Kontrollfeld öffnen</strong>
+                <span>Standard: Alt+C</span>
+              </div>
+              <input class="text-input" id="hkCc" style="width: 140px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Spotlight Schnellsuche öffnen</strong>
+                <span>Standard: Alt+Space</span>
+              </div>
+              <input class="text-input" id="hkSpotlight" style="width: 140px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Multi-Monitor Fenster-Snap-Zonen</strong>
+                <span>Standard: Alt+Z</span>
+              </div>
+              <input class="text-input" id="hkSnap" style="width: 140px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: Dynamic Shelf (Datei-Ablage)</strong>
+                <span>Standard: Alt+S</span>
+              </div>
+              <input class="text-input" id="hkShelf" style="width: 140px;" />
+            </div>
+
+            <div class="btn-row" style="justify-content: flex-end;">
+              <button class="btn btn-primary" id="btnSaveHotkeys">Shortcuts speichern</button>
+            </div>
+          </div>
+
+          <div class="panel-box" style="border-color: rgba(244, 63, 94, 0.35); background: rgba(244, 63, 94, 0.06);">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>DeskPulse Studio vollständig beenden (Kill-Button)</strong>
+                <span>Schließen (✕) minimiert DeskPulse nur sicher in den System-Tray. Nur dieser Kill-Button beendet das Programm komplett und stellt deine Windows-Taskleiste wieder her.</span>
+              </div>
+              <button class="btn btn-danger" id="btnKillAppSys">☠ DeskPulse komplett beenden</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Gespeichert</div>
+
+  <script src="studio.js"></script>
+</body>
+</html>

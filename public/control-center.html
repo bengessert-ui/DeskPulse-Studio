@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>DeskPulse Kontrollfeld</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    body {
+      padding: 8px;
+    }
+
+    .cc-panel {
+      width: 100%;
+      height: 100%;
+      border-radius: calc(var(--dp-radius) + 4px);
+      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity) + 0.22)));
+      border: 1px solid var(--dp-border);
+      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .cc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cc-user-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .cc-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cc-sub {
+      font-size: 11px;
+      color: var(--dp-muted);
+    }
+
+    .cc-header-btns {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .cc-pill-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .cc-pill-btn:hover {
+      border-color: var(--dp-accent);
+      color: var(--dp-accent);
+      background: var(--dp-tint-hover);
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .toggle-tile {
+      padding: 8px 9px;
+      border-radius: 12px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .toggle-tile:hover {
+      background: var(--dp-tint-hover);
+      transform: translateY(-1px);
+    }
+
+    .toggle-tile.active {
+      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
+      border-color: var(--dp-accent);
+    }
+
+    .toggle-tile svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .toggle-tile.active svg {
+      color: var(--dp-accent);
+    }
+
+    .toggle-tile strong {
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .toggle-tile span {
+      font-size: 10px;
+      color: var(--dp-muted);
+      line-height: 1.15;
+    }
+
+    .cc-card {
+      padding: 10px 11px;
+      border-radius: 12px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .cc-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cc-card-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--dp-muted);
+      font-weight: 700;
+    }
+
+    .cc-card-links {
+      display: flex;
+      gap: 10px;
+    }
+
+    .cc-card-link {
+      font-size: 11px;
+      color: var(--dp-accent);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .cc-card-link:hover {
+      text-decoration: underline;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cc-mute-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .cc-mute-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+    .cc-mute-btn.is-muted {
+      color: var(--dp-danger);
+      border-color: color-mix(in srgb, var(--dp-danger) 55%, transparent);
+    }
+    .cc-mute-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--dp-accent);
+      cursor: pointer;
+    }
+
+    .slider-val {
+      min-width: 36px;
+      text-align: right;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cc-np-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: var(--dp-tint-2);
+    }
+
+    .media-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .media-btn {
+      height: 31px;
+      border-radius: 8px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .media-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+
+    .media-btn.active {
+      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
+      border-color: var(--dp-accent);
+      color: var(--dp-accent);
+    }
+
+    .stat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .stat-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+    }
+
+    .stat-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--dp-tint-2);
+      overflow: hidden;
+    }
+
+    .stat-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #6366f1, var(--dp-accent));
+      transition: width 0.35s ease;
+    }
+
+    .theme-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .theme-chip {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .theme-chip.active {
+      border-color: var(--dp-accent);
+      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
+    }
+
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+    }
+
+    .quick-actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .qa-btn {
+      padding: 7px 4px;
+      border-radius: 9px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .qa-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+
+    .power-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .power-btn {
+      padding: 8px 5px;
+      border-radius: 10px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .power-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+
+    .power-btn.warn {
+      border-color: color-mix(in srgb, var(--dp-danger) 42%, transparent);
+      color: var(--dp-danger);
+    }
+
+    .power-btn.warn:hover, .power-btn.armed {
+      background: rgba(244, 63, 94, 0.3);
+      border-color: #f43f5e;
+      color: #ffffff;
+    }
+
+    .gaming-pill {
+      display: none;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      background: color-mix(in srgb, var(--dp-success) 20%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-success) 55%, transparent);
+      color: var(--dp-success);
+    }
+
+    /* DeskPulse 2.0: Collapsible Audio Drawers (DWM-safe) */
+    .audio-drawers {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cc-drawer {
+      border-radius: 12px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      overflow: hidden;
+    }
+
+    .cc-drawer-toggle {
+      width: 100%;
+      padding: 8px 11px;
+      border: none;
+      background: transparent;
+      color: var(--dp-text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      transition: background 0.14s ease;
+    }
+
+    .cc-drawer-toggle:hover {
+      background: var(--dp-tint-hover);
+    }
+
+    .cc-drawer-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .cc-drawer-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .cc-drawer-sub {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--dp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 155px;
+    }
+
+    .cc-drawer-chev {
+      font-size: 10px;
+      color: var(--dp-muted);
+      transition: transform 0.16s ease;
+      flex-shrink: 0;
+    }
+
+    .cc-drawer.open .cc-drawer-chev {
+      transform: rotate(180deg);
+      color: var(--dp-accent);
+    }
+
+    .cc-drawer-body {
+      display: none;
+      padding: 4px 9px 9px 9px;
+      border-top: 1px solid var(--dp-border);
+      flex-direction: column;
+      gap: 5px;
+      max-height: 175px;
+      overflow-y: auto;
+    }
+
+    .cc-drawer.open .cc-drawer-body {
+      display: flex;
+    }
+
+    .cc-drawer-empty {
+      font-size: 11px;
+      color: var(--dp-muted);
+      padding: 6px 4px;
+      text-align: center;
+    }
+
+    .audio-dev-item {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--dp-tint-2);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .audio-dev-item:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-border);
+    }
+
+    .audio-dev-item.active {
+      background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
+      border-color: var(--dp-accent);
+      color: var(--dp-text);
+    }
+
+    .audio-dev-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .audio-dev-check {
+      color: var(--dp-accent);
+      font-weight: 800;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .app-mixer-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--dp-tint-2);
+    }
+
+    .app-mixer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .app-mixer-name {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .app-mixer-pct {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--dp-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 32px;
+      text-align: right;
+    }
+
+    .app-mixer-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .app-mute-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .app-mute-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+
+    .app-mute-btn.is-muted {
+      color: var(--dp-danger);
+      border-color: color-mix(in srgb, var(--dp-danger) 55%, transparent);
+    }
+
+    .app-mixer-ctrl input[type="range"] {
+      flex: 1;
+      accent-color: var(--dp-accent);
+      cursor: pointer;
+    }
+
+    .dp2-quick-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .dp2-qa-btn {
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--dp-border);
+      background: color-mix(in srgb, var(--dp-accent) 10%, var(--dp-tint-1));
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+
+    .dp2-qa-btn:hover {
+      background: color-mix(in srgb, var(--dp-accent) 20%, var(--dp-tint-1));
+      border-color: var(--dp-accent);
+      transform: translateY(-1px);
+    }
+  </style>
+</head>
+<body>
+  <div class="cc-panel dp-panel" id="ccPanel">
+    <div class="cc-header">
+      <div class="cc-user-meta">
+        <div class="cc-title" id="ccGreeting">Kontrollfeld</div>
+        <div class="cc-sub" id="ccSub">Laufzeit: --</div>
+      </div>
+      <div class="cc-header-btns">
+        <button class="cc-pill-btn" id="btnWinStart">Startmenü</button>
+        <button class="cc-pill-btn" id="btnOpenStudio">Studio</button>
+      </div>
+    </div>
+
+    <div class="toggle-grid">
+      <button class="toggle-tile" id="tileClean">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <strong>Master Clean</strong>
+        <span id="tileCleanSub">Desktop sichtbar</span>
+      </button>
+
+      <button class="toggle-tile" id="tileLock">
+        <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <strong>Kacheln sperren</strong>
+        <span id="tileLockSub">Frei beweglich</span>
+      </button>
+
+      <button class="toggle-tile" id="tileNewFence">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <strong>+ Neue Kachel</strong>
+        <span>Auf Desktop</span>
+      </button>
+
+      <button class="toggle-tile" id="tileTaskbar">
+        <svg viewBox="0 0 24 24"><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 11h10"/></svg>
+        <strong>Win-Leiste</strong>
+        <span id="tileTaskbarSub">Ersetzt</span>
+      </button>
+
+      <button class="toggle-tile" data-sys="night-light">
+        <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        <strong>Nachtmodus</strong>
+        <span>Blaufilter</span>
+      </button>
+
+      <button class="toggle-tile" data-sys="focus-settings">
+        <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <strong>Fokus</strong>
+        <span>Nicht stören</span>
+      </button>
+
+      <button class="toggle-tile" id="tileGaming" style="grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 12px;">
+        <div style="display:flex; align-items:center; gap:9px; text-align:left;">
+          <span style="font-size:16px;">🎮</span>
+          <div>
+            <strong>Gaming-Modus</strong><br />
+            <span id="tileGamingSub">Aus · Kacheln & Widgets aktiv</span>
+          </div>
+        </div>
+        <span id="tileGamingPill" class="gaming-pill">AKTIV</span>
+      </button>
+    </div>
+
+    <div class="cc-card">
+      <div class="cc-card-head">
+        <div class="cc-card-title">Audio, Helligkeit & Medien</div>
+        <div class="cc-card-links">
+          <button class="cc-card-link" data-sys="sound-devices">Geräte</button>
+          <button class="cc-card-link" data-sys="sound-mixer">Mixer</button>
+        </div>
+      </div>
+      <div class="slider-row">
+        <button class="cc-mute-btn" id="btnCcMute" title="Stummschalten"></button>
+        <input type="range" id="volSlider" min="0" max="100" value="50" />
+        <span class="slider-val" id="volVal">50%</span>
+      </div>
+      <div class="slider-row" id="brightRow" style="display:none;">
+        <span style="font-size:13px; width:28px; text-align:center;">☀</span>
+        <input type="range" id="brightSlider" min="5" max="100" value="80" />
+        <span class="slider-val" id="brightVal">80%</span>
+      </div>
+      <div class="cc-np-strip" id="ccNpStrip">
+        <div style="min-width:0; flex:1;">
+          <div id="ccNpTitle" style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Keine Wiedergabe</div>
+          <div id="ccNpArtist" style="font-size:10.5px; color:var(--dp-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Spotify, YouTube oder Player starten</div>
+        </div>
+        <span id="ccNpApp" style="font-size:10px; font-weight:700; padding:2px 7px; border-radius:999px; background:var(--dp-tint-1); color:var(--dp-muted); display:none;"></span>
+      </div>
+      <div class="media-row">
+        <button class="media-btn" data-media="prev" title="Zurück">⏮</button>
+        <button class="media-btn" id="btnCcPlayPause" data-media="playpause" title="Play / Pause">▶</button>
+        <button class="media-btn" data-media="next" title="Weiter">⏭</button>
+        <button class="media-btn" id="btnCcMediaMute" title="Stumm / Laut">🔇</button>
+      </div>
+    </div>
+
+    <div class="audio-drawers" id="audioDrawers">
+      <div class="cc-drawer" id="drawerDevices">
+        <button class="cc-drawer-toggle" id="btnToggleDevices" type="button">
+          <span class="cc-drawer-left"><span>🔊 Ausgabegerät</span></span>
+          <span class="cc-drawer-right">
+            <span class="cc-drawer-sub" id="activeDeviceLabel">Standard</span>
+            <span class="cc-drawer-chev">▾</span>
+          </span>
+        </button>
+        <div class="cc-drawer-body" id="devicesList">
+          <div class="cc-drawer-empty">Klicken zum Laden…</div>
+        </div>
+      </div>
+
+      <div class="cc-drawer" id="drawerMixer">
+        <button class="cc-drawer-toggle" id="btnToggleMixer" type="button">
+          <span class="cc-drawer-left"><span>🎚 App-Mixer</span></span>
+          <span class="cc-drawer-right">
+            <span class="cc-drawer-sub" id="appMixerCount">Öffnen</span>
+            <span class="cc-drawer-chev">▾</span>
+          </span>
+        </button>
+        <div class="cc-drawer-body" id="appMixerList">
+          <div class="cc-drawer-empty">Klicken zum Laden…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp2-quick-row">
+      <button class="dp2-qa-btn" id="btnQuickSnap" type="button">🪟 Snap (Alt+Z)</button>
+      <button class="dp2-qa-btn" id="btnQuickShelf" type="button">📥 Shelf (Alt+S)</button>
+    </div>
+
+    <div class="cc-card">
+      <div class="cc-card-head">
+        <div class="cc-card-title">Live System-Monitor</div>
+        <button class="cc-card-link" data-sys="task-manager">Task-Manager</button>
+      </div>
+      <div class="stat-row">
+        <div class="stat-meta"><span>Prozessor (CPU)</span><strong id="ccCpuText">0%</strong></div>
+        <div class="stat-bar"><div class="stat-fill" id="ccCpuBar"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-meta"><span>Arbeitsspeicher (RAM)</span><strong id="ccRamText">0%</strong></div>
+        <div class="stat-bar"><div class="stat-fill" id="ccRamBar"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-meta"><span>Speicher (Laufwerk C:)</span><strong id="ccDiskText">--</strong></div>
+        <div class="stat-bar"><div class="stat-fill" id="ccDiskBar"></div></div>
+      </div>
+    </div>
+
+    <div class="cc-card">
+      <div class="cc-card-head">
+        <div class="cc-card-title">Design & Glas-Deckkraft</div>
+        <span class="slider-val" id="ccOpVal">72%</span>
+      </div>
+      <div class="theme-chips" id="themeChips"></div>
+      <div class="slider-row">
+        <span style="font-size:11px; color:var(--dp-muted);">Glas</span>
+        <input type="range" id="ccOpSlider" min="35" max="98" value="72" />
+      </div>
+    </div>
+
+    <div class="quick-actions">
+      <button class="qa-btn" data-sys="snipping-tool">Screenshot</button>
+      <button class="qa-btn" data-sys="wifi-settings">WLAN</button>
+      <button class="qa-btn" data-sys="bluetooth-settings">Bluetooth</button>
+      <button class="qa-btn" data-sys="vpn-settings">VPN</button>
+      <button class="qa-btn" data-sys="clipboard">Ablage</button>
+      <button class="qa-btn" data-sys="notifications">Meldungen</button>
+      <button class="qa-btn" data-sys="project">Projizieren</button>
+      <button class="qa-btn" data-sys="terminal">Terminal</button>
+      <button class="qa-btn" data-sys="recycle-bin">Papierkorb</button>
+      <button class="qa-btn" data-sys="windows-update">Updates</button>
+      <button class="qa-btn" data-sys="windows-settings">Settings</button>
+      <button class="qa-btn" data-sys="explorer">Explorer</button>
+    </div>
+
+    <div class="power-bar">
+      <button class="power-btn" data-sys="lock-pc">🔒 Sperren</button>
+      <button class="power-btn" data-sys="sleep-pc">🌙 Standby</button>
+      <button class="power-btn warn" data-power="restart-pc">🔄 Neustart</button>
+      <button class="power-btn warn" data-power="shutdown-pc">⏻ Aus</button>
+    </div>
+  </div>
+
+  <script>
+    const ccPanel = document.getElementById('ccPanel');
+    const tileClean = document.getElementById('tileClean');
+    const tileCleanSub = document.getElementById('tileCleanSub');
+    const tileLock = document.getElementById('tileLock');
+    const tileLockSub = document.getElementById('tileLockSub');
+    const tileNewFence = document.getElementById('tileNewFence');
+    const tileTaskbar = document.getElementById('tileTaskbar');
+    const tileTaskbarSub = document.getElementById('tileTaskbarSub');
+    const tileGaming = document.getElementById('tileGaming');
+    const tileGamingSub = document.getElementById('tileGamingSub');
+    const tileGamingPill = document.getElementById('tileGamingPill');
+    const themeChips = document.getElementById('themeChips');
+    const btnCcMute = document.getElementById('btnCcMute');
+    const btnCcMediaMute = document.getElementById('btnCcMediaMute');
+    const btnCcPlayPause = document.getElementById('btnCcPlayPause');
+    const volSlider = document.getElementById('volSlider');
+    const volVal = document.getElementById('volVal');
+    const brightRow = document.getElementById('brightRow');
+    const brightSlider = document.getElementById('brightSlider');
+    const brightVal = document.getElementById('brightVal');
+    const ccOpSlider = document.getElementById('ccOpSlider');
+    const ccOpVal = document.getElementById('ccOpVal');
+    const audioDrawers = document.getElementById('audioDrawers');
+    const drawerDevices = document.getElementById('drawerDevices');
+    const btnToggleDevices = document.getElementById('btnToggleDevices');
+    const activeDeviceLabel = document.getElementById('activeDeviceLabel');
+    const devicesList = document.getElementById('devicesList');
+    const drawerMixer = document.getElementById('drawerMixer');
+    const btnToggleMixer = document.getElementById('btnToggleMixer');
+    const appMixerCount = document.getElementById('appMixerCount');
+    const appMixerList = document.getElementById('appMixerList');
+    const btnQuickSnap = document.getElementById('btnQuickSnap');
+    const btnQuickShelf = document.getElementById('btnQuickShelf');
+
+    const SVG_VOL_HIGH = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+    const SVG_VOL_LOW = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>';
+    const SVG_VOL_MUTE = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>';
+
+    let latestState = null;
+    let lastThemeSig = '';
+    let builtThemeIds = '';
+    let isDraggingOpacity = false;
+    let isDraggingVolume = false;
+    let volTimer = null;
+    let brightTimer = null;
+    let opTimer = null;
+    let statsInterval = null;
+    let armedPowerBtn = null;
+    let armedTimer = null;
+    let isPanelOpen = false;
+    let devicesDrawerOpen = false;
+    let mixerDrawerOpen = false;
+    let mixerLoading = false;
+    let latestMixerState = { devices: [], sessions: [] };
+    const appVolTimers = new Map();
+
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
+    function applyTheme(state) {
+      const s = state.settings;
+      const sig = `${s.themeId}|${s.accentColor}|${s.opacity}|${s.borderRadius}|${s.animationStyle}|${s.animationSpeed}|${s.animWindowOpen}|${s.animHoverEffects}|${s.dockPosition}`;
+      if (sig === lastThemeSig) return;
+      lastThemeSig = sig;
+
+      const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+      const root = document.documentElement;
+      root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+      root.setAttribute('data-dock-pos', s.dockPosition || 'bottom');
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', s.animationSpeed || 1);
+      root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+      root.style.setProperty('--dp-header-rgb', theme.headerBg);
+      root.style.setProperty('--dp-text', theme.textColor);
+      root.style.setProperty('--dp-muted', theme.mutedText);
+      root.style.setProperty('--dp-border', theme.borderColor);
+      root.style.setProperty('--dp-opacity', s.opacity ?? theme.opacity);
+      root.style.setProperty('--dp-radius', `${s.borderRadius}px`);
+      root.style.setProperty('--dp-glow', theme.glow);
+    }
+
+    function updateAudioUI(volume, muted) {
+      const v = Math.max(0, Math.min(100, Number(volume) || 0));
+      if (!isDraggingVolume) {
+        volSlider.value = v;
+        volVal.textContent = `${v}%`;
+      }
+      btnCcMute.classList.toggle('is-muted', !!muted);
+      btnCcMute.innerHTML = (muted || v === 0) ? SVG_VOL_MUTE : (v < 50 ? SVG_VOL_LOW : SVG_VOL_HIGH);
+      btnCcMediaMute.classList.toggle('active', !!muted);
+      btnCcMediaMute.textContent = muted ? '🔇' : '🔊';
+    }
+
+    function render(state) {
+      if (!state) return;
+      latestState = state;
+      applyTheme(state);
+      const s = state.settings;
+
+      tileClean.classList.toggle('active', !s.fencesVisible);
+      tileCleanSub.textContent = s.fencesVisible ? 'Desktop sichtbar' : 'Alles ausgeblendet';
+
+      tileLock.classList.toggle('active', !!s.fencesLocked);
+      tileLockSub.textContent = s.fencesLocked ? 'Position fixiert' : 'Frei beweglich';
+
+      tileTaskbar.classList.toggle('active', !!s.replaceWindowsTaskbar);
+      tileTaskbarSub.textContent = s.replaceWindowsTaskbar ? 'Ersetzt' : 'Win aktiv';
+
+      const gm = !!s.gamingMode;
+      if (tileGaming) tileGaming.classList.toggle('active', gm);
+      if (tileGamingSub) tileGamingSub.textContent = gm ? 'Aktiv · Zero-Overlay & Vollbild-Auto-Hide' : 'Aus · Kacheln & Widgets aktiv';
+      if (tileGamingPill) tileGamingPill.style.display = gm ? 'inline-block' : 'none';
+
+      const showDevSwitcher = s.audioDeviceSwitcherEnabled !== false;
+      const showAppMixer = s.perAppMixerEnabled !== false;
+      if (drawerDevices) drawerDevices.style.display = showDevSwitcher ? 'block' : 'none';
+      if (drawerMixer) drawerMixer.style.display = showAppMixer ? 'block' : 'none';
+      if (audioDrawers) audioDrawers.style.display = (showDevSwitcher || showAppMixer) ? 'flex' : 'none';
+      if (!showDevSwitcher && devicesDrawerOpen) {
+        devicesDrawerOpen = false;
+        if (drawerDevices) drawerDevices.classList.remove('open');
+      }
+      if (!showAppMixer && mixerDrawerOpen) {
+        mixerDrawerOpen = false;
+        if (drawerMixer) drawerMixer.classList.remove('open');
+      }
+
+      if (!isDraggingOpacity) {
+        const opPct = Math.round((s.opacity ?? 0.72) * 100);
+        ccOpSlider.value = opPct;
+        ccOpVal.textContent = `${opPct}%`;
+      }
+
+      const ids = Object.keys(state.themes).join(',');
+      if (ids !== builtThemeIds) {
+        builtThemeIds = ids;
+        themeChips.innerHTML = '';
+        for (const theme of Object.values(state.themes)) {
+          const chip = document.createElement('button');
+          chip.className = 'theme-chip';
+          chip.dataset.themeId = theme.id;
+          chip.innerHTML = `<span class="chip-dot" style="background:${theme.accentColor}"></span>`;
+          chip.appendChild(document.createTextNode(theme.name));
+          chip.onclick = () => window.deskpulse.applyTheme(theme.id);
+          themeChips.appendChild(chip);
+        }
+      }
+      themeChips.querySelectorAll('.theme-chip').forEach((chip) => {
+        chip.classList.toggle('active', chip.dataset.themeId === s.themeId);
+      });
+    }
+
+    async function refreshStats() {
+      const stats = await window.deskpulse.getSystemStats();
+      document.getElementById('ccGreeting').textContent = `Kontrollfeld · ${stats.username}`;
+      document.getElementById('ccSub').textContent = `System-Laufzeit: ${stats.uptime}`;
+      document.getElementById('ccCpuText').textContent = `${stats.cpuPercent}%`;
+      document.getElementById('ccCpuBar').style.width = `${stats.cpuPercent}%`;
+      document.getElementById('ccRamText').textContent = `${stats.memPercent}% (${stats.usedMemGb} / ${stats.totalMemGb} GB)`;
+      document.getElementById('ccRamBar').style.width = `${stats.memPercent}%`;
+      if (stats.disk) {
+        document.getElementById('ccDiskText').textContent = `${stats.disk.freeGb} GB frei von ${stats.disk.totalGb} GB`;
+        document.getElementById('ccDiskBar').style.width = `${stats.disk.usedPercent}%`;
+      }
+      if (!isDraggingVolume) {
+        window.deskpulse.getAudioState().then((st) => {
+          if (st) updateAudioUI(st.volume, st.muted);
+        }).catch(() => {});
+      }
+    }
+
+    function syncHardwareSliders() {
+      // Decoupled calls so slow/unsupported brightness never stalls volume slider!
+      window.deskpulse.getAudioState().then((st) => {
+        if (st) updateAudioUI(st.volume, st.muted);
+      }).catch(() => {});
+      window.deskpulse.getBrightness().then((b) => {
+        if (b !== null && b !== undefined) {
+          brightRow.style.display = 'flex';
+          brightSlider.value = b;
+          brightVal.textContent = `${b}%`;
+        }
+      }).catch(() => {});
+    }
+
+    async function handleToggleMute() {
+      const st = await window.deskpulse.toggleMasterMute();
+      if (st) updateAudioUI(st.volume, st.muted);
+    }
+
+    btnCcMute.onclick = handleToggleMute;
+    btnCcMediaMute.onclick = handleToggleMute;
+
+    volSlider.addEventListener('pointerdown', () => { isDraggingVolume = true; });
+    window.addEventListener('pointerup', () => { isDraggingVolume = false; isDraggingOpacity = false; });
+    window.addEventListener('pointercancel', () => { isDraggingVolume = false; isDraggingOpacity = false; });
+
+    volSlider.oninput = () => {
+      const v = Number(volSlider.value);
+      volVal.textContent = `${v}%`;
+      btnCcMute.classList.toggle('is-muted', v === 0);
+      btnCcMute.innerHTML = v === 0 ? SVG_VOL_MUTE : (v < 50 ? SVG_VOL_LOW : SVG_VOL_HIGH);
+      if (volTimer) clearTimeout(volTimer);
+      volTimer = setTimeout(() => window.deskpulse.setMasterVolume(v), 75);
+    };
+
+    brightSlider.oninput = () => {
+      brightVal.textContent = `${brightSlider.value}%`;
+      if (brightTimer) clearTimeout(brightTimer);
+      brightTimer = setTimeout(() => window.deskpulse.setBrightness(Number(brightSlider.value)), 90);
+    };
+
+    ccOpSlider.addEventListener('pointerdown', () => { isDraggingOpacity = true; });
+    ccOpSlider.oninput = () => {
+      ccOpVal.textContent = `${ccOpSlider.value}%`;
+      document.documentElement.style.setProperty('--dp-opacity', Number(ccOpSlider.value) / 100);
+      if (opTimer) clearTimeout(opTimer);
+      opTimer = setTimeout(() => {
+        window.deskpulse.updateSettings({ opacity: Number(ccOpSlider.value) / 100 });
+      }, 60);
+    };
+
+    document.getElementById('btnOpenStudio').onclick = () => {
+      window.deskpulse.closeControlCenter();
+      window.deskpulse.openStudio('dashboard');
+    };
+    document.getElementById('btnWinStart').onclick = () => {
+      window.deskpulse.closeControlCenter();
+      window.deskpulse.toggleStartMenu();
+    };
+
+    tileClean.onclick = () => window.deskpulse.toggleFencesVisible();
+    tileLock.onclick = () => {
+      if (!latestState) return;
+      window.deskpulse.updateSettings({ fencesLocked: !latestState.settings.fencesLocked });
+    };
+    tileNewFence.onclick = () => window.deskpulse.createFenceAtCursor();
+    tileTaskbar.onclick = () => {
+      if (!latestState) return;
+      window.deskpulse.updateSettings({
+        replaceWindowsTaskbar: !latestState.settings.replaceWindowsTaskbar
+      });
+    };
+    if (tileGaming) {
+      tileGaming.onclick = () => {
+        if (!latestState) return;
+        window.deskpulse.updateSettings({ gamingMode: !latestState.settings.gamingMode });
+      };
+    }
+
+    document.querySelectorAll('[data-media]').forEach((btn) => {
+      btn.onclick = () => window.deskpulse.mediaKey(btn.dataset.media);
+    });
+    const DELAYED_SYS_ACTIONS = new Set(['snipping-tool', 'clipboard', 'notifications', 'project']);
+    document.querySelectorAll('[data-sys]').forEach((btn) => {
+      btn.onclick = () => {
+        window.deskpulse.closeControlCenter();
+        const act = btn.dataset.sys;
+        if (DELAYED_SYS_ACTIONS.has(act)) {
+          setTimeout(() => window.deskpulse.systemAction(act), 180);
+        } else {
+          window.deskpulse.systemAction(act);
+        }
+      };
+    });
+
+    function disarmPowerBtn() {
+      if (armedTimer) {
+        clearTimeout(armedTimer);
+        armedTimer = null;
+      }
+      if (armedPowerBtn) {
+        armedPowerBtn.classList.remove('armed');
+        if (armedPowerBtn.dataset.origText) armedPowerBtn.textContent = armedPowerBtn.dataset.origText;
+        armedPowerBtn = null;
+      }
+    }
+
+    document.querySelectorAll('[data-power]').forEach((btn) => {
+      const origText = btn.textContent;
+      btn.onclick = () => {
+        if (armedPowerBtn === btn) {
+          disarmPowerBtn();
+          window.deskpulse.systemAction(btn.dataset.power);
+          return;
+        }
+        disarmPowerBtn();
+        btn.dataset.origText = origText;
+        armedPowerBtn = btn;
+        btn.classList.add('armed');
+        btn.textContent = 'Sicher? Klick!';
+        armedTimer = setTimeout(disarmPowerBtn, 3500);
+      };
+    });
+
+    function renderAudioDrawers() {
+      const devices = Array.isArray(latestMixerState.devices) ? latestMixerState.devices : [];
+      const sessions = Array.isArray(latestMixerState.sessions) ? latestMixerState.sessions : [];
+
+      const activeDev = devices.find((d) => d.isDefault || d.isActive || d.active || d.default);
+      if (activeDeviceLabel) {
+        activeDeviceLabel.textContent = activeDev ? (activeDev.name || activeDev.friendlyName || 'Aktiv') : (devices.length ? 'Auswählen' : 'Standard');
+        activeDeviceLabel.title = activeDev ? (activeDev.name || activeDev.friendlyName || '') : '';
+      }
+
+      if (appMixerCount) {
+        if (mixerLoading && sessions.length === 0) {
+          appMixerCount.textContent = 'Lädt…';
+        } else if (sessions.length > 0) {
+          appMixerCount.textContent = `${sessions.length} ${sessions.length === 1 ? 'App' : 'Apps'}`;
+        } else {
+          appMixerCount.textContent = mixerDrawerOpen ? '0 Apps' : 'Öffnen';
+        }
+      }
+
+      if (devicesList) {
+        devicesList.innerHTML = '';
+        if (mixerLoading && devices.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'cc-drawer-empty';
+          empty.textContent = 'Lade Ausgabegeräte…';
+          devicesList.appendChild(empty);
+        } else if (devices.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'cc-drawer-empty';
+          empty.textContent = 'Keine Ausgabegeräte gefunden';
+          devicesList.appendChild(empty);
+        } else {
+          for (const dev of devices) {
+            const isActive = !!(dev.isDefault || dev.isActive || dev.active || dev.default);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'audio-dev-item' + (isActive ? ' active' : '');
+            const label = dev.name || dev.friendlyName || dev.id || 'Ausgabegerät';
+            btn.title = label;
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'audio-dev-name';
+            nameSpan.textContent = label;
+
+            btn.appendChild(nameSpan);
+            if (isActive) {
+              const chk = document.createElement('span');
+              chk.className = 'audio-dev-check';
+              chk.textContent = '✓';
+              btn.appendChild(chk);
+            }
+
+            btn.onclick = async () => {
+              if (!dev.id || isActive) return;
+              btn.disabled = true;
+              try {
+                await window.deskpulse.audioSetDevice(dev.id);
+                await fetchAudioMixerState();
+                window.deskpulse.getAudioState().then((st) => {
+                  if (st) updateAudioUI(st.volume, st.muted);
+                }).catch(() => {});
+              } catch {}
+              btn.disabled = false;
+            };
+            devicesList.appendChild(btn);
+          }
+        }
+      }
+
+      if (appMixerList) {
+        appMixerList.innerHTML = '';
+        if (mixerLoading && sessions.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'cc-drawer-empty';
+          empty.textContent = 'Lade aktive Audio-Apps…';
+          appMixerList.appendChild(empty);
+        } else if (sessions.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'cc-drawer-empty';
+          empty.textContent = 'Keine aktiven Audio-Apps';
+          appMixerList.appendChild(empty);
+        } else {
+          for (const s of sessions) {
+            const row = document.createElement('div');
+            row.className = 'app-mixer-row';
+
+            const top = document.createElement('div');
+            top.className = 'app-mixer-top';
+
+            const nameEl = document.createElement('span');
+            nameEl.className = 'app-mixer-name';
+            const displayName = s.displayName || s.name || s.processName || `App ${s.pid}`;
+            nameEl.textContent = displayName;
+            nameEl.title = s.processName && s.processName !== displayName ? `${displayName} (${s.processName})` : displayName;
+
+            const curVol = Math.max(0, Math.min(100, Math.round(Number(s.volume ?? 100))));
+            const pctEl = document.createElement('span');
+            pctEl.className = 'app-mixer-pct';
+            pctEl.textContent = s.muted ? 'Stumm' : `${curVol}%`;
+
+            top.append(nameEl, pctEl);
+
+            const ctrl = document.createElement('div');
+            ctrl.className = 'app-mixer-ctrl';
+
+            const muteBtn = document.createElement('button');
+            muteBtn.type = 'button';
+            muteBtn.className = 'app-mute-btn' + (s.muted ? ' is-muted' : '');
+            muteBtn.textContent = s.muted ? '🔇' : '🔊';
+            muteBtn.title = s.muted ? 'Ton einschalten' : 'App stummschalten';
+
+            const slider = document.createElement('input');
+            slider.type = 'range';
+            slider.min = '0';
+            slider.max = '100';
+            slider.value = String(curVol);
+
+            muteBtn.onclick = async () => {
+              const nextMuted = !s.muted;
+              s.muted = nextMuted;
+              muteBtn.classList.toggle('is-muted', nextMuted);
+              muteBtn.textContent = nextMuted ? '🔇' : '🔊';
+              muteBtn.title = nextMuted ? 'Ton einschalten' : 'App stummschalten';
+              pctEl.textContent = nextMuted ? 'Stumm' : `${slider.value}%`;
+              try {
+                await window.deskpulse.audioSetAppMute(s.pid, nextMuted);
+              } catch {}
+            };
+
+            slider.oninput = () => {
+              const val = Math.max(0, Math.min(100, Number(slider.value) || 0));
+              s.volume = val;
+              if (!s.muted) pctEl.textContent = `${val}%`;
+              const prevTimer = appVolTimers.get(s.pid);
+              if (prevTimer) clearTimeout(prevTimer);
+              const timer = setTimeout(() => {
+                appVolTimers.delete(s.pid);
+                window.deskpulse.audioSetAppVolume(s.pid, val).catch(() => {});
+              }, 120);
+              appVolTimers.set(s.pid, timer);
+            };
+
+            ctrl.append(muteBtn, slider);
+            row.append(top, ctrl);
+            appMixerList.appendChild(row);
+          }
+        }
+      }
+    }
+
+    async function fetchAudioMixerState() {
+      if (!isPanelOpen || (!devicesDrawerOpen && !mixerDrawerOpen)) return;
+      if (typeof window.deskpulse.audioGetMixerState !== 'function') return;
+      mixerLoading = true;
+      renderAudioDrawers();
+      try {
+        const res = await window.deskpulse.audioGetMixerState();
+        if (res && (Array.isArray(res.devices) || Array.isArray(res.sessions))) {
+          latestMixerState = {
+            devices: Array.isArray(res.devices) ? res.devices : [],
+            sessions: Array.isArray(res.sessions) ? res.sessions : []
+          };
+        }
+      } catch {}
+      mixerLoading = false;
+      renderAudioDrawers();
+    }
+
+    if (btnToggleDevices) {
+      btnToggleDevices.onclick = () => {
+        isPanelOpen = true;
+        devicesDrawerOpen = !devicesDrawerOpen;
+        drawerDevices.classList.toggle('open', devicesDrawerOpen);
+        if (devicesDrawerOpen) fetchAudioMixerState();
+      };
+    }
+
+    if (btnToggleMixer) {
+      btnToggleMixer.onclick = () => {
+        isPanelOpen = true;
+        mixerDrawerOpen = !mixerDrawerOpen;
+        drawerMixer.classList.toggle('open', mixerDrawerOpen);
+        if (mixerDrawerOpen) fetchAudioMixerState();
+      };
+    }
+
+    if (btnQuickSnap) {
+      btnQuickSnap.onclick = () => {
+        window.deskpulse.closeControlCenter();
+        setTimeout(() => {
+          if (window.deskpulse.snapOpenOverlay) window.deskpulse.snapOpenOverlay();
+        }, 180);
+      };
+    }
+
+    if (btnQuickShelf) {
+      btnQuickShelf.onclick = () => {
+        window.deskpulse.closeControlCenter();
+        if (window.deskpulse.shelfToggle) window.deskpulse.shelfToggle();
+      };
+    }
+
+    // Zero-flicker lifecycle + poll stats ONLY while open!
+    window.deskpulse.onPanelOpen(() => {
+      isPanelOpen = true;
+      ccPanel.classList.remove('is-open', 'is-closing');
+      void ccPanel.offsetWidth;
+      ccPanel.classList.add('is-open');
+      syncHardwareSliders();
+      refreshStats();
+      if (devicesDrawerOpen || mixerDrawerOpen) {
+        fetchAudioMixerState();
+      }
+      if (statsInterval) clearInterval(statsInterval);
+      statsInterval = setInterval(refreshStats, 2000);
+    });
+
+    window.deskpulse.onPanelClose(() => {
+      isPanelOpen = false;
+      disarmPowerBtn();
+      ccPanel.classList.remove('is-open');
+      ccPanel.classList.add('is-closing');
+      if (statsInterval) {
+        clearInterval(statsInterval);
+        statsInterval = null;
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.deskpulse.closeControlCenter();
+    });
+
+    function updateCcMedia(info) {
+      const t = document.getElementById('ccNpTitle');
+      const a = document.getElementById('ccNpArtist');
+      const app = document.getElementById('ccNpApp');
+      if (!t || !info) return;
+      const isPlaying = info.status === 'Playing';
+      if (info.active && info.title) {
+        t.textContent = info.title;
+        a.textContent = info.artist || info.album || 'Wiedergabe aktiv';
+        if (app) {
+          app.textContent = info.appName || '';
+          app.style.display = info.appName ? 'inline-block' : 'none';
+        }
+      } else {
+        t.textContent = 'Keine Wiedergabe';
+        a.textContent = 'Spotify, YouTube oder Player starten';
+        if (app) app.style.display = 'none';
+      }
+      if (btnCcPlayPause) {
+        btnCcPlayPause.textContent = isPlaying ? '⏸' : '▶';
+        btnCcPlayPause.classList.toggle('active', isPlaying);
+      }
+    }
+
+    btnCcMute.innerHTML = SVG_VOL_HIGH;
+    window.deskpulse.onStateChanged(render);
+    window.deskpulse.getState().then(render);
+    window.deskpulse.onMediaChanged(updateCcMedia);
+    window.deskpulse.getMediaInfo().then(updateCcMedia);
+  </script>
+</body>
+</html>
