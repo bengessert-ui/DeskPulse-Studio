@@ -1091,10 +1091,44 @@ function syncV2ModulesUi(state) {
   setElVal('selWpSlideshow', String(s.liveWallpaperSlideshowMin || 0));
   setElChecked('chkVizEnabled', s.audioVisualizerEnabled);
   setElVal('selVizStyle', s.audioVisualizerStyle || 'bars');
-  const vizPct = Math.round((s.audioVisualizerOpacity ?? 0.85) * 100);
+  setElVal('selVizPosition', s.audioVisualizerPosition || 'bottom');
+  const vizColorMode = s.audioVisualizerColorMode || 'accent';
+  setElVal('selVizColorMode', vizColorMode);
+  setElVal('inpVizCustomColor', s.audioVisualizerCustomColor || '#38bdf8');
+  const vizColorWrap = document.getElementById('vizCustomColorWrap');
+  if (vizColorWrap) vizColorWrap.classList.toggle('active', vizColorMode === 'custom');
+
+  const vizPct = Math.round((typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.9) * 100);
   setElVal('slVizOpacity', vizPct);
   const valVizOp = document.getElementById('valVizOpacity');
-  if (valVizOp) valVizOp.textContent = `${vizPct}%`;
+  if (valVizOp && document.activeElement !== document.getElementById('slVizOpacity')) valVizOp.textContent = `${vizPct}%`;
+
+  const vizHeight = Number(s.audioVisualizerHeight ?? 220);
+  setElVal('slVizHeight', vizHeight);
+  const valVizH = document.getElementById('valVizHeight');
+  if (valVizH && document.activeElement !== document.getElementById('slVizHeight')) valVizH.textContent = `${vizHeight}px`;
+
+  const vizSens = Number(s.audioVisualizerSensitivity ?? 1.35);
+  setElVal('slVizSens', vizSens);
+  const valVizS = document.getElementById('valVizSens');
+  if (valVizS && document.activeElement !== document.getElementById('slVizSens')) valVizS.textContent = `${vizSens.toFixed(2)}x`;
+
+  const vizSmooth = Number(s.audioVisualizerSmoothing ?? 0.55);
+  setElVal('slVizSmooth', vizSmooth);
+  const valVizSm = document.getElementById('valVizSmooth');
+  if (valVizSm && document.activeElement !== document.getElementById('slVizSmooth')) valVizSm.textContent = `${Math.round(vizSmooth * 100)}%`;
+
+  const vizBars = Number(s.audioVisualizerBarCount ?? 64);
+  setElVal('slVizBars', vizBars);
+  const valVizB = document.getElementById('valVizBars');
+  if (valVizB && document.activeElement !== document.getElementById('slVizBars')) valVizB.textContent = `${vizBars}`;
+
+  const vizGlow = Number(s.audioVisualizerGlow ?? 16);
+  setElVal('slVizGlow', vizGlow);
+  const valVizG = document.getElementById('valVizGlow');
+  if (valVizG && document.activeElement !== document.getElementById('slVizGlow')) valVizG.textContent = `${vizGlow}px`;
+
+  setElChecked('chkVizMirror', !!s.audioVisualizerMirror);
 
   setElChecked('chkAutoThemeWall', s.autoThemeWallpaperSync);
   setElChecked('chkAutoThemeSched', s.autoThemeScheduleEnabled);
@@ -1751,12 +1785,63 @@ document.getElementById('chkVizEnabled')?.addEventListener('change', (e) => {
 });
 document.getElementById('selVizStyle')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ audioVisualizerStyle: e.target.value });
+  showToast(`Visualizer-Stil: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+});
+document.getElementById('selVizPosition')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ audioVisualizerPosition: e.target.value });
+  showToast(`Visualizer-Position: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+});
+document.getElementById('selVizColorMode')?.addEventListener('change', (e) => {
+  const mode = e.target.value;
+  document.getElementById('vizCustomColorWrap')?.classList.toggle('active', mode === 'custom');
+  window.deskpulse.updateSettings({ audioVisualizerColorMode: mode });
+  showToast(`Farb-Modus: ${e.target.options[e.target.selectedIndex]?.text || mode}`);
+});
+document.getElementById('inpVizCustomColor')?.addEventListener('input', (e) => {
+  const selMode = document.getElementById('selVizColorMode');
+  if (selMode) selMode.value = 'custom';
+  document.getElementById('vizCustomColorWrap')?.classList.add('active');
+  queueSettingsUpdate({ audioVisualizerCustomColor: e.target.value, audioVisualizerColorMode: 'custom' });
 });
 document.getElementById('slVizOpacity')?.addEventListener('input', (e) => {
   const v = Number(e.target.value);
   const lbl = document.getElementById('valVizOpacity');
   if (lbl) lbl.textContent = `${v}%`;
   queueSettingsUpdate({ audioVisualizerOpacity: v / 100 });
+});
+document.getElementById('slVizHeight')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const lbl = document.getElementById('valVizHeight');
+  if (lbl) lbl.textContent = `${v}px`;
+  queueSettingsUpdate({ audioVisualizerHeight: v });
+});
+document.getElementById('slVizSens')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const lbl = document.getElementById('valVizSens');
+  if (lbl) lbl.textContent = `${v.toFixed(2)}x`;
+  queueSettingsUpdate({ audioVisualizerSensitivity: v });
+});
+document.getElementById('slVizSmooth')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const lbl = document.getElementById('valVizSmooth');
+  if (lbl) lbl.textContent = `${Math.round(v * 100)}%`;
+  queueSettingsUpdate({ audioVisualizerSmoothing: v });
+});
+document.getElementById('slVizBars')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const lbl = document.getElementById('valVizBars');
+  if (lbl) lbl.textContent = `${v}`;
+  queueSettingsUpdate({ audioVisualizerBarCount: v });
+});
+document.getElementById('slVizGlow')?.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const lbl = document.getElementById('valVizGlow');
+  if (lbl) lbl.textContent = `${v}px`;
+  queueSettingsUpdate({ audioVisualizerGlow: v });
+});
+document.getElementById('chkVizMirror')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ audioVisualizerMirror: e.target.checked });
+  showToast(e.target.checked ? 'Symmetrischer Spiegel-Modus aktiv' : 'Spiegel-Modus deaktiviert');
 });
 document.getElementById('btnWpUpload')?.addEventListener('click', async () => {
   const res = await window.deskpulse.wallpaperImportCustom(wpTargetMonitorId);

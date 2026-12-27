@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { app, shell, nativeImage } = require('electron');
 
 const iconCache = new Map();
@@ -13,11 +13,12 @@ const WIN11_FOLDER_SVG =
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffd54f"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fde047"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient></defs><path fill="#d97706" d="M6 15a5 5 0 0 1 5-5h14l5 5h23a5 5 0 0 1 5 5v30a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5V15z"/><rect x="6" y="21" width="52" height="34" rx="5" fill="url(#g2)"/><path fill="rgba(255,255,255,0.28)" d="M11 21h42a5 5 0 0 1 5 5v2H6v-2a5 5 0 0 1 5-5z"/></svg>'
   );
-let lastCpuInfo = null;
-let lastCpuSampleTs = 0;
+let lastCpuInfo = readCpuTimes();
+let lastCpuSampleTs = Date.now();
 let lastCpuPercent = 0;
+let lastPerfCpu = { pct: null, ghz: null, ts: 0 };
 let cachedStatsSnapshot = { data: null, ts: 0 };
-let cachedDiskInfo = { drive: 'C:', freeGb: '--', totalGb: '--', usedPercent: 0, ts: 0 };
+let cachedDiskInfo = { drive: 'C:', usedGb: '--', freeGb: '--', totalGb: '--', usedPercent: 0, ts: 0 };
 
 const SYSTEM_CATALOG = [
   { id: 'windows-settings', name: 'Windows-Einstellungen', category: 'System', keywords: 'settings einstellungen system config' },
@@ -120,8 +121,9 @@ async function refreshDiskInfoIfNeeded() {
       if (total > 0) {
         cachedDiskInfo = {
           drive: sysDrive,
-          freeGb: (free / 1024 / 1024 / 1024).toFixed(0),
-          totalGb: (total / 1024 / 1024 / 1024).toFixed(0),
+          usedGb: (used / 1024 / 1024 / 1024).toFixed(1),
+          freeGb: (free / 1024 / 1024 / 1024).toFixed(1),
+          totalGb: (total / 1024 / 1024 / 1024).toFixed(1),
           usedPercent: Math.round((used / total) * 100),
           ts: now
         };
@@ -134,14 +136,14 @@ async function refreshDiskInfoIfNeeded() {
 
 async function getSystemStats() {
   const now = Date.now();
-  if (cachedStatsSnapshot.data && now - cachedStatsSnapshot.ts < 850) {
+  if (cachedStatsSnapshot.data && now - cachedStatsSnapshot.ts < 350) {
     return cachedStatsSnapshot.data;
   }
 
   if (!lastCpuInfo) {
     lastCpuInfo = readCpuTimes();
     lastCpuSampleTs = now;
-  } else if (now - lastCpuSampleTs >= 500) {
+  } else if (now - lastCpuSampleTs >= 300) {
     const current = readCpuTimes();
     const idleDiff = current.idle - lastCpuInfo.idle;
     const totalDiff = current.total - lastCpuInfo.total;
@@ -152,17 +154,34 @@ async function getSystemStats() {
     }
   }
 
+  const effectiveCpuPercent =
+    lastPerfCpu.pct !== null && now - lastPerfCpu.ts < 2500
+      ? lastPerfCpu.pct
+      : lastCpuPercent;
+
+  const cpus = os.cpus() || [];
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
-  const usedMem = totalMem - freeMem;
-  const memPercent = Math.round((usedMem / totalMem) * 100);
+  const usedMem = Math.max(0, totalMem - freeMem);
+  const memPercent = Math.max(0, Math.min(100, Math.round((usedMem / totalMem) * 100)));
+  const usedMemGb = (usedMem / 1024 / 1024 / 1024).toFixed(1);
+  const freeMemGb = (freeMem / 1024 / 1024 / 1024).toFixed(1);
+  const totalMemGb = (totalMem / 1024 / 1024 / 1024).toFixed(1);
   const disk = await refreshDiskInfoIfNeeded();
 
   const snap = {
-    cpuPercent: lastCpuPercent,
-    memPercent: Math.max(0, Math.min(100, memPercent)),
-    usedMemGb: (usedMem / 1024 / 1024 / 1024).toFixed(1),
-    totalMemGb: (totalMem / 1024 / 1024 / 1024).toFixed(0),
+    cpuPercent: effectiveCpuPercent,
+    cpuCores: cpus.length || 1,
+    memPercent,
+    usedMemGb,
+    freeMemGb,
+    totalMemGb,
+    memory: {
+      usedGb: Number(usedMemGb),
+      freeGb: Number(freeMemGb),
+      totalGb: Number(totalMemGb),
+      percent: memPercent
+    },
     uptime: formatUptime(os.uptime()),
     username: os.userInfo().username || 'Windows',
     disk
@@ -1059,103 +1078,633 @@ ${ups}
   await runPowerShell(ps, 4000);
 }
 
-async function sendMediaKey(action) {
-  const vkMap = {
-    playpause: 0xB3,
-    next: 0xB0,
-    prev: 0xB1,
-    mute: 0xAD,
-    volup: 0xAF,
-    voldown: 0xAE
-  };
-  const vk = vkMap[action];
-  if (vk) await sendKeyCombo([vk]);
-}
-
-const AUDIO_COM_CS = `
+const MEDIA_INPUT_CS = `
 using System;
 using System.Runtime.InteropServices;
-[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IAudioEndpointVolume {
-  int RegisterControlChangeNotify(IntPtr pNotify);
-  int UnregisterControlChangeNotify(IntPtr pNotify);
-  int GetChannelCount(out uint pnChannelCount);
-  int SetMasterVolumeLevel(float fLevelDB, Guid pguidEventContext);
-  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
-  int GetMasterVolumeLevel(out float pfLevelDB);
-  int GetMasterVolumeLevelScalar(out float pfLevel);
-  int SetChannelVolumeLevel(uint nChannel, float fLevelDB, Guid pguidEventContext);
-  int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, Guid pguidEventContext);
-  int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
-  int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
-  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
-  int GetMute(out bool pbMute);
-}
-[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMMDevice {
-  int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev);
-}
-[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMMDeviceEnumerator {
-  int f();
-  int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
-}
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
-public class MasterAudio {
-  static IAudioEndpointVolume GetVol() {
-    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
-    IMMDevice dev;
-    enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
-    var iid = typeof(IAudioEndpointVolume).GUID;
-    IAudioEndpointVolume vol;
-    dev.Activate(ref iid, 23, IntPtr.Zero, out vol);
-    return vol;
+
+public static class DpMediaInput {
+  public const uint INPUT_KEYBOARD = 1;
+  public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct INPUT {
+    public uint type;
+    public InputUnion U;
   }
-  public static int GetPercent() {
-    var vol = GetVol();
-    if (vol == null) return 50;
-    float v; vol.GetMasterVolumeLevelScalar(out v);
-    return (int)Math.Round(v * 100);
+  [StructLayout(LayoutKind.Explicit)]
+  public struct InputUnion {
+    [FieldOffset(0)] public MOUSEINPUT mi;
+    [FieldOffset(0)] public KEYBDINPUT ki;
+    [FieldOffset(0)] public HARDWAREINPUT hi;
   }
-  public static string GetStateJson() {
-    var vol = GetVol();
-    if (vol == null) return "{\"volume\":50,\"muted\":false}";
-    float v; vol.GetMasterVolumeLevelScalar(out v);
-    bool m; vol.GetMute(out m);
-    return "{\"volume\":" + (int)Math.Round(v * 100) + ",\"muted\":" + (m ? "true" : "false") + "}";
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MOUSEINPUT {
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
   }
-  public static void SetPercent(int p) {
-    var vol = GetVol();
-    if (vol == null) return;
-    float v = Math.Max(0, Math.Min(100, p)) / 100.0f;
-    vol.SetMasterVolumeLevelScalar(v, Guid.Empty);
-    if (p > 0) vol.SetMute(false, Guid.Empty);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct KEYBDINPUT {
+    public ushort wVk;
+    public ushort wScan;
+    public uint dwFlags;
+    public uint time;
+    public IntPtr dwExtraInfo;
   }
-  public static string ToggleMute() {
-    var vol = GetVol();
-    if (vol == null) return "{\"volume\":50,\"muted\":false}";
-    bool m; vol.GetMute(out m);
-    vol.SetMute(!m, Guid.Empty);
-    float v; vol.GetMasterVolumeLevelScalar(out v);
-    return "{\"volume\":" + (int)Math.Round(v * 100) + ",\"muted\":" + (!m ? "true" : "false") + "}";
+  [StructLayout(LayoutKind.Sequential)]
+  public struct HARDWAREINPUT {
+    public uint uMsg;
+    public ushort wParamL;
+    public ushort wParamH;
+  }
+
+  [DllImport("user32.dll", SetLastError = true)]
+  public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+  [DllImport("user32.dll")]
+  public static extern uint MapVirtualKey(uint uCode, uint uMapType);
+
+  [DllImport("user32.dll")]
+  public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+  public static uint SendMediaVk(ushort vk) {
+    ushort scan = (ushort)MapVirtualKey(vk, 0);
+    int cbSize = Marshal.SizeOf(typeof(INPUT));
+    INPUT[] down = new INPUT[1];
+    down[0].type = INPUT_KEYBOARD;
+    down[0].U.ki.wVk = vk;
+    down[0].U.ki.wScan = scan;
+    down[0].U.ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+    down[0].U.ki.time = 0;
+    down[0].U.ki.dwExtraInfo = IntPtr.Zero;
+
+    INPUT[] up = new INPUT[1];
+    up[0].type = INPUT_KEYBOARD;
+    up[0].U.ki.wVk = vk;
+    up[0].U.ki.wScan = scan;
+    up[0].U.ki.dwFlags = KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP;
+    up[0].U.ki.time = 0;
+    up[0].U.ki.dwExtraInfo = IntPtr.Zero;
+
+    uint s1 = SendInput(1, down, cbSize);
+    System.Threading.Thread.Sleep(15);
+    uint s2 = SendInput(1, up, cbSize);
+    uint sent = s1 + s2;
+    if (sent == 0) {
+      keybd_event((byte)vk, (byte)scan, KEYEVENTF_EXTENDEDKEY, UIntPtr.Zero);
+      System.Threading.Thread.Sleep(20);
+      keybd_event((byte)vk, (byte)scan, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, UIntPtr.Zero);
+      sent = 2;
+    }
+    return sent;
   }
 }
 `;
 
+const AUDIO_COM_CS = `
+using System;
+using System.Runtime.InteropServices;
+
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  [PreserveSig] int RegisterControlChangeNotify(IntPtr pNotify);
+  [PreserveSig] int UnregisterControlChangeNotify(IntPtr pNotify);
+  [PreserveSig] int GetChannelCount(out uint pnChannelCount);
+  [PreserveSig] int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+  [PreserveSig] int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+  [PreserveSig] int GetMasterVolumeLevel(out float pfLevelDB);
+  [PreserveSig] int GetMasterVolumeLevelScalar(out float pfLevel);
+  [PreserveSig] int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+  [PreserveSig] int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+  [PreserveSig] int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+  [PreserveSig] int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+  [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+  [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+}
+
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice {
+  [PreserveSig] int Activate(ref Guid id, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object aev);
+}
+
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator {
+  [PreserveSig] int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+  [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+}
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+class MMDeviceEnumeratorComObject { }
+
+public static class MasterAudio {
+  static bool TryOpenVolume(out IMMDeviceEnumerator enumerator, out IMMDevice dev, out IAudioEndpointVolume vol) {
+    enumerator = null;
+    dev = null;
+    vol = null;
+    try {
+      enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
+      int hr = enumerator.GetDefaultAudioEndpoint(0, 1, out dev);
+      if (hr != 0 || dev == null) {
+        hr = enumerator.GetDefaultAudioEndpoint(0, 0, out dev);
+      }
+      if (hr != 0 || dev == null) return false;
+      Guid iid = typeof(IAudioEndpointVolume).GUID;
+      object rawObj;
+      hr = dev.Activate(ref iid, 23, IntPtr.Zero, out rawObj);
+      if (hr != 0 || rawObj == null) return false;
+      vol = (IAudioEndpointVolume)rawObj;
+      return vol != null;
+    } catch {
+      return false;
+    }
+  }
+
+  static void ReleaseAll(IMMDeviceEnumerator enumerator, IMMDevice dev, IAudioEndpointVolume vol) {
+    try { if (vol != null) Marshal.ReleaseComObject(vol); } catch {}
+    try { if (dev != null) Marshal.ReleaseComObject(dev); } catch {}
+    try { if (enumerator != null) Marshal.ReleaseComObject(enumerator); } catch {}
+  }
+
+  public static int GetPercent() {
+    IMMDeviceEnumerator en = null; IMMDevice dev = null; IAudioEndpointVolume vol = null;
+    try {
+      if (!TryOpenVolume(out en, out dev, out vol)) return 50;
+      float v = 0.5f;
+      if (vol.GetMasterVolumeLevelScalar(out v) != 0) return 50;
+      return Math.Max(0, Math.Min(100, (int)Math.Round(v * 100.0f)));
+    } catch { return 50; }
+    finally { ReleaseAll(en, dev, vol); }
+  }
+
+  public static string GetStateJson() {
+    IMMDeviceEnumerator en = null; IMMDevice dev = null; IAudioEndpointVolume vol = null;
+    try {
+      if (!TryOpenVolume(out en, out dev, out vol)) return "{\\"ok\\":false,\\"volume\\":50,\\"muted\\":false}";
+      float v = 0.5f;
+      bool m = false;
+      int hr1 = vol.GetMasterVolumeLevelScalar(out v);
+      int hr2 = vol.GetMute(out m);
+      int pct = hr1 == 0 ? Math.Max(0, Math.Min(100, (int)Math.Round(v * 100.0f))) : 50;
+      return "{\\"ok\\":true,\\"volume\\":" + pct + ",\\"muted\\":" + (hr2 == 0 && m ? "true" : "false") + "}";
+    } catch { return "{\\"ok\\":false,\\"volume\\":50,\\"muted\\":false}"; }
+    finally { ReleaseAll(en, dev, vol); }
+  }
+
+  public static string SetPercent(int p) {
+    IMMDeviceEnumerator en = null; IMMDevice dev = null; IAudioEndpointVolume vol = null;
+    try {
+      int clamped = Math.Max(0, Math.Min(100, p));
+      if (!TryOpenVolume(out en, out dev, out vol)) return "{\\"ok\\":false,\\"volume\\":" + clamped + ",\\"muted\\":false}";
+      float v = clamped / 100.0f;
+      Guid ctx = Guid.Empty;
+      int hr = vol.SetMasterVolumeLevelScalar(v, ref ctx);
+      if (clamped > 0) vol.SetMute(false, ref ctx);
+      float actual = v;
+      bool m = false;
+      vol.GetMasterVolumeLevelScalar(out actual);
+      vol.GetMute(out m);
+      int pct = Math.Max(0, Math.Min(100, (int)Math.Round(actual * 100.0f)));
+      return "{\\"ok\\":" + (hr == 0 ? "true" : "false") + ",\\"volume\\":" + pct + ",\\"muted\\":" + (m ? "true" : "false") + "}";
+    } catch { return "{\\"ok\\":false,\\"volume\\":" + Math.Max(0, Math.Min(100, p)) + ",\\"muted\\":false}"; }
+    finally { ReleaseAll(en, dev, vol); }
+  }
+
+  public static string ToggleMute() {
+    IMMDeviceEnumerator en = null; IMMDevice dev = null; IAudioEndpointVolume vol = null;
+    try {
+      if (!TryOpenVolume(out en, out dev, out vol)) return "{\\"ok\\":false,\\"volume\\":50,\\"muted\\":false}";
+      bool m = false;
+      vol.GetMute(out m);
+      Guid ctx = Guid.Empty;
+      int hr = vol.SetMute(!m, ref ctx);
+      bool nextM = !m;
+      vol.GetMute(out nextM);
+      float v = 0.5f;
+      vol.GetMasterVolumeLevelScalar(out v);
+      int pct = Math.Max(0, Math.Min(100, (int)Math.Round(v * 100.0f)));
+      return "{\\"ok\\":" + (hr == 0 ? "true" : "false") + ",\\"volume\\":" + pct + ",\\"muted\\":" + (nextM ? "true" : "false") + "}";
+    } catch { return "{\\"ok\\":false,\\"volume\\":50,\\"muted\\":false}"; }
+    finally { ReleaseAll(en, dev, vol); }
+  }
+}
+`;
+
+// Persistent background PowerShell worker for near-instant (<15ms) Audio COM, Media SendInput & Real-Time Telemetry
+const PERSISTENT_HELPER_SCRIPT = `
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+Add-Type -TypeDefinition @'
+${MEDIA_INPUT_CS}
+'@
+
+Add-Type -TypeDefinition @'
+${AUDIO_COM_CS}
+'@
+
+$cpuUtilCounter = $null
+$cpuPerfCounter = $null
+$cpuBaseMhz = 0
+try {
+  $cpuBaseMhz = [double]((Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1).MaxClockSpeed)
+} catch {}
+try {
+  $cpuUtilCounter = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Utility', '_Total')
+  $null = $cpuUtilCounter.NextValue()
+} catch { $cpuUtilCounter = $null }
+try {
+  $cpuPerfCounter = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Performance', '_Total')
+  $null = $cpuPerfCounter.NextValue()
+} catch { $cpuPerfCounter = $null }
+
+$nvCmd = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+$hasNvidia = ($null -ne $nvCmd)
+$fallbackGpuName = $null
+$fallbackGpuVramMb = 0
+if (-not $hasNvidia) {
+  try {
+    $vcs = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object {
+      $_.Name -and $_.Name -notmatch 'Virtual Desktop|Meta Virtual|Microsoft Basic|Citrix|Parsec|Oculus|DisplayLink|Spacedesk'
+    }
+    $bestVc = ($vcs | Sort-Object { [int64]($_.AdapterRAM) } -Descending | Select-Object -First 1)
+    if ($bestVc) {
+      $fallbackGpuName = [string]$bestVc.Name
+      $ramBytes = [double]($bestVc.AdapterRAM)
+      try {
+        $regKeys = Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\00*' -ErrorAction SilentlyContinue
+        foreach ($rk in $regKeys) {
+          if ($rk.DriverDesc -eq $fallbackGpuName -and $rk.'HardwareInformation.qwMemorySize') {
+            $qw = $rk.'HardwareInformation.qwMemorySize'
+            if ($qw -is [byte[]] -and $qw.Length -ge 8) { $ramBytes = [double][BitConverter]::ToUInt64($qw, 0) }
+            elseif ($qw -gt 0) { $ramBytes = [double]$qw }
+            break
+          }
+        }
+      } catch {}
+      if ($ramBytes -gt 0) { $fallbackGpuVramMb = [int][Math]::Round($ramBytes / 1MB) }
+    }
+  } catch {}
+}
+
+function Read-TelemetryJson {
+  $cpuPct = $null
+  $cpuGhz = $null
+  if ($cpuUtilCounter) {
+    try {
+      $rawCpu = [double]$cpuUtilCounter.NextValue()
+      if ($rawCpu -ge 0 -and $rawCpu -le 200) {
+        $cpuPct = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round($rawCpu)))
+      }
+    } catch {}
+  }
+  if ($cpuPerfCounter -and $cpuBaseMhz -gt 0) {
+    try {
+      $perf = [double]$cpuPerfCounter.NextValue()
+      if ($perf -gt 5 -and $perf -lt 400) {
+        $cpuGhz = [Math]::Round(($cpuBaseMhz * ($perf / 100.0)) / 1000.0, 2)
+      }
+    } catch {}
+  }
+
+  $gpu = $null
+  if ($hasNvidia) {
+    try {
+      $line = (& nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,fan.speed --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
+      if ($line) {
+        $p = $line -split ','
+        if ($p.Count -ge 5 -and $p[1].Trim() -match '^[0-9.]+$' -and $p[3].Trim() -match '^[0-9.]+$' -and $p[4].Trim() -match '^[0-9.]+$') {
+          $gpu = [pscustomobject]@{
+            name = $p[0].Trim()
+            load = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round([double]$p[1].Trim())))
+            tempC = if ($p[2].Trim() -match '^[0-9.]+$') { [int][Math]::Round([double]$p[2].Trim()) } else { $null }
+            vramUsedMb = [int][Math]::Round([double]$p[3].Trim())
+            vramTotalMb = [int][Math]::Round([double]$p[4].Trim())
+            powerW = if ($p.Count -ge 6 -and $p[5].Trim() -match '^[0-9.]+$') { [Math]::Round([double]$p[5].Trim(), 1) } else { $null }
+            fanPct = if ($p.Count -ge 7 -and $p[6].Trim() -match '^[0-9.]+$') { [int][Math]::Round([double]$p[6].Trim()) } else { $null }
+          }
+        }
+      }
+    } catch {}
+  } elseif ($fallbackGpuName) {
+    try {
+      $gLoad = 0
+      $eng = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue
+      if ($eng -and $eng.CounterSamples) {
+        $sum = ($eng.CounterSamples | Measure-Object -Property CookedValue -Sum).Sum
+        $gLoad = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round([double]$sum)))
+      }
+      $vramUsedMb = 0
+      $memC = Get-Counter '\\GPU Adapter Memory(*)\\Dedicated Usage' -ErrorAction SilentlyContinue
+      if ($memC -and $memC.CounterSamples) {
+        $mSum = ($memC.CounterSamples | Measure-Object -Property CookedValue -Sum).Sum
+        $vramUsedMb = [int][Math]::Round([double]$mSum / 1MB)
+      }
+      $gpu = [pscustomobject]@{
+        name = $fallbackGpuName
+        load = $gLoad
+        tempC = $null
+        vramUsedMb = $vramUsedMb
+        vramTotalMb = $fallbackGpuVramMb
+        powerW = $null
+        fanPct = $null
+      }
+    } catch {}
+  }
+
+  $rx = 0L; $tx = 0L; $nicName = ''; $bestSum = -1L
+  try {
+    $nics = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object {
+      $_.OperationalStatus -eq 'Up' -and $_.NetworkInterfaceType -ne 'Loopback' -and $_.NetworkInterfaceType -ne 'Tunnel' -and $_.Description -notmatch 'Hyper-V|vEthernet|WSL|VMware|VirtualBox|Bluetooth|TAP-'
+    }
+    foreach ($n in $nics) {
+      $st = $n.GetIPStatistics()
+      $rx += $st.BytesReceived
+      $tx += $st.BytesSent
+      $sum = $st.BytesReceived + $st.BytesSent
+      if ($sum -gt $bestSum) { $bestSum = $sum; $nicName = $n.Name }
+    }
+  } catch {}
+
+  $procs = 0
+  try { $procs = [System.Diagnostics.Process]::GetProcesses().Length } catch {}
+
+  return (ConvertTo-Json -InputObject ([pscustomobject]@{
+    cpuPct = $cpuPct
+    cpuGhz = $cpuGhz
+    gpu = $gpu
+    rx = $rx
+    tx = $tx
+    nic = $nicName
+    procs = $procs
+  }) -Compress)
+}
+
+[Console]::WriteLine('__DP_HELPER_READY__')
+[Console]::Out.Flush()
+
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $parts = $line -split '\\|', 3
+  if ($parts.Length -lt 2) { continue }
+  $reqId = $parts[0]
+  $cmd = $parts[1]
+  $arg = if ($parts.Length -ge 3) { $parts[2] } else { '' }
+  $res = '{"ok":false}'
+  try {
+    switch ($cmd) {
+      'AUDIO_GET'  { $res = [MasterAudio]::GetStateJson() }
+      'AUDIO_SET'  { $res = [MasterAudio]::SetPercent([int]$arg) }
+      'AUDIO_MUTE' { $res = [MasterAudio]::ToggleMute() }
+      'MEDIA_KEY'  { $sent = [DpMediaInput]::SendMediaVk([uint16][int]$arg); $res = '{"ok":' + ($sent -gt 0).ToString().ToLowerInvariant() + ',"sent":' + $sent + '}' }
+      'TELEMETRY'  { $res = Read-TelemetryJson }
+      default      { $res = '{"ok":false,"error":"unknown"}' }
+    }
+  } catch {
+    $res = '{"ok":false}'
+  }
+  [Console]::WriteLine('__DP_RES__' + $reqId + '|' + $res)
+  [Console]::Out.Flush()
+}
+`;
+
+const psHelper = {
+  proc: null,
+  ready: false,
+  readyWaiters: [],
+  pending: new Map(),
+  nextId: 1,
+  buf: '',
+  exitHookRegistered: false
+};
+
+function setHelperRefState(active) {
+  const p = psHelper.proc;
+  if (!p) return;
+  try {
+    if (active) {
+      if (typeof p.ref === 'function') p.ref();
+      if (p.stdout && typeof p.stdout.ref === 'function') p.stdout.ref();
+      if (p.stdin && typeof p.stdin.ref === 'function') p.stdin.ref();
+    } else {
+      if (typeof p.unref === 'function') p.unref();
+      if (p.stdout && typeof p.stdout.unref === 'function') p.stdout.unref();
+      if (p.stderr && typeof p.stderr.unref === 'function') p.stderr.unref();
+      if (p.stdin && typeof p.stdin.unref === 'function') p.stdin.unref();
+    }
+  } catch {}
+}
+
+function teardownHelper(reason) {
+  const proc = psHelper.proc;
+  psHelper.proc = null;
+  psHelper.ready = false;
+  psHelper.buf = '';
+  const waiters = psHelper.readyWaiters.splice(0);
+  for (const w of waiters) w(false);
+  for (const [id, entry] of psHelper.pending.entries()) {
+    clearTimeout(entry.timer);
+    entry.reject(new Error(reason || 'helper closed'));
+    psHelper.pending.delete(id);
+  }
+  if (proc) {
+    try { proc.kill(); } catch {}
+  }
+}
+
+function ensurePsHelper() {
+  if (psHelper.proc && !psHelper.proc.killed && psHelper.ready) {
+    return Promise.resolve(true);
+  }
+  if (!psHelper.exitHookRegistered) {
+    psHelper.exitHookRegistered = true;
+    process.once('exit', () => {
+      try { if (psHelper.proc) psHelper.proc.kill(); } catch {}
+    });
+  }
+  if (!psHelper.proc || psHelper.proc.killed) {
+    let child;
+    try {
+      const hash = crypto.createHash('md5').update(PERSISTENT_HELPER_SCRIPT).digest('hex').slice(0, 10);
+      const helperScriptPath = path.join(os.tmpdir(), `deskpulse-sys-helper-${hash}.ps1`);
+      if (!fs.existsSync(helperScriptPath)) {
+        fs.writeFileSync(helperScriptPath, '\uFEFF' + PERSISTENT_HELPER_SCRIPT, 'utf8');
+      }
+      child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helperScriptPath],
+        { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }
+      );
+    } catch {
+      return Promise.resolve(false);
+    }
+    psHelper.proc = child;
+    psHelper.ready = false;
+    psHelper.buf = '';
+
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      psHelper.buf += chunk;
+      let nl;
+      while ((nl = psHelper.buf.indexOf('\n')) !== -1) {
+        const line = psHelper.buf.slice(0, nl).replace(/\r$/, '');
+        psHelper.buf = psHelper.buf.slice(nl + 1);
+        if (line === '__DP_HELPER_READY__') {
+          psHelper.ready = true;
+          const waiters = psHelper.readyWaiters.splice(0);
+          for (const w of waiters) w(true);
+          if (psHelper.pending.size === 0) setHelperRefState(false);
+        } else if (line.startsWith('__DP_RES__')) {
+          const rest = line.slice('__DP_RES__'.length);
+          const sep = rest.indexOf('|');
+          if (sep > 0) {
+            const id = Number(rest.slice(0, sep));
+            const payload = rest.slice(sep + 1);
+            const entry = psHelper.pending.get(id);
+            if (entry) {
+              clearTimeout(entry.timer);
+              psHelper.pending.delete(id);
+              entry.resolve(payload);
+              if (psHelper.pending.size === 0) setHelperRefState(false);
+            }
+          }
+        }
+      }
+    });
+
+    child.on('error', () => {
+      if (psHelper.proc === child) teardownHelper('helper error');
+    });
+    child.on('exit', () => {
+      if (psHelper.proc === child) teardownHelper('helper exit');
+    });
+  }
+
+  return new Promise((resolve) => {
+    setHelperRefState(true);
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (psHelper.pending.size === 0) setHelperRefState(false);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 6500);
+    psHelper.readyWaiters.push(finish);
+  });
+}
+
+async function runHelperCommand(cmd, arg = '', timeoutMs = 4000) {
+  const ok = await ensurePsHelper();
+  if (!ok || !psHelper.proc || !psHelper.proc.stdin || psHelper.proc.stdin.destroyed) {
+    return null;
+  }
+  const id = psHelper.nextId++;
+  return new Promise((resolve) => {
+    setHelperRefState(true);
+    const timer = setTimeout(() => {
+      psHelper.pending.delete(id);
+      if (psHelper.pending.size === 0) setHelperRefState(false);
+      resolve(null);
+    }, timeoutMs);
+    psHelper.pending.set(id, {
+      timer,
+      resolve: (payload) => resolve(payload),
+      reject: () => resolve(null)
+    });
+    try {
+      psHelper.proc.stdin.write(`${id}|${cmd}|${arg}\n`);
+    } catch {
+      clearTimeout(timer);
+      psHelper.pending.delete(id);
+      if (psHelper.pending.size === 0) setHelperRefState(false);
+      resolve(null);
+    }
+  });
+}
+
+async function sendMediaKey(action) {
+  const normAction = String(action || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+  const vkMap = {
+    playpause: 0xB3,
+    play: 0xB3,
+    pause: 0xB3,
+    toggle: 0xB3,
+    next: 0xB0,
+    skipnext: 0xB0,
+    prev: 0xB1,
+    previous: 0xB1,
+    back: 0xB1,
+    stop: 0xB2,
+    mute: 0xAD,
+    togglemute: 0xAD,
+    volup: 0xAF,
+    volumeup: 0xAF,
+    voldown: 0xAE,
+    volumedown: 0xAE
+  };
+  const vk = vkMap[normAction];
+  if (!vk) return false;
+
+  const fastOut = await runHelperCommand('MEDIA_KEY', String(vk), 3000);
+  if (fastOut) {
+    try {
+      const parsed = JSON.parse(fastOut);
+      if (parsed && parsed.ok) return true;
+    } catch {}
+  }
+
+  // One-shot SendInput fallback with KEYEVENTF_EXTENDEDKEY
+  const out = await runPowerShell(
+    `Add-Type -TypeDefinition @'\n${MEDIA_INPUT_CS}\n'@; [DpMediaInput]::SendMediaVk(${vk})`,
+    4500
+  );
+  return Number(out) > 0;
+}
+
+let cachedAudioState = { volume: 50, muted: false, ts: 0 };
 let volQueueRunning = false;
 let pendingVolTarget = null;
 
-async function getAudioState() {
-  const out = await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::GetStateJson()`);
+function parseAudioStateJson(raw, fallback) {
   try {
-    const parsed = JSON.parse(out);
-    return {
-      volume: Number.isFinite(Number(parsed.volume)) ? Number(parsed.volume) : 50,
-      muted: !!parsed.muted
-    };
-  } catch {
-    return { volume: 50, muted: false };
+    const parsed = JSON.parse(raw);
+    if (parsed && Number.isFinite(Number(parsed.volume))) {
+      return {
+        volume: Math.max(0, Math.min(100, Math.round(Number(parsed.volume)))),
+        muted: !!parsed.muted
+      };
+    }
+  } catch {}
+  return fallback || { volume: cachedAudioState.volume, muted: cachedAudioState.muted };
+}
+
+function updateCachedAudio(state) {
+  cachedAudioState = { volume: state.volume, muted: !!state.muted, ts: Date.now() };
+  if (cachedTrayStatus && cachedTrayStatus.data) {
+    cachedTrayStatus.data.volume = state.volume;
+    cachedTrayStatus.data.muted = !!state.muted;
   }
+}
+
+async function getAudioState(force = false) {
+  const now = Date.now();
+  if (!force && cachedAudioState.ts > 0 && now - cachedAudioState.ts < 450) {
+    return { volume: cachedAudioState.volume, muted: cachedAudioState.muted };
+  }
+  let out = await runHelperCommand('AUDIO_GET', '', 3500);
+  if (!out) {
+    out = await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::GetStateJson()`, 5000);
+  }
+  const st = parseAudioStateJson(out);
+  updateCachedAudio(st);
+  return st;
 }
 
 async function getMasterVolume() {
@@ -1164,33 +1713,40 @@ async function getMasterVolume() {
 }
 
 async function toggleMasterMute() {
-  const out = await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::ToggleMute()`);
-  try {
-    const parsed = JSON.parse(out);
-    return {
-      volume: Number.isFinite(Number(parsed.volume)) ? Number(parsed.volume) : 50,
-      muted: !!parsed.muted
-    };
-  } catch {
-    return { volume: 50, muted: false };
+  let out = await runHelperCommand('AUDIO_MUTE', '', 3500);
+  if (!out) {
+    out = await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::ToggleMute()`, 5000);
   }
+  const st = parseAudioStateJson(out);
+  updateCachedAudio(st);
+  return st;
 }
 
 async function setMasterVolume(percent) {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+  updateCachedAudio({ volume: clamped, muted: clamped > 0 ? false : cachedAudioState.muted });
   pendingVolTarget = clamped;
   if (volQueueRunning) return clamped;
   volQueueRunning = true;
+  let lastActual = clamped;
   try {
     while (pendingVolTarget !== null) {
       const target = pendingVolTarget;
       pendingVolTarget = null;
-      await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::SetPercent(${target})`);
+      let out = await runHelperCommand('AUDIO_SET', String(target), 3500);
+      if (!out) {
+        out = await runPowerShell(`Add-Type -TypeDefinition @'\n${AUDIO_COM_CS}\n'@; [MasterAudio]::SetPercent(${target})`, 5000);
+      }
+      if (out) {
+        const st = parseAudioStateJson(out, { volume: target, muted: target > 0 ? false : cachedAudioState.muted });
+        updateCachedAudio(st);
+        lastActual = st.volume;
+      }
     }
   } finally {
     volQueueRunning = false;
   }
-  return clamped;
+  return lastActual;
 }
 
 async function getBrightness() {
@@ -1511,7 +2067,7 @@ let lastNetSample = null;
 
 async function getProTelemetry() {
   const now = Date.now();
-  if (cachedProTelemetry.data && now - cachedProTelemetry.ts < 1500) {
+  if (cachedProTelemetry.data && now - cachedProTelemetry.ts < 950) {
     return cachedProTelemetry.data;
   }
   if (proTelemetryInFlight) return proTelemetryInFlight;
@@ -1522,9 +2078,12 @@ async function getProTelemetry() {
       const cpus = os.cpus() || [];
       const cpuModel = cpus[0] ? cpus[0].model.replace(/\(R\)|\(TM\)|CPU|Processor/gi, '').replace(/\s+/g, ' ').trim() : 'CPU';
       const cpuCores = cpus.length || 1;
-      const cpuSpeedGhz = cpus[0] && cpus[0].speed ? (cpus[0].speed / 1000).toFixed(2) : '--';
+      let cpuSpeedGhz = cpus[0] && cpus[0].speed ? (cpus[0].speed / 1000).toFixed(2) : '--';
+      let cpuPercent = base.cpuPercent;
 
-      const ps = `
+      let out = await runHelperCommand('TELEMETRY', '', 4500);
+      if (!out) {
+        const fallbackPs = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $gpu = $null
 $nv = Get-Command nvidia-smi -ErrorAction SilentlyContinue
@@ -1533,17 +2092,30 @@ if ($nv) {
     $line = (& nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,fan.speed --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
     if ($line) {
       $p = $line -split ','
-      if ($p.Count -ge 5 -and $p[1].Trim() -match '^[0-9.]+$' -and $p[2].Trim() -match '^[0-9.]+$' -and $p[3].Trim() -match '^[0-9.]+$' -and $p[4].Trim() -match '^[0-9.]+$') {
+      if ($p.Count -ge 5 -and $p[1].Trim() -match '^[0-9.]+$' -and $p[3].Trim() -match '^[0-9.]+$' -and $p[4].Trim() -match '^[0-9.]+$') {
         $gpu = [pscustomobject]@{
           name = $p[0].Trim()
-          load = [int][Math]::Round([double]$p[1].Trim())
-          tempC = [int][Math]::Round([double]$p[2].Trim())
+          load = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round([double]$p[1].Trim())))
+          tempC = if ($p[2].Trim() -match '^[0-9.]+$') { [int][Math]::Round([double]$p[2].Trim()) } else { $null }
           vramUsedMb = [int][Math]::Round([double]$p[3].Trim())
           vramTotalMb = [int][Math]::Round([double]$p[4].Trim())
           powerW = if ($p.Count -ge 6 -and $p[5].Trim() -match '^[0-9.]+$') { [Math]::Round([double]$p[5].Trim(), 1) } else { $null }
           fanPct = if ($p.Count -ge 7 -and $p[6].Trim() -match '^[0-9.]+$') { [int][Math]::Round([double]$p[6].Trim()) } else { $null }
         }
       }
+    }
+  } catch {}
+} else {
+  try {
+    $vc = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -and $_.Name -notmatch 'Virtual Desktop|Meta Virtual|Microsoft Basic' } | Sort-Object { [int64]($_.AdapterRAM) } -Descending | Select-Object -First 1
+    if ($vc) {
+      $gLoad = 0
+      $eng = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue
+      if ($eng -and $eng.CounterSamples) { $gLoad = [int][Math]::Max(0, [Math]::Min(100, [Math]::Round(($eng.CounterSamples | Measure-Object -Property CookedValue -Sum).Sum))) }
+      $vramUsedMb = 0
+      $memC = Get-Counter '\\GPU Adapter Memory(*)\\Dedicated Usage' -ErrorAction SilentlyContinue
+      if ($memC -and $memC.CounterSamples) { $vramUsedMb = [int][Math]::Round(($memC.CounterSamples | Measure-Object -Property CookedValue -Sum).Sum / 1MB) }
+      $gpu = [pscustomobject]@{ name = [string]$vc.Name; load = $gLoad; tempC = $null; vramUsedMb = $vramUsedMb; vramTotalMb = [int][Math]::Round([double]$vc.AdapterRAM / 1MB); powerW = $null; fanPct = $null }
     }
   } catch {}
 }
@@ -1560,32 +2132,48 @@ try {
     if ($sum -gt $bestSum) { $bestSum = $sum; $nicName = $n.Name }
   }
 } catch {}
-$procs = (Get-Process -ErrorAction SilentlyContinue).Count
-ConvertTo-Json -InputObject ([pscustomobject]@{ gpu = $gpu; rx = $rx; tx = $tx; nic = $nicName; procs = $procs }) -Compress
+$procs = [System.Diagnostics.Process]::GetProcesses().Length
+ConvertTo-Json -InputObject ([pscustomobject]@{ cpuPct = $null; cpuGhz = $null; gpu = $gpu; rx = $rx; tx = $tx; nic = $nicName; procs = $procs }) -Compress
 `;
+        out = await runPowerShell(fallbackPs, 6000);
+      }
+
       let gpu = null;
       let netDownBps = 0;
       let netUpBps = 0;
       let nicName = '';
       let procCount = 0;
 
-      const out = await runPowerShell(ps);
       if (out) {
         try {
           const parsed = JSON.parse(out);
+          if (typeof parsed.cpuPct === 'number' && Number.isFinite(parsed.cpuPct)) {
+            cpuPercent = Math.max(0, Math.min(100, Math.round(parsed.cpuPct)));
+            lastPerfCpu = {
+              pct: cpuPercent,
+              ghz: typeof parsed.cpuGhz === 'number' && parsed.cpuGhz > 0 ? parsed.cpuGhz : lastPerfCpu.ghz,
+              ts: Date.now()
+            };
+            if (cachedStatsSnapshot.data) {
+              cachedStatsSnapshot.data.cpuPercent = cpuPercent;
+            }
+          }
+          if (typeof parsed.cpuGhz === 'number' && Number.isFinite(parsed.cpuGhz) && parsed.cpuGhz > 0.2) {
+            cpuSpeedGhz = parsed.cpuGhz.toFixed(2);
+          }
           if (parsed.gpu) {
             const g = parsed.gpu;
-            const totalGb = +(g.vramTotalMb / 1024).toFixed(1);
-            const usedGb = +(g.vramUsedMb / 1024).toFixed(1);
+            const totalGb = g.vramTotalMb > 0 ? +(g.vramTotalMb / 1024).toFixed(1) : 0;
+            const usedGb = +(Math.max(0, Number(g.vramUsedMb) || 0) / 1024).toFixed(1);
             gpu = {
-              name: g.name.replace(/^NVIDIA\s+GeForce\s+/i, '').trim(),
+              name: String(g.name || 'GPU').replace(/^NVIDIA\s+GeForce\s+/i, '').trim(),
               load: Math.max(0, Math.min(100, Number(g.load) || 0)),
-              tempC: Number(g.tempC) || 0,
+              tempC: typeof g.tempC === 'number' && Number.isFinite(g.tempC) ? Math.round(g.tempC) : null,
               vramUsedGb: usedGb,
               vramTotalGb: totalGb,
-              vramPercent: g.vramTotalMb > 0 ? Math.round((g.vramUsedMb / g.vramTotalMb) * 100) : 0,
-              powerW: g.powerW,
-              fanPct: g.fanPct
+              vramPercent: g.vramTotalMb > 0 ? Math.min(100, Math.round((g.vramUsedMb / g.vramTotalMb) * 100)) : 0,
+              powerW: typeof g.powerW === 'number' && Number.isFinite(g.powerW) ? g.powerW : null,
+              fanPct: typeof g.fanPct === 'number' && Number.isFinite(g.fanPct) ? Math.round(g.fanPct) : null
             };
           }
           const rx = Number(parsed.rx) || 0;
@@ -1604,11 +2192,12 @@ ConvertTo-Json -InputObject ([pscustomobject]@{ gpu = $gpu; rx = $rx; tx = $tx; 
 
       const data = {
         ...base,
+        cpuPercent,
         cpuModel,
         cpuCores,
         cpuSpeedGhz,
         gpu,
-        net: { name: nicName, downBps: netDownBps, upBps: netUpBps },
+        net: { name: nicName, nicName, downBps: netDownBps, upBps: netUpBps },
         procCount
       };
       cachedProTelemetry = { data, ts: Date.now() };

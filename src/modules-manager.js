@@ -21,6 +21,7 @@ const {
 } = require('./auto-theme');
 const {
   askAssistant,
+  askAssistantWithAudio,
   testAiConnection,
   classifyDesktopItems,
   getContextSuggestions
@@ -944,9 +945,10 @@ function createModulesManager(ctx) {
     const s = store.state.settings || {};
     const userDataDir = app.getPath('userData');
     const wpId = dispId ? getWallpaperIdForDisplay(dispId, dispIndex0) : (s.liveWallpaperId || 'online-cyberpunk-tokyo-rain');
-    const item = getWallpaperById(userDataDir, wpId) || getWallpaperById(userDataDir, 'aurora-borealis');
+    const item = getWallpaperById(userDataDir, wpId) || getWallpaperById(userDataDir, 'shader-aurora-borealis');
+    const dimVal = typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.08;
     return {
-      id: item ? item.id : 'aurora-borealis',
+      id: item ? item.id : 'shader-aurora-borealis',
       type: item ? item.type : 'shader',
       shaderId: item && item.shaderId ? item.shaderId : (item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis'),
       fallbackShaderId: item && item.fallbackShaderId ? item.fallbackShaderId : 'aurora-borealis',
@@ -954,47 +956,84 @@ function createModulesManager(ctx) {
       videoUrl: item && item.filePath ? item.filePath : (item && item.videoUrl ? item.videoUrl : ''),
       imageUrl: item && item.filePath ? item.filePath : (item && item.imageUrl ? item.imageUrl : ''),
       accentColor: s.accentColor || '#38bdf8',
-      dimOpacity: typeof s.liveWallpaperDim === 'number' ? s.liveWallpaperDim : 0.08,
+      dim: dimVal,
+      dimOpacity: dimVal,
       visualizerEnabled: !!s.audioVisualizerEnabled,
       visualizerStyle: s.audioVisualizerStyle || 'bars',
+      visualizerPosition: s.audioVisualizerPosition || 'bottom',
+      visualizerHeight: typeof s.audioVisualizerHeight === 'number' ? s.audioVisualizerHeight : 220,
       visualizerOpacity: typeof s.audioVisualizerOpacity === 'number' ? s.audioVisualizerOpacity : 0.9,
-      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.4,
+      visualizerSensitivity: typeof s.audioVisualizerSensitivity === 'number' ? s.audioVisualizerSensitivity : 1.35,
+      visualizerColorMode: s.audioVisualizerColorMode || 'accent',
+      visualizerCustomColor: s.audioVisualizerCustomColor || '#38bdf8',
+      visualizerSmoothing: typeof s.audioVisualizerSmoothing === 'number' ? s.audioVisualizerSmoothing : 0.55,
+      visualizerBarCount: typeof s.audioVisualizerBarCount === 'number' ? s.audioVisualizerBarCount : 64,
+      visualizerGlow: typeof s.audioVisualizerGlow === 'number' ? s.audioVisualizerGlow : 16,
+      visualizerMirror: !!s.audioVisualizerMirror,
       paused: wallpaperPaused,
       mediaState: getLastMediaInfo()
     };
   }
 
+  let audioMeterLastTickAt = 0;
+  let audioMeterBackoffMs = 1000;
+  let audioMeterRestartTimer = null;
+  let audioMeterWatchdogTimer = null;
+
   function stopAudioMeter() {
+    if (audioMeterRestartTimer) {
+      clearTimeout(audioMeterRestartTimer);
+      audioMeterRestartTimer = null;
+    }
+    if (audioMeterWatchdogTimer) {
+      clearInterval(audioMeterWatchdogTimer);
+      audioMeterWatchdogTimer = null;
+    }
     if (audioMeterProc) {
-      try { audioMeterProc.kill(); } catch {}
+      const p = audioMeterProc;
       audioMeterProc = null;
+      try { p.kill(); } catch {}
     }
   }
 
-  function syncAudioMeter() {
+  function isAudioMeterWanted() {
     const s = store.state.settings || {};
-    const wantMeter = !!(s.deskPulseActive && s.liveWallpaperEnabled && s.audioVisualizerEnabled && !wallpaperPaused && wallpaperWindows.size > 0);
-    if (!wantMeter) {
+    return !!(s.deskPulseActive && s.liveWallpaperEnabled && s.audioVisualizerEnabled && !wallpaperPaused && wallpaperWindows.size > 0);
+  }
+
+  function syncAudioMeter() {
+    if (!isAudioMeterWanted()) {
       stopAudioMeter();
       return;
     }
     if (audioMeterProc && !audioMeterProc.killed) return;
+    if (audioMeterRestartTimer) {
+      clearTimeout(audioMeterRestartTimer);
+      audioMeterRestartTimer = null;
+    }
 
     const scriptPath = resolveHelperScript('audio-meter.ps1');
-    audioMeterProc = spawn(
+    const proc = spawn(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-ParentPid', String(process.pid), '-IntervalMs', '33'],
       { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
     );
+    audioMeterProc = proc;
+    audioMeterLastTickAt = Date.now();
     let buf = '';
-    audioMeterProc.stdout.on('data', (chunk) => {
+
+    proc.stdout.on('data', (chunk) => {
+      if (audioMeterProc !== proc) return;
       buf += chunk.toString('utf8');
+      if (buf.length > 65536) buf = buf.slice(-16384);
       const lines = buf.split(/\r?\n/);
       buf = lines.pop() || '';
       const latest = lines.filter((l) => l.trim().startsWith('{')).pop();
       if (!latest) return;
       try {
         const lvl = JSON.parse(latest.trim());
+        audioMeterLastTickAt = Date.now();
+        audioMeterBackoffMs = 1000;
         for (const win of wallpaperWindows.values()) {
           if (win && !win.isDestroyed()) {
             win.webContents.send('wallpaper:audio-level', lvl);
@@ -1002,9 +1041,35 @@ function createModulesManager(ctx) {
         }
       } catch {}
     });
-    audioMeterProc.on('exit', () => {
-      audioMeterProc = null;
+
+    proc.on('exit', () => {
+      if (audioMeterProc === proc) {
+        audioMeterProc = null;
+        if (isAudioMeterWanted() && !audioMeterRestartTimer) {
+          const delay = audioMeterBackoffMs;
+          audioMeterBackoffMs = Math.min(10000, Math.round(audioMeterBackoffMs * 1.8));
+          audioMeterRestartTimer = setTimeout(() => {
+            audioMeterRestartTimer = null;
+            syncAudioMeter();
+          }, delay);
+        }
+      }
     });
+
+    if (!audioMeterWatchdogTimer) {
+      audioMeterWatchdogTimer = setInterval(() => {
+        if (!isAudioMeterWanted()) {
+          stopAudioMeter();
+          return;
+        }
+        if (audioMeterProc && Date.now() - audioMeterLastTickAt > 6000) {
+          const stale = audioMeterProc;
+          audioMeterProc = null;
+          try { stale.kill(); } catch {}
+          syncAudioMeter();
+        }
+      }, 3000);
+    }
   }
 
   async function pinWallpaperWin(win, display) {
@@ -1084,7 +1149,8 @@ function createModulesManager(ctx) {
           backgroundColor: '#050811',
           skipTaskbar: true,
           focusable: false,
-          resizable: false,
+          resizable: true,
+          enableLargerThanScreen: true,
           movable: false,
           minimizable: false,
           maximizable: false,
@@ -1177,8 +1243,20 @@ function createModulesManager(ctx) {
       const nextItem = pool[(curIdx + 1) % pool.length];
       if (!nextItem) return;
       const perMap = parsePerMonitorWallpaperMap();
-      for (const monKey of parseSelectedMonitorIds()) perMap[monKey] = nextItem.id;
-      store.updateSettings({ liveWallpaperId: nextItem.id, liveWallpaperPerMonitorMap: JSON.stringify(perMap) });
+      const perIdx = parsePerIndexWallpaperMap();
+      const displays = getSortedDisplays();
+      const selSet = new Set(parseSelectedMonitorIds());
+      for (const d of displays) {
+        if (selSet.has(d.id)) {
+          perMap[d.id] = nextItem.id;
+          perIdx[String(d.index - 1)] = nextItem.id;
+        }
+      }
+      store.updateSettings({
+        liveWallpaperId: nextItem.id,
+        liveWallpaperPerMonitorMap: JSON.stringify(perMap),
+        liveWallpaperPerIndexMap: JSON.stringify(perIdx)
+      });
       await syncWallpaperWindows(false);
       if (store.state.settings.autoThemeWallpaperSync) runAutoThemeEvaluation(true);
       broadcastState();
@@ -1236,11 +1314,14 @@ function createModulesManager(ctx) {
         store.updateSettings({ accentColor: evalResult.accentColor });
       }
       broadcastState();
-      // Keep live wallpaper accent synced
+      // Keep live wallpaper accent synced per monitor without clobbering individual monitor wallpapers
       if (s.liveWallpaperEnabled) {
-        for (const win of wallpaperWindows.values()) {
+        const displays = getSortedDisplays();
+        for (const [dispKey, win] of wallpaperWindows.entries()) {
           if (win && !win.isDestroyed()) {
-            win.webContents.send('wallpaper:config', buildWallpaperPayload());
+            const dispObj = displays.find((d) => d.id === dispKey);
+            const idx0 = dispObj ? (dispObj.index - 1) : null;
+            win.webContents.send('wallpaper:config', buildWallpaperPayload(dispKey, idx0));
           }
         }
       }
@@ -1391,7 +1472,8 @@ function createModulesManager(ctx) {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        backgroundThrottling: false
       }
     });
     shelfWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -1474,7 +1556,8 @@ function createModulesManager(ctx) {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        backgroundThrottling: false
       }
     });
     aiAssistWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -1541,7 +1624,8 @@ function createModulesManager(ctx) {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        backgroundThrottling: false
       }
     });
     snapOverlayWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -1924,6 +2008,44 @@ function createModulesManager(ctx) {
       return runUnifiedAiPrompt(prompt, extraContext);
     });
 
+    ipcMain.handle('ai:ask-audio', async (_e, audioBase64, mimeType = 'audio/webm', extraContext = {}) => {
+      const s = store.state.settings || {};
+      if (s.aiEnabled === false) {
+        return { ok: false, answer: 'Der KI-Assistent ist derzeit im Studio deaktiviert.', mode: 'disabled' };
+      }
+      let screenImageBase64 = '';
+      if (extraContext && extraContext.includeScreen && s.aiApiKey) {
+        screenImageBase64 = await captureActiveScreenBase64();
+      }
+      let stats = null;
+      try {
+        if (typeof getProTelemetry === 'function') stats = await getProTelemetry();
+      } catch {}
+      const context = {
+        themeId: s.themeId,
+        gamingMode: !!s.gamingMode,
+        clipboard: (() => { try { return clipboard.readText().slice(0, 2000); } catch { return ''; } })(),
+        media: typeof getLastMediaInfo === 'function' ? getLastMediaInfo() : null,
+        fenceCount: (store.state.fences || []).length,
+        fenceTitles: (store.state.fences || []).map((f) => f.title),
+        widgetCount: (store.state.widgets || []).filter((w) => w.enabled).length,
+        dockCount: (store.state.dockItems || []).length,
+        stats,
+        screenImageBase64,
+        ...(extraContext || {})
+      };
+      const res = await askAssistantWithAudio({ audioBase64, mimeType, context, settings: s });
+      if (res && res.action) {
+        await executeAiAction(res.action);
+      }
+      return res;
+    });
+
+    ipcMain.handle('ai:set-call-state', (_e, active) => {
+      sendToAllUiWindows('ai:call-state', { active: !!active });
+      return { active: !!active };
+    });
+
     ipcMain.handle('ai:test-connection', async (_e, overrideSettings = null) => {
       const merged = { ...(store.state.settings || {}), ...(overrideSettings || {}) };
       return testAiConnection(merged);
@@ -2162,7 +2284,8 @@ function createModulesManager(ctx) {
           sendToAllUiWindows('wallpaper:download-progress', prog);
         });
         if (!dl || !dl.ok) {
-          const fallbackId = item.fallbackShaderId || 'cyberpunk-grid';
+          const bareFb = String(item.fallbackShaderId || 'cyberpunk-grid').replace(/^shader-/, '');
+          const fallbackId = `shader-${bareFb}`;
           store.updateSettings({ liveWallpaperEnabled: true, liveWallpaperId: fallbackId });
           await syncWallpaperWindows(false);
           broadcastState();
@@ -2233,18 +2356,34 @@ function createModulesManager(ctx) {
         const imported = importCustomWallpaper(res.filePaths[0], '', app.getPath('userData'));
         const selected = new Set(parseSelectedMonitorIds());
         const perMap = parsePerMonitorWallpaperMap();
+        const perIdx = parsePerIndexWallpaperMap();
+        const displays = getSortedDisplays();
+        let monitorLabel = 'Alle Monitore';
         if (targetMonitorId && targetMonitorId !== 'all') {
-          selected.add(String(targetMonitorId));
-          perMap[String(targetMonitorId)] = imported.id;
+          const monKey = String(targetMonitorId);
+          selected.add(monKey);
+          perMap[monKey] = imported.id;
+          const dispObj = displays.find((d) => d.id === monKey);
+          if (dispObj) {
+            perIdx[String(dispObj.index - 1)] = imported.id;
+            monitorLabel = dispObj.label;
+          }
         } else {
-          for (const monKey of selected) perMap[monKey] = imported.id;
+          for (const d of displays) {
+            if (selected.has(d.id)) {
+              perMap[d.id] = imported.id;
+              perIdx[String(d.index - 1)] = imported.id;
+            }
+          }
         }
         store.updateSettings({
           liveWallpaperEnabled: true,
           liveWallpaperId: imported.id,
           liveWallpaperSelectedMonitors: Array.from(selected).join(','),
-          liveWallpaperPerMonitorMap: JSON.stringify(perMap)
+          liveWallpaperPerMonitorMap: JSON.stringify(perMap),
+          liveWallpaperPerIndexMap: JSON.stringify(perIdx)
         });
+        store.recordWallpaperHistory(imported, monitorLabel);
         await syncWallpaperWindows(false);
         broadcastState();
         return { ok: true, item: imported };
@@ -2257,7 +2396,7 @@ function createModulesManager(ctx) {
       const userDataDir = app.getPath('userData');
       const res = deleteCustomWallpaper(userDataDir, id);
       if (store.state.settings.liveWallpaperId === id) {
-        store.updateSettings({ liveWallpaperId: 'aurora-borealis' });
+        store.updateSettings({ liveWallpaperId: 'shader-aurora-borealis' });
         await syncWallpaperWindows(false);
       }
       broadcastState();
@@ -2660,8 +2799,12 @@ function createModulesManager(ctx) {
       p.liveWallpaperPerMonitorMap !== undefined || p.liveWallpaperPauseFullscreen !== undefined ||
       p.liveWallpaperSlideshowMin !== undefined ||
       p.liveWallpaperDim !== undefined || p.audioVisualizerEnabled !== undefined ||
-      p.audioVisualizerStyle !== undefined || p.audioVisualizerOpacity !== undefined ||
-      p.audioVisualizerSensitivity !== undefined || p.accentColor !== undefined || p.themeId !== undefined
+      p.audioVisualizerStyle !== undefined || p.audioVisualizerPosition !== undefined ||
+      p.audioVisualizerHeight !== undefined || p.audioVisualizerOpacity !== undefined ||
+      p.audioVisualizerSensitivity !== undefined || p.audioVisualizerColorMode !== undefined ||
+      p.audioVisualizerCustomColor !== undefined || p.audioVisualizerSmoothing !== undefined ||
+      p.audioVisualizerBarCount !== undefined || p.audioVisualizerGlow !== undefined ||
+      p.audioVisualizerMirror !== undefined || p.accentColor !== undefined || p.themeId !== undefined
     ) {
       promises.push(syncWallpaperWindows(p.liveWallpaperMonitor !== undefined || p.liveWallpaperSelectedMonitors !== undefined));
       syncWallpaperSlideshow();

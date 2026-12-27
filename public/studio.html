@@ -12,7 +12,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v2.4 · Win11</span>
+        <span class="brand-tag">v2.5 · Win11</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -29,7 +29,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v2.4 · Win11</span>
+            <span class="brand-tag">v2.5 · Win11</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -99,12 +99,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v2.4</span>
+              <span class="nav-pill nav-pill-emerald">v2.5</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v2.4</span>
+              <span class="nav-pill">v2.5</span>
             </button>
           </div>
 
@@ -282,39 +282,162 @@
 
           <!-- Sub-Panel 2: Audio Visualizer -->
           <div class="wp-subpanel" id="wpSubPanel-visualizer">
-            <div class="panel-box">
+            <div class="panel-box panel-accent">
               <div class="card-title-row">
                 <div class="card-title-text">
-                  <strong>🎵 Echtzeit-Audio-Visualizer (WASAPI System-Audio)</strong>
-                  <span>Reagiert live auf echte PC-Musik &amp; Spiele (Spotify, Opera GX, YouTube, Discord, FxSound, Voicemeeter)</span>
+                  <div class="title-with-badge">
+                    <strong>🎵 Echtzeit-Audio-Visualizer (WASAPI System-Audio)</strong>
+                    <span class="badge badge-original">12 Stile · 7 Farb-Modi</span>
+                  </div>
+                  <span>Reagiert live auf echte PC-Musik &amp; Spiele (YouTube, Opera GX, Chrome, Spotify, Discord, FxSound, Voicemeeter)</span>
                 </div>
-              </div>
-              <div class="control-row">
-                <div class="control-label">
-                  <strong>Audio-Visualizer aktivieren</strong>
-                  <span>Blendet ein reaktives Klangspektrum direkt über dein Live-Wallpaper ein</span>
-                </div>
-                <label class="switch">
+                <label class="switch" title="Audio-Visualizer aktivieren">
                   <input type="checkbox" id="chkVizEnabled" />
                   <span class="switch-slider"></span>
                 </label>
               </div>
-              <div class="control-row">
-                <div class="control-label">
-                  <strong>Visualizer-Stil &amp; Deckkraft</strong>
-                  <span>Wähle zwischen Balken, Welle, Ring oder Spiegel-Spektrum</span>
+              <div class="viz-engine-badge" id="vizEngineInfo">WASAPI Loopback 32-Band Echtzeit-FFT · Multi-Device Auto-Switch &amp; Absturz-Watchdog</div>
+            </div>
+
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>🎨 Stil, Position &amp; Farb-Design</strong>
+                  <span>Wähle deinen Visualizer-Modus, die Bildschirm-Position, das Farbschema und den Spiegel-Effekt</span>
                 </div>
-                <div class="btn-row" style="align-items:center;">
-                  <select id="selVizStyle">
-                    <option value="bars">Frequenz-Balken</option>
-                    <option value="wave">Neon-Welle</option>
-                    <option value="ring">Puls-Ring</option>
-                    <option value="mirror">Spiegel-Spektrum</option>
-                  </select>
-                  <div class="slider-wrap" style="min-width:170px;">
-                    <input type="range" id="slVizOpacity" min="15" max="100" value="78" />
-                    <span class="slider-val" id="valVizOpacity">78%</span>
+              </div>
+
+              <div class="viz-select-grid">
+                <div class="viz-control-tile">
+                  <div class="control-label">
+                    <strong>Visualizer-Stil (12 Modi)</strong>
+                    <span>Von klassischen Neon-Balken bis 360° Halo, DNA-Helix &amp; Dual-Edge</span>
                   </div>
+                  <select id="selVizStyle">
+                    <option value="bars">📊 Neon Spectrum Balken</option>
+                    <option value="mirror">🪞 Mirror Horizont</option>
+                    <option value="wave">🌊 Liquid Silk Welle</option>
+                    <option value="ring">⭕ 360° Audio Halo Ring</option>
+                    <option value="orb">🔮 Plasma Energy Orb</option>
+                    <option value="blocks">🟩 Retro Cyber LED-Blöcke</option>
+                    <option value="mountain">⛰️ Synthwave Berg-Kamm</option>
+                    <option value="dna">🧬 Neon DNA-Helix</option>
+                    <option value="particles">✨ Bass Partikel-Fontäne</option>
+                    <option value="horizon">⚡ Laser Horizont-Strahlen</option>
+                    <option value="radial-wave">🌀 Polar Radial-Welle</option>
+                    <option value="dual-edge">🖼️ Dual-Edge Rahmen (Oben + Unten)</option>
+                  </select>
+                </div>
+
+                <div class="viz-control-tile">
+                  <div class="control-label">
+                    <strong>Position auf dem Desktop</strong>
+                    <span>Ausrichtung direkt über der Taskleiste, ganz unten, mittig oder oben</span>
+                  </div>
+                  <select id="selVizPosition">
+                    <option value="bottom">Unten (über Taskleiste)</option>
+                    <option value="bottom-flush">Ganz unten</option>
+                    <option value="center">Bildschirmmitte</option>
+                    <option value="top">Oben</option>
+                  </select>
+                </div>
+
+                <div class="viz-control-tile">
+                  <div class="control-label">
+                    <strong>Farb-Modus &amp; Eigene Farbe</strong>
+                    <span>Dynamische Farbverläufe oder deine persönliche Wunschfarbe</span>
+                  </div>
+                  <div class="viz-color-row">
+                    <select id="selVizColorMode" style="flex:1; min-width:0;">
+                      <option value="accent">Theme-Akzent</option>
+                      <option value="rainbow">Regenbogen Live</option>
+                      <option value="cyberpunk">Cyberpunk Neon</option>
+                      <option value="fire">Feuer &amp; Gold</option>
+                      <option value="aurora">Aurora Nordlicht</option>
+                      <option value="ice">Eis-Kristall</option>
+                      <option value="custom">Eigene Farbe</option>
+                    </select>
+                    <label class="viz-color-chip" id="vizCustomColorWrap" title="Eigene Visualizer-Farbe wählen">
+                      <input type="color" id="inpVizCustomColor" value="#38bdf8" />
+                      <span>Farbe</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="viz-control-tile viz-toggle-tile">
+                  <div class="control-label">
+                    <strong>Symmetrischer Spiegel-Modus</strong>
+                    <span>Spiegelt das Frequenzspektrum harmonisch von der Mitte nach außen</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkVizMirror" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>🎚️ Feinabstimmung &amp; Echtzeit-Physik</strong>
+                  <span>Steuere Deckkraft, Höhe, Empfindlichkeit, Glättung, Balken-Dichte und Glow-Intensität live</span>
+                </div>
+              </div>
+
+              <div class="viz-sliders-grid">
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Deckkraft</strong>
+                    <span class="slider-val" id="valVizOpacity">90%</span>
+                  </div>
+                  <span class="viz-slider-sub">Sichtbarkeit über deinem Live-Wallpaper</span>
+                  <input type="range" id="slVizOpacity" min="15" max="100" value="90" />
+                </div>
+
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Höhe</strong>
+                    <span class="slider-val" id="valVizHeight">220px</span>
+                  </div>
+                  <span class="viz-slider-sub">Maximale Ausdehnung der Balken &amp; Wellen</span>
+                  <input type="range" id="slVizHeight" min="80" max="520" step="10" value="220" />
+                </div>
+
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Empfindlichkeit</strong>
+                    <span class="slider-val" id="valVizSens">1.35x</span>
+                  </div>
+                  <span class="viz-slider-sub">Reaktionsstärke auf leise &amp; laute Beats</span>
+                  <input type="range" id="slVizSens" min="0.4" max="3.0" step="0.05" value="1.35" />
+                </div>
+
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Glättung / Smoothing</strong>
+                    <span class="slider-val" id="valVizSmooth">55%</span>
+                  </div>
+                  <span class="viz-slider-sub">Von knackig-direkt bis seidenweich fließend</span>
+                  <input type="range" id="slVizSmooth" min="0.15" max="0.92" step="0.03" value="0.55" />
+                </div>
+
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Balken-Anzahl</strong>
+                    <span class="slider-val" id="valVizBars">64</span>
+                  </div>
+                  <span class="viz-slider-sub">Auflösung der Frequenz-Segmente (24–96)</span>
+                  <input type="range" id="slVizBars" min="24" max="96" step="8" value="64" />
+                </div>
+
+                <div class="viz-slider-tile">
+                  <div class="viz-slider-head">
+                    <strong>Glow-Intensität</strong>
+                    <span class="slider-val" id="valVizGlow">16px</span>
+                  </div>
+                  <span class="viz-slider-sub">Neon-Leuchtschein rund um das Spektrum</span>
+                  <input type="range" id="slVizGlow" min="0" max="32" step="2" value="16" />
                 </div>
               </div>
             </div>
@@ -788,7 +911,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v2.4 Remote Suite</span>
+              <span class="badge">v2.5 Remote Suite</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -1284,17 +1407,32 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v2.4.0</span>
+            <span class="badge badge-original">Aktuell: v2.5.0</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v2.4.0</span>
-                  <strong>Neural-Stimme, Studio-Redesign, Wallpaper-Verlauf &amp; Remote PC Suite</strong>
+                  <span class="changelog-ver-badge emerald">v2.5.0</span>
+                  <strong>0-Lag 3-Monitor Wallpaper, 32-Band FFT Visualizer, Gemini Audio-KI &amp; Echtzeit-Sensoren</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🖥️ Randlose 0-Lag 3-Monitor Live-Wallpaper &amp; alle 16 Shader repariert:</strong> Exakte physische Win32-Monitor-Ausrichtung (kein originales Windows-Wallpaper mehr an den Seiten!), 10× schnellere 0-Lag-Engine ohne <code>shadowBlur</code>-Bremse &amp; sofortiges Umschalten aller 16 Shader.</li>
+                <li><strong>🎵 WASAPI Loopback 32-Band Echtzeit-FFT Visualizer (12 Stile &amp; 7 Farb-Modi):</strong> Reagiert live auf YouTube, Opera GX, Chrome, Spotify, Games, FxSound &amp; Voicemeeter mit automatischem Geräte-Wechsel, adaptivem Auto-Gain, Absturz-Watchdog und vollen Studio-Einstellungen.</li>
+                <li><strong>🧠 Smarte ChatGPT-Style KI mit Gemini Audio-Spracherkennung &amp; Hintergrund-Call:</strong> Gemini hört deine echte Stimme direkt (keine kaputte Windows-Spracherkennung mehr!), merkt sich den Gesprächsverlauf und hält Live-Calls auch nach dem Schließen des Fensters im Hintergrund aktiv, bis du selbst auflegst.</li>
+                <li><strong>📊 Exakte Echtzeit-CPU/RAM/GPU-Sensoren &amp; zuverlässige Medien-/Lautstärkesteuerung:</strong> Präzise Live-Metriken in Taskleiste &amp; System-Widget (inkl. GPU-Watt, VRAM, Lüfter, Takt, Netz, Disk, Prozesse) sowie reparierte Medien- &amp; Lautstärke-Steuerung überall.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v2.4.0</span>
+                  <strong>Neural-Stimme, Studio-Redesign, Wallpaper-Verlauf &amp; Remote PC Suite</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🗣️ Deutsche Neural-Stimme (Edge Neural TTS):</strong> Natürliche, menschlich klingende deutsche Stimmen (Katja, Conrad, Amala, Killian u. a.) mit wählbarer Geschwindigkeit und 1-Klick-Stimmtest direkt im KI-Assistenten.</li>
@@ -1371,7 +1509,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge">v2.4.0</span>
+                  <span class="version-gradient-badge">v2.5.0</span>
                 </div>
                 <p>Die moderne All-in-One Windows-11-Desktop-Suite für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>

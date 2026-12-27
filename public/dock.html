@@ -160,6 +160,36 @@
       color: var(--dp-accent);
     }
 
+    @keyframes dpCallPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.58), 0 0 12px rgba(16, 185, 129, 0.42);
+      }
+      50% {
+        box-shadow: 0 0 0 5px rgba(16, 185, 129, 0), 0 0 22px rgba(16, 185, 129, 0.8);
+      }
+    }
+
+    .tb-pill-btn.ai-call-live {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(5, 150, 105, 0.24)) !important;
+      border-color: #10b981 !important;
+      color: #d1fae5 !important;
+      animation: dpCallPulse 1.6s ease-in-out infinite;
+    }
+
+    .ai-call-dot {
+      display: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+      flex-shrink: 0;
+    }
+
+    .tb-pill-btn.ai-call-live .ai-call-dot {
+      display: inline-block;
+    }
+
     .tb-pill-btn svg {
       width: 17px;
       height: 17px;
@@ -338,7 +368,10 @@
     .stats-pill strong {
       color: var(--dp-text);
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
     }
+    .stats-pill strong.load-warn { color: #f59e0b; }
+    .stats-pill strong.load-hot { color: #ef4444; }
 
     .clock-box {
       display: flex;
@@ -555,11 +588,13 @@
       <div class="stats-pill" id="statsPill" title="Kontrollfeld & System-Monitor öffnen">
         <span>CPU <strong id="cpuVal">0%</strong></span>
         <span>RAM <strong id="ramVal">0%</strong></span>
+        <span id="gpuStatWrap" style="display:none;">GPU <strong id="gpuVal">0%</strong></span>
       </div>
 
       <button class="tb-pill-btn" id="btnAiAssist" title="DeskPulse KI Computer-Assistent (Alt+A)" style="padding: 0 10px; border-color: color-mix(in srgb, var(--dp-accent) 42%, var(--dp-border)); background: color-mix(in srgb, var(--dp-accent) 14%, var(--dp-tint-1));">
-        <span style="font-size:14px; line-height:1;">✨</span>
-        <span class="hide-in-floating">KI</span>
+        <span class="ai-call-dot" id="aiCallDot"></span>
+        <span id="aiAssistIco" style="font-size:14px; line-height:1;">✨</span>
+        <span class="hide-in-floating" id="aiAssistLabel">KI</span>
       </button>
 
       <div class="tb-sys-tray" id="sysTrayCluster">
@@ -601,10 +636,30 @@
     const cleanLabel = document.getElementById('cleanLabel');
     const btnControlCenter = document.getElementById('btnControlCenter');
     const btnAiAssist = document.getElementById('btnAiAssist');
+    const aiAssistIco = document.getElementById('aiAssistIco');
+    const aiAssistLabel = document.getElementById('aiAssistLabel');
     if (btnAiAssist) {
       btnAiAssist.addEventListener('click', () => {
         if (window.deskpulse.toggleAiAssist) window.deskpulse.toggleAiAssist();
       });
+    }
+    function setAiCallLiveState(payload) {
+      if (!btnAiAssist) return;
+      const active = typeof payload === 'boolean' ? payload : !!(payload && payload.active);
+      btnAiAssist.classList.toggle('ai-call-live', active);
+      if (active) {
+        if (aiAssistIco) aiAssistIco.textContent = '📞';
+        if (aiAssistLabel) aiAssistLabel.textContent = 'Call';
+        const statusTxt = payload && typeof payload === 'object' && payload.status ? ` (${payload.status})` : '';
+        btnAiAssist.title = `KI Live-Call aktiv${statusTxt} — Klicken zum Öffnen`;
+      } else {
+        if (aiAssistIco) aiAssistIco.textContent = '✨';
+        if (aiAssistLabel) aiAssistLabel.textContent = 'KI';
+        btnAiAssist.title = 'DeskPulse KI Computer-Assistent (Alt+A)';
+      }
+    }
+    if (window.deskpulse && typeof window.deskpulse.onAiCallState === 'function') {
+      window.deskpulse.onAiCallState(setAiCallLiveState);
     }
     const btnTrayMic = document.getElementById('btnTrayMic');
     const btnTrayNet = document.getElementById('btnTrayNet');
@@ -613,6 +668,8 @@
     const clockBox = document.getElementById('clockBox');
     const cpuVal = document.getElementById('cpuVal');
     const ramVal = document.getElementById('ramVal');
+    const gpuStatWrap = document.getElementById('gpuStatWrap');
+    const gpuVal = document.getElementById('gpuVal');
     const clockTime = document.getElementById('clockTime');
     const clockDate = document.getElementById('clockDate');
     const unpinToast = document.getElementById('unpinToast');
@@ -1170,10 +1227,63 @@
       clockDate.textContent = now.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
     }
 
+    function applyStatTone(el, pct) {
+      if (!el) return;
+      el.classList.toggle('load-hot', pct >= 85);
+      el.classList.toggle('load-warn', pct >= 65 && pct < 85);
+    }
+
+    let isPollingStats = false;
     async function updateStats() {
-      const stats = await window.deskpulse.getSystemStats();
-      cpuVal.textContent = `${stats.cpuPercent}%`;
-      ramVal.textContent = `${stats.memPercent}%`;
+      if (isPollingStats) return;
+      isPollingStats = true;
+      try {
+        const stats = typeof window.deskpulse.getProTelemetry === 'function'
+          ? await window.deskpulse.getProTelemetry()
+          : await window.deskpulse.getSystemStats();
+        if (!stats) return;
+
+        const cpu = Math.max(0, Math.min(100, Math.round(Number(stats.cpuPercent ?? 0))));
+        const ram = Math.max(0, Math.min(100, Math.round(Number(stats.memPercent ?? (stats.memory && stats.memory.percent) ?? 0))));
+        cpuVal.textContent = `${cpu}%`;
+        ramVal.textContent = `${ram}%`;
+        applyStatTone(cpuVal, cpu);
+        applyStatTone(ramVal, ram);
+
+        const tipLines = [
+          `CPU: ${cpu}%${stats.cpuSpeedGhz ? ` @ ${stats.cpuSpeedGhz} GHz` : ''}${stats.cpuModel ? ` (${stats.cpuModel})` : ''}`,
+          `RAM: ${ram}% (${stats.usedMemGb || '--'} / ${stats.totalMemGb || '--'} GB)`
+        ];
+
+        if (stats.gpu && gpuStatWrap && gpuVal) {
+          const gLoad = Math.max(0, Math.min(100, Math.round(Number(stats.gpu.load ?? 0))));
+          gpuStatWrap.style.display = 'inline';
+          gpuVal.textContent = `${gLoad}%`;
+          applyStatTone(gpuVal, gLoad);
+          const gParts = [`GPU: ${gLoad}% (${stats.gpu.name})`];
+          if (stats.gpu.tempC !== null && stats.gpu.tempC !== undefined) gParts.push(`${stats.gpu.tempC}°C`);
+          if (stats.gpu.vramTotalGb > 0) gParts.push(`VRAM ${stats.gpu.vramUsedGb}/${stats.gpu.vramTotalGb} GB`);
+          if (stats.gpu.powerW !== null && stats.gpu.powerW !== undefined) gParts.push(`${stats.gpu.powerW}W`);
+          tipLines.push(gParts.join(' · '));
+        } else if (gpuStatWrap) {
+          gpuStatWrap.style.display = 'none';
+        }
+
+        if (stats.net) {
+          const downMbps = (((Number(stats.net.downBps) || 0) * 8) / 1000000).toFixed(2);
+          const upMbps = (((Number(stats.net.upBps) || 0) * 8) / 1000000).toFixed(2);
+          tipLines.push(`Netzwerk: ↓ ${downMbps} Mbps · ↑ ${upMbps} Mbps`);
+        }
+        if (stats.disk) {
+          tipLines.push(`Disk ${stats.disk.drive || 'C:'}: ${stats.disk.freeGb} / ${stats.disk.totalGb} GB frei (${stats.disk.usedPercent}%)`);
+        }
+        if (stats.uptime) {
+          tipLines.push(`Uptime: ${stats.uptime}${stats.procCount ? ` · ${stats.procCount} Prozesse` : ''}`);
+        }
+        statsPill.title = `${tipLines.join('\n')}\nKlicken: Kontrollfeld & System-Monitor`;
+      } catch {} finally {
+        isPollingStats = false;
+      }
     }
 
     async function pollRunningApps() {
@@ -1222,7 +1332,7 @@
       const targetVol = dockVolCache;
       dockVolCommitTimer = setTimeout(() => {
         window.deskpulse.setMasterVolume(targetVol);
-      }, 75);
+      }, 45);
 
       if (dockVolHideTimer) clearTimeout(dockVolHideTimer);
       dockVolHideTimer = setTimeout(() => {
@@ -1355,7 +1465,7 @@
     updateClock();
     setInterval(updateClock, 1000);
     updateStats();
-    setInterval(updateStats, 2500);
+    setInterval(updateStats, 1500);
     pollRunningApps();
     setInterval(pollRunningApps, 2800);
 

@@ -1050,6 +1050,137 @@ select:focus, .text-input:focus {
   display: flex;
 }
 
+/* Audio-Visualizer v2.5 Bento Controls */
+.viz-engine-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  color: #6ee7b7;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  line-height: 1.4;
+}
+
+.viz-engine-badge::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+  flex-shrink: 0;
+}
+
+.viz-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.viz-control-tile {
+  padding: 13px 14px;
+  border-radius: 13px;
+  background: #0d1426;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.viz-control-tile select {
+  width: 100%;
+}
+
+.viz-toggle-tile {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.viz-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viz-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 5px;
+  border-radius: 9px;
+  background: #141e36;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.viz-color-chip:hover,
+.viz-color-chip.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  color: #f8fafc;
+}
+
+.viz-color-chip input[type="color"] {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.viz-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.viz-slider-tile {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #0d1426;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.viz-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.viz-slider-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.viz-slider-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.viz-slider-tile input[type="range"] {
+  width: 100%;
+  accent-color: #38bdf8;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
 .wp-history-panel {
   border-color: rgba(56, 189, 248, 0.28);
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.07), rgba(15, 23, 42, 0.4)), #11192e;
@@ -1607,6 +1738,15 @@ select:focus, .text-input:focus {
 
 .changelog-list li strong {
   color: #f8fafc;
+}
+
+.changelog-list li code {
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
 }
 
 /* StreamPulse-Style Info & Updates */

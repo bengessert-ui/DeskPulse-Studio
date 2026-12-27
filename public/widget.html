@@ -281,18 +281,23 @@
     .sys-wrap {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       height: 100%;
+      overflow-y: auto;
+      padding-right: 1px;
     }
+    .sys-wrap::-webkit-scrollbar { width: 4px; }
+    .sys-wrap::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
     .sys-card {
-      flex: 1;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      flex: 1 0 auto;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 10px;
-      padding: 6px 10px 5px;
+      padding: 6px 9px 5px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      gap: 3px;
       min-height: 0;
     }
     .sys-head {
@@ -304,9 +309,12 @@
       color: var(--dp-muted);
     }
     .sys-head-left {
+      font-weight: 700;
+      color: var(--dp-text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
     }
     .sys-head strong {
       font-size: 13.5px;
@@ -315,20 +323,55 @@
       color: var(--dp-text);
       flex-shrink: 0;
     }
+    .sys-bar {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .sys-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--dp-accent), #38bdf8);
+      transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+    }
+    .sys-bar-fill.gpu {
+      background: linear-gradient(90deg, #10b981, #34d399);
+    }
+    .sys-bar-fill.ram {
+      background: linear-gradient(90deg, #a855f7, #c084fc);
+    }
+    .sys-bar-fill.warn {
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    }
+    .sys-bar-fill.hot {
+      background: linear-gradient(90deg, #ef4444, #f87171);
+    }
     .sys-sub-pills {
       display: flex;
-      gap: 6px;
-      font-size: 10px;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.8px;
       color: var(--dp-muted);
       font-variant-numeric: tabular-nums;
-      margin-top: 1px;
       flex-wrap: wrap;
+      line-height: 1.25;
+    }
+    .sys-pill {
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      white-space: nowrap;
     }
     .sys-spark {
       width: 100%;
-      height: 28px;
+      height: 22px;
       display: block;
-      margin-top: 2px;
+      margin-top: 1px;
     }
     .sys-mini-grid {
       display: grid;
@@ -341,7 +384,7 @@
       border: 1px solid var(--dp-border);
       border-radius: 8px;
       padding: 5px 8px;
-      font-size: 10.5px;
+      font-size: 10px;
       color: var(--dp-muted);
       display: flex;
       flex-direction: column;
@@ -357,7 +400,22 @@
     }
     .sys-mini-box strong {
       color: var(--dp-text);
-      font-size: 11.5px;
+      font-size: 10.8px;
+    }
+    .sys-mini-bar {
+      width: 100%;
+      height: 3.5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .sys-mini-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--dp-accent);
+      transition: width 380ms ease;
     }
     .sys-footer {
       display: flex;
@@ -367,6 +425,7 @@
       font-size: 10px;
       color: var(--dp-muted);
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
     .sys-tm-btn {
       height: 22px;
@@ -378,6 +437,7 @@
       font-size: 10.5px;
       font-weight: 600;
       cursor: pointer;
+      flex-shrink: 0;
     }
     .sys-tm-btn:hover {
       border-color: var(--dp-accent);
@@ -1590,13 +1650,29 @@
       return `${b} B/s`;
     }
 
+    function formatMbps(bps) {
+      const mbps = ((Number(bps) || 0) * 8) / 1000000;
+      if (mbps >= 100) return `${mbps.toFixed(0)} Mbps`;
+      if (mbps >= 10) return `${mbps.toFixed(1)} Mbps`;
+      return `${mbps.toFixed(2)} Mbps`;
+    }
+
+    function applyBarLoad(el, pct, baseCls) {
+      if (!el) return;
+      const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+      el.style.width = `${clamped}%`;
+      el.className = `sys-bar-fill ${baseCls || ''}${clamped >= 85 ? ' hot' : clamped >= 65 ? ' warn' : ''}`;
+    }
+
     function initSysmon() {
       wBody.style.justifyContent = 'flex-start';
       wBody.innerHTML = `
         <div class="sys-wrap">
           <div class="sys-card">
             <div class="sys-head"><span class="sys-head-left" id="smCpuLbl">CPU</span><strong id="smCpu">--%</strong></div>
-            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+            <div class="sys-sub-pills" id="smCpuPills"></div>
+            <div class="sys-bar"><div class="sys-bar-fill" id="smCpuBar"></div></div>
+            <svg class="sys-spark" viewBox="0 0 240 22" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="gCpu" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--dp-accent)" stop-opacity="0.45"/>
@@ -1605,13 +1681,14 @@
               </defs>
               <path id="smCpuArea" fill="url(#gCpu)"/>
               <path id="smCpuLine" fill="none" stroke="var(--dp-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle id="smCpuDot" cx="240" cy="24" r="2.6" fill="var(--dp-accent)"/>
+              <circle id="smCpuDot" cx="240" cy="20" r="2.4" fill="var(--dp-accent)"/>
             </svg>
           </div>
           <div class="sys-card" id="smGpuCard" style="display:none;">
             <div class="sys-head"><span class="sys-head-left" id="smGpuLbl">GPU</span><strong id="smGpu">--%</strong></div>
             <div class="sys-sub-pills" id="smGpuPills"></div>
-            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+            <div class="sys-bar"><div class="sys-bar-fill gpu" id="smGpuBar"></div></div>
+            <svg class="sys-spark" viewBox="0 0 240 22" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="gGpu" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#10b981" stop-opacity="0.42"/>
@@ -1620,12 +1697,14 @@
               </defs>
               <path id="smGpuArea" fill="url(#gGpu)"/>
               <path id="smGpuLine" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle id="smGpuDot" cx="240" cy="24" r="2.6" fill="#10b981"/>
+              <circle id="smGpuDot" cx="240" cy="20" r="2.4" fill="#10b981"/>
             </svg>
           </div>
           <div class="sys-card">
             <div class="sys-head"><span class="sys-head-left" id="smRamLbl">RAM</span><strong id="smRam">--%</strong></div>
-            <svg class="sys-spark" viewBox="0 0 240 28" preserveAspectRatio="none">
+            <div class="sys-sub-pills" id="smRamPills"></div>
+            <div class="sys-bar"><div class="sys-bar-fill ram" id="smRamBar"></div></div>
+            <svg class="sys-spark" viewBox="0 0 240 22" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="gRam" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="#a855f7" stop-opacity="0.42"/>
@@ -1634,57 +1713,88 @@
               </defs>
               <path id="smRamArea" fill="url(#gRam)"/>
               <path id="smRamLine" fill="none" stroke="#a855f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle id="smRamDot" cx="240" cy="24" r="2.6" fill="#a855f7"/>
+              <circle id="smRamDot" cx="240" cy="20" r="2.4" fill="#a855f7"/>
             </svg>
           </div>
           <div class="sys-mini-grid">
             <div class="sys-mini-box">
               <span id="smNetLbl">Netzwerk</span>
-              <strong id="smNetVal">⬇ 0 B/s · ⬆ 0 B/s</strong>
+              <strong id="smNetVal">↓ 0.00 Mbps · ↑ 0.00 Mbps</strong>
             </div>
             <div class="sys-mini-box">
-              <span>Laufwerk C:</span>
-              <strong id="smDiskVal">-- GB frei</strong>
+              <span id="smDiskLbl">Disk C:</span>
+              <strong id="smDiskVal">-- / -- GB (0%)</strong>
+              <div class="sys-mini-bar"><div class="sys-mini-bar-fill" id="smDiskBar"></div></div>
             </div>
           </div>
           <div class="sys-footer">
-            <span id="smUptime">⏱ -- · -- Proz.</span>
+            <span id="smUptime">⏱ -- · -- Prozesse</span>
             <button class="sys-tm-btn" id="smTaskMgr">Task-Manager</button>
           </div>
         </div>
       `;
       document.getElementById('smTaskMgr').onclick = () => window.deskpulse.systemAction('task-manager');
 
+      const setPills = (el, items) => {
+        if (!el) return;
+        el.innerHTML = '';
+        for (const text of items) {
+          const span = document.createElement('span');
+          span.className = 'sys-pill';
+          span.textContent = text;
+          el.appendChild(span);
+        }
+      };
+
+      let pollingSys = false;
       const poll = async () => {
-        if (!isWidgetVisibleNow()) return;
+        if (pollingSys || !isWidgetVisibleNow()) return;
+        pollingSys = true;
         try {
           const st = await window.deskpulse.getProTelemetry();
           if (!st) return;
-          const cpu = Math.round(Number(st.cpuPercent ?? 0));
-          const ram = Math.round(Number(st.memPercent ?? 0));
-          if (!cpuHist.length) cpuHist = Array(30).fill(cpu);
-          else { cpuHist.push(cpu); if (cpuHist.length > 30) cpuHist.shift(); }
-          if (!ramHist.length) ramHist = Array(30).fill(ram);
-          else { ramHist.push(ram); if (ramHist.length > 30) ramHist.shift(); }
+          const cpu = Math.max(0, Math.min(100, Math.round(Number(st.cpuPercent ?? 0))));
+          const ram = Math.max(0, Math.min(100, Math.round(Number(st.memPercent ?? (st.memory && st.memory.percent) ?? 0))));
+          if (!cpuHist.length) cpuHist = Array(32).fill(cpu);
+          else { cpuHist.push(cpu); if (cpuHist.length > 32) cpuHist.shift(); }
+          if (!ramHist.length) ramHist = Array(32).fill(ram);
+          else { ramHist.push(ram); if (ramHist.length > 32) ramHist.shift(); }
 
           const cpuEl = document.getElementById('smCpu');
           const ramEl = document.getElementById('smRam');
           if (!cpuEl || !ramEl) return;
+
           cpuEl.textContent = `${cpu}%`;
           cpuEl.style.color = loadColor(cpu);
-          document.getElementById('smCpuLbl').textContent = `CPU · ${st.cpuCores}T @ ${st.cpuSpeedGhz} GHz`;
+          const cpuLblEl = document.getElementById('smCpuLbl');
+          const cpuModel = st.cpuModel || 'CPU';
+          cpuLblEl.textContent = `CPU · ${cpuModel}`;
+          cpuLblEl.title = cpuModel;
+          setPills(document.getElementById('smCpuPills'), [
+            `⚙ ${st.cpuCores || '--'} Threads`,
+            `⚡ ${st.cpuSpeedGhz || '--'} GHz`
+          ]);
+          applyBarLoad(document.getElementById('smCpuBar'), cpu, '');
 
+          const memUsed = (st.memory && st.memory.usedGb !== undefined) ? st.memory.usedGb : st.usedMemGb;
+          const memFree = (st.memory && st.memory.freeGb !== undefined) ? st.memory.freeGb : st.freeMemGb;
+          const memTotal = (st.memory && st.memory.totalGb !== undefined) ? st.memory.totalGb : st.totalMemGb;
           ramEl.textContent = `${ram}%`;
           ramEl.style.color = loadColor(ram);
-          document.getElementById('smRamLbl').textContent = `RAM (${st.usedMemGb} / ${st.totalMemGb} GB)`;
+          document.getElementById('smRamLbl').textContent = `RAM · ${memUsed} / ${memTotal} GB`;
+          setPills(document.getElementById('smRamPills'), [
+            `Belegt: ${memUsed} GB`,
+            `Frei: ${memFree !== undefined ? memFree : '--'} GB`
+          ]);
+          applyBarLoad(document.getElementById('smRamBar'), ram, 'ram');
 
-          const cSpark = buildSparkPaths(cpuHist, 240, 28);
+          const cSpark = buildSparkPaths(cpuHist, 240, 22);
           document.getElementById('smCpuLine').setAttribute('d', cSpark.line);
           document.getElementById('smCpuArea').setAttribute('d', cSpark.area);
           document.getElementById('smCpuDot').setAttribute('cx', String(cSpark.lastX));
           document.getElementById('smCpuDot').setAttribute('cy', String(cSpark.lastY));
 
-          const rSpark = buildSparkPaths(ramHist, 240, 28);
+          const rSpark = buildSparkPaths(ramHist, 240, 22);
           document.getElementById('smRamLine').setAttribute('d', rSpark.line);
           document.getElementById('smRamArea').setAttribute('d', rSpark.area);
           document.getElementById('smRamDot').setAttribute('cx', String(rSpark.lastX));
@@ -1693,22 +1803,24 @@
           const gpuCard = document.getElementById('smGpuCard');
           if (st.gpu && gpuCard) {
             gpuCard.style.display = 'flex';
-            const gLoad = Math.round(Number(st.gpu.load ?? 0));
-            if (!gpuHist.length) gpuHist = Array(30).fill(gLoad);
-            else { gpuHist.push(gLoad); if (gpuHist.length > 30) gpuHist.shift(); }
+            const gLoad = Math.max(0, Math.min(100, Math.round(Number(st.gpu.load ?? 0))));
+            if (!gpuHist.length) gpuHist = Array(32).fill(gLoad);
+            else { gpuHist.push(gLoad); if (gpuHist.length > 32) gpuHist.shift(); }
             const gEl = document.getElementById('smGpu');
             gEl.textContent = `${gLoad}%`;
             gEl.style.color = loadColor(gLoad);
-            document.getElementById('smGpuLbl').textContent = `GPU · ${st.gpu.name}`;
-            const pills = [
-              `🌡 ${st.gpu.tempC}°C`,
-              `VRAM ${st.gpu.vramUsedGb}/${st.gpu.vramTotalGb} GB`
-            ];
+            const gLbl = document.getElementById('smGpuLbl');
+            gLbl.textContent = `GPU · ${st.gpu.name}`;
+            gLbl.title = st.gpu.name;
+            const pills = [];
+            if (st.gpu.tempC !== null && st.gpu.tempC !== undefined) pills.push(`🌡 ${st.gpu.tempC}°C`);
+            if (st.gpu.vramTotalGb > 0) pills.push(`VRAM ${st.gpu.vramUsedGb}/${st.gpu.vramTotalGb} GB`);
             if (st.gpu.powerW !== null && st.gpu.powerW !== undefined) pills.push(`⚡ ${st.gpu.powerW}W`);
             if (st.gpu.fanPct !== null && st.gpu.fanPct !== undefined) pills.push(`🌀 ${st.gpu.fanPct}%`);
-            document.getElementById('smGpuPills').textContent = pills.join(' · ');
+            setPills(document.getElementById('smGpuPills'), pills);
+            applyBarLoad(document.getElementById('smGpuBar'), gLoad, 'gpu');
 
-            const gSpark = buildSparkPaths(gpuHist, 240, 28);
+            const gSpark = buildSparkPaths(gpuHist, 240, 22);
             document.getElementById('smGpuLine').setAttribute('d', gSpark.line);
             document.getElementById('smGpuArea').setAttribute('d', gSpark.area);
             document.getElementById('smGpuDot').setAttribute('cx', String(gSpark.lastX));
@@ -1718,18 +1830,35 @@
           }
 
           if (st.net) {
-            document.getElementById('smNetLbl').textContent = `Netzwerk (${st.net.name || 'Aktiv'})`;
-            document.getElementById('smNetVal').textContent = `⬇ ${formatSpeed(st.net.downBps)} · ⬆ ${formatSpeed(st.net.upBps)}`;
+            const nic = st.net.nicName || st.net.name || 'Aktiv';
+            const netLbl = document.getElementById('smNetLbl');
+            netLbl.textContent = `Netzwerk · ${nic}`;
+            netLbl.title = nic;
+            const netVal = document.getElementById('smNetVal');
+            const speedTxt = `↓ ${formatMbps(st.net.downBps)} · ↑ ${formatMbps(st.net.upBps)}`;
+            netVal.textContent = speedTxt;
+            netVal.title = `${speedTxt} (${formatSpeed(st.net.downBps)} / ${formatSpeed(st.net.upBps)})`;
           }
           if (st.disk) {
-            document.getElementById('smDiskVal').textContent = `${st.disk.freeGb} / ${st.disk.totalGb} GB (${st.disk.usedPercent}%)`;
+            const drv = st.disk.drive || 'C:';
+            document.getElementById('smDiskLbl').textContent = `Disk ${drv} (${st.disk.usedPercent}%)`;
+            const diskVal = document.getElementById('smDiskVal');
+            diskVal.textContent = `${st.disk.freeGb} / ${st.disk.totalGb} GB frei`;
+            diskVal.title = `${drv} Belegt: ${st.disk.usedGb || '--'} GB · Frei: ${st.disk.freeGb} GB · Gesamt: ${st.disk.totalGb} GB`;
+            const dBar = document.getElementById('smDiskBar');
+            if (dBar) {
+              dBar.style.width = `${Math.max(0, Math.min(100, Number(st.disk.usedPercent) || 0))}%`;
+              dBar.style.background = loadColor(Number(st.disk.usedPercent) || 0);
+            }
           }
-          document.getElementById('smUptime').textContent = `⏱ ${st.uptime || '--'} · ${st.procCount || '--'} Prozesse`;
-        } catch {}
+          document.getElementById('smUptime').textContent = `⏱ ${st.uptime || '--'} · ⚙ ${st.procCount || '--'} Prozesse`;
+        } catch {} finally {
+          pollingSys = false;
+        }
       };
       poll();
       if (sysInterval) clearInterval(sysInterval);
-      sysInterval = setInterval(poll, 2000);
+      sysInterval = setInterval(poll, 1500);
     }
 
     /* ================= 3. MEDIA ================= */
@@ -1783,39 +1912,59 @@
           </div>
         </div>
       `;
-      document.getElementById('mPrev').onclick = () => window.deskpulse.mediaKey('prev');
-      document.getElementById('mPlay').onclick = () => window.deskpulse.mediaKey('playpause');
-      document.getElementById('mNext').onclick = () => window.deskpulse.mediaKey('next');
+      const triggerMedia = async (act) => {
+        await window.deskpulse.mediaKey(act);
+        setTimeout(() => window.deskpulse.getMediaInfo().then(updateMediaUI), 320);
+      };
+      document.getElementById('mPrev').onclick = () => triggerMedia('prev');
+      document.getElementById('mPlay').onclick = () => triggerMedia('playpause');
+      document.getElementById('mNext').onclick = () => triggerMedia('next');
       const muteBtn = document.getElementById('mMute');
       const sl = document.getElementById('mVol');
       const val = document.getElementById('mVolVal');
+      let draggingVol = false;
+      let volTimer = null;
+      const syncAudio = () => {
+        if (draggingVol || !sl.isConnected) return;
+        window.deskpulse.getAudioState().then((st) => {
+          if (!draggingVol && st && typeof st.volume === 'number' && sl.isConnected) {
+            mediaMuted = !!st.muted;
+            muteBtn.textContent = mediaMuted || st.volume === 0 ? '🔇' : '🔊';
+            sl.value = st.volume;
+            val.textContent = `${st.volume}%`;
+          }
+        }).catch(() => {});
+      };
       muteBtn.onclick = async () => {
         const st = await window.deskpulse.toggleMasterMute();
         if (st) {
           mediaMuted = !!st.muted;
-          muteBtn.textContent = mediaMuted ? '🔇' : '🔊';
+          muteBtn.textContent = mediaMuted || st.volume === 0 ? '🔇' : '🔊';
           sl.value = st.volume;
           val.textContent = `${st.volume}%`;
         }
       };
-      window.deskpulse.getAudioState().then((st) => {
-        if (st && typeof st.volume === 'number') {
-          mediaMuted = !!st.muted;
-          muteBtn.textContent = mediaMuted ? '🔇' : '🔊';
-          sl.value = st.volume;
-          val.textContent = `${st.volume}%`;
-        }
-      });
-      let volTimer = null;
+      sl.addEventListener('pointerdown', () => { draggingVol = true; });
+      const endDrag = () => { draggingVol = false; };
+      sl.addEventListener('pointerup', endDrag);
+      sl.addEventListener('pointercancel', endDrag);
+      sl.addEventListener('change', endDrag);
       sl.oninput = () => {
         val.textContent = `${sl.value}%`;
         if (mediaMuted && Number(sl.value) > 0) {
           mediaMuted = false;
           muteBtn.textContent = '🔊';
+        } else if (Number(sl.value) === 0) {
+          muteBtn.textContent = '🔇';
         }
         if (volTimer) clearTimeout(volTimer);
-        volTimer = setTimeout(() => window.deskpulse.setMasterVolume(Number(sl.value)), 80);
+        volTimer = setTimeout(() => window.deskpulse.setMasterVolume(Number(sl.value)), 45);
       };
+      syncAudio();
+      if (window._dpMediaAudioInterval) clearInterval(window._dpMediaAudioInterval);
+      window._dpMediaAudioInterval = setInterval(() => {
+        if (isWidgetVisibleNow()) syncAudio();
+      }, 2500);
       window.deskpulse.getMediaInfo().then(updateMediaUI);
     }
 

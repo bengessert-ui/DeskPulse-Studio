@@ -465,8 +465,16 @@ function createDefaultConfig() {
       liveWallpaperDim: 0.08,
       audioVisualizerEnabled: false,
       audioVisualizerStyle: 'bars',
+      audioVisualizerPosition: 'bottom',
+      audioVisualizerHeight: 220,
       audioVisualizerOpacity: 0.9,
-      audioVisualizerSensitivity: 1.4,
+      audioVisualizerSensitivity: 1.35,
+      audioVisualizerColorMode: 'accent',
+      audioVisualizerCustomColor: '#38bdf8',
+      audioVisualizerSmoothing: 0.55,
+      audioVisualizerBarCount: 64,
+      audioVisualizerGlow: 16,
+      audioVisualizerMirror: false,
 
       // 4. Dynamische Auto-Themes (Tag/Nacht & Wallpaper-Sync)
       autoThemeWallpaperSync: false,

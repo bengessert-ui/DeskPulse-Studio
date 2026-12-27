@@ -1353,8 +1353,14 @@ function getWallpaperCatalog(userDataDir) {
 
 function getWallpaperById(userDataDir, id) {
   if (!id) return null;
+  const raw = String(id).trim();
+  const bare = raw.replace(/^shader-/, '');
   const catalog = getWallpaperCatalog(userDataDir);
-  return catalog.find((item) => item.id === id) || null;
+  return catalog.find((item) =>
+    item.id === raw ||
+    (item.shaderId && (item.shaderId === raw || item.shaderId === bare)) ||
+    item.id === `shader-${bare}`
+  ) || null;
 }
 
 module.exports = {

@@ -1,9 +1,9 @@
 <div align="center">
 
-# ⚡ DeskPulse Studio v2.4
+# ⚡ DeskPulse Studio v2.5
 
 **Die moderne All-in-One Desktop-Customization-Suite für Windows 11 & Android**  
-*StreamPulse-inspiriertes Studio-Redesign + Changelog & Info · Studio-klare Neural-KI-Stimme (Gemini HD & Edge Neural) + 📞 Live-Call & 👁️ Screen-Vision · Desktop-Kacheln & Live-Ordner-Portals · Persistente Multi-Monitor Live-Wallpaper mit sichtbarer Verlaufsleiste & Audio-Visualizer · Monect/AnyDesk Android Remote PC Deck v2.4 (Live-Stream-Vollbild, Datei-Explorer, Task-Manager, Makro-Remote)*
+*Randlose 0-Lag Multi-Monitor Live-Wallpaper & 16 reparierte Shader · WASAPI Loopback 32-Band Echtzeit-FFT Visualizer (12 Stile & 7 Farb-Modi) · ChatGPT-Style KI-Assistent (Gemini Audio-STT, Chat-Memory, Neural-Stimme, 👁️ Screen-Vision & Hintergrund-Call) · Präzise Echtzeit-CPU/RAM/GPU-Sensoren & Medien-/Lautstärkesteuerung · StreamPulse-Style Studio · Monect/AnyDesk Android Remote PC Deck*
 
 [![Release](https://img.shields.io/github/v/release/bengessert-ui/DeskPulse-Studio?style=for-the-badge&color=38bdf8&label=Download)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
@@ -26,7 +26,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 ![DeskPulse Studio Dashboard](docs/screenshots/studio-dashboard.png)
 
 <details open>
-<summary><b>📸 Weitere Screenshots aus DeskPulse Studio v2.4 ansehen</b></summary>
+<summary><b>📸 Weitere Screenshots aus DeskPulse Studio v2.5 ansehen</b></summary>
 
 | Multi-Monitor Live-Wallpaper & MotionBGs Online-Bibliothek | Multi-Monitor Snap-Zonen & Ordner-Portals |
 | :---: | :---: |
@@ -50,7 +50,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ### 🖥️ Moderne Glas-Taskleiste, Startmenü, Kontrollfeld & ✨ KI Computer-Assist
 - **Vollständiger Windows-11-Ersatz:** Synchronisiert automatisch deine angehefteten Win32- & Store-Apps, zeigt alle offenen Programme mit **Live-Fenstervorschau beim Hovern**, eigenem **System-Tray-Überlauf (`^`)**, **Win+X Power-Menü** und reserviert per echtem Win32-AppBar sauber den Arbeitsbereich.
-- **✨ Taskleisten KI Computer-Assist (`Alt+A`) mit Neural-Stimme, 📞 Live-Call & 👁️ Bildschirm-Vision:** Studio-klare menschliche Sprachausgabe via **Gemini HD-Stimmen** (*Aoede, Zephyr, Puck, Kore, Fenrir, Charon*) oder kostenlosen **Microsoft Edge Neural-Stimmen** (*Seraphina, Florian, Katja, Conrad, Amala, Killian* — komplett ohne Roboterstimme!), freihändiger **Live-Call-Modus**, **multimodale Bildschirm-Erkennung** und volle PC-Steuerung.
+- **✨ Taskleisten KI Computer-Assist (`Alt+A`) mit Gemini Audio-Spracherkennung, Chat-Memory, Neural-Stimme & Hintergrund-Call:** Gemini hört deine echte Stimme direkt per Mikrofon + automatischer Spracherkennung (VAD — keine kaputte Windows-Diktierfunktion mehr!), merkt sich den Gesprächsverlauf, antwortet mit **Gemini HD** oder kostenlosen **Edge Neural-Stimmen** und hält deinen **Live-Call wie bei ChatGPT auch nach dem Schließen des Fensters aktiv**, bis du selbst auflegst!
 - **Vollbild- & Gaming-Schutz:** Blendet die Taskleiste bei Spielen, YouTube/Twitch-Vollbild und exklusiven Vollbild-Apps flackerfrei aus — und holt sie per `Windows`-Taste sofort wieder hervor.
 - **🎚️ Per-App-Lautstärkemixer & 1-Klick-Audio-Wechsel:** Steuere Discord, Spotify, Browser und Spiele getrennt direkt im **Kontrollfeld (`Alt+C`)** und wechsle mit einem Klick zwischen Headset, FxSound, Voicemeeter oder Lautsprechern.
 
@@ -58,8 +58,8 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 - **Persistente Monitorauswahl, sichtbare Verlaufsleiste („🕒 Zuletzt genutzt“) & Auto-Diashow:** Alle pro Monitor gesetzten Live-Wallpaper bleiben über Neustarts hinweg dauerhaft gespeichert. Direkt oben im Wallpaper-Bereich zeigt eine visuelle **Verlaufsleiste mit Vorschaubildern, Monitor-Tags & 1-Klick-Anwenden** alle zuletzt genutzten Hintergründe — plus aufgeräumte Unter-Tabs für Bibliothek, Audio-Visualizer & Engine.
 - **Riesige Online-Live-Wallpaper-Bibliothek mit Endlos-Pagination:** Durchsuche **MotionBGs** (16 Kategorien inkl. *🔥 Beliebt, Cyberpunk, Anime, Gaming, Autos, Weltraum, Natur, Lo-Fi, Sci-Fi, Fantasy, Abstract, Dark/OLED, Neon, Städte, Minimal, Retro* + **„➕ Mehr laden“** für hunderte/tausende animierte Videos!), **Wallhaven** (1 Mio.+ 4K-Wallpaper), kuratierte HD-Loops sowie **16 integrierte 60fps-Shader** (inkl. *Synthwave Outrun Highway, Fireflies Forest, Spiral Galaxy Vortex, Neon Hexgrid, Hyper Audio Tunnel, Sakura Breeze*).
 - **⬆️ Eigener Upload:** Lade eigene `.mp4`, `.webm`, `.gif`, `.jpg`, `.png` oder `.webp` Dateien direkt ins Studio hoch.
-- **🎵 Multi-Device WASAPI Echtzeit-Audio-Visualizer (Taskleisten-frei!):** Überwacht **alle aktiven Windows-Ausgabegeräte gleichzeitig** (YouTube/Opera GX/Chrome, Spotify, Discord, Games, FxSound, Voicemeeter, Headset, Lautsprecher) mit 30fps live und rendert sauber **oberhalb der Taskleiste** — reagiert zuverlässig auf jedes System-Audio ohne Mikrofon-Zwang!
-- **Win11 24H2/25H2/26H2 Raised-Desktop-kompatibel:** Pinnt sich pixelgenau hinter `SHELLDLL_DefView` (Desktop-Icons bleiben immer klickbar!) und pausiert bei Vollbild/Spielen automatisch auf **0 % GPU/CPU**.
+- **🎵 WASAPI Loopback 32-Band Echtzeit-FFT Audio-Visualizer (12 Stile & 7 Farb-Modi):** Echte 1024-Sample Radix-2 FFT direkt über WASAPI Loopback mit adaptivem Auto-Gain, automatischem Geräte-Wechsel (YouTube, Opera GX, Chrome, Spotify, Discord, Games, FxSound, Voicemeeter, Headset) & Absturz-Watchdog — inklusive **12 0-Lag Visualizer-Stilen**, **7 Farb-Modi**, Position, Höhe, Empfindlichkeit, Glättung, Balken-Anzahl, Glow & Spiegel-Modus!
+- **Win11 24H2/25H2/26H2 Randlos & 0-Lag auf 3+ Monitoren:** Exakte native Win32-Monitor-Ausrichtung (kein originales Windows-Wallpaper an den Seiten!), reparierte **16 Live-Shader**, optimierte 0-Lag-Rendering-Engine ohne `shadowBlur`-Bremse & automatisches GPU-Pausieren im Vollbild.
 
 ### 🎨 Dynamische Auto-Themes, 8 Designs & 16 Animations-Stile
 - **8 Premium-Themes & 16 Animations-Stile:** *Frosted Glass, Midnight Neon, Minimal Clean, Nordic Light, Studio Amber, Cyberpunk Neon, Emerald Carbon, Obsidian OLED* + **16 anpassbare Animations-Stile** (*Fluid, Spring Glide, Elastic Bounce, Liquid Morph, Glass Bloom, Gravity Drop, 3D Perspective Flip, Vortex Scale, Silk Reveal, Hologram Glitch, Aurora Shimmer, Zoom-Pop, Slide Glide, Cyber Pulse, Minimal, Aus*) + gestaffelte Element-Animationen (*Stagger*) & Hover-Physik.
@@ -114,7 +114,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 ## 📥 Download & Installation (Immer neueste Version)
 
 > **⬇️ [Direkt zur neuesten Release-Version auf GitHub (`releases/latest`)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)**  
-> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
+> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.5.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
 
 - **Empfohlen (Windows Setup-Installer):** [**Neuestes Setup herunterladen**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest) — installiert DeskPulse Studio mit Startmenü- & Desktop-Verknüpfung (kein Admin-Zwang).
 - **Portable Version (ohne Installation):** [**`DeskPulse-Studio-Portable.exe` (Direkt-Download)**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest/download/DeskPulse-Studio-Portable.exe)

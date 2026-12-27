@@ -29,6 +29,7 @@ public class DeskPulseAppBarForm : Form {
   private const int ABN_FULLSCREENAPP = 0x00000002;
 
   private const uint MONITOR_DEFAULTTOPRIMARY = 1;
+  private const uint MONITOR_DEFAULTTONEAREST = 2;
   private const int WM_DISPLAYCHANGE = 0x007E;
   private const uint WM_CLOSE = 0x0010;
   private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -522,13 +523,34 @@ public class DeskPulseAppBarForm : Form {
 
     SetParent(hWnd, targetParent);
 
-    POINT pt = new POINT { X = screenX, Y = screenY };
+    int monX = screenX;
+    int monY = screenY;
+    int monW = w;
+    int monH = hgt;
+    POINT centerPt = new POINT { X = screenX + w / 2, Y = screenY + hgt / 2 };
+    IntPtr hMon = MonitorFromPoint(centerPt, MONITOR_DEFAULTTONEAREST);
+    if (hMon != IntPtr.Zero) {
+      MONITORINFO mi = new MONITORINFO();
+      mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+      if (GetMonitorInfo(hMon, ref mi)) {
+        int rw = mi.rcMonitor.Right - mi.rcMonitor.Left;
+        int rh = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+        if (rw > 0 && rh > 0) {
+          monX = mi.rcMonitor.Left;
+          monY = mi.rcMonitor.Top;
+          monW = rw;
+          monH = rh;
+        }
+      }
+    }
+
+    POINT pt = new POINT { X = monX, Y = monY };
     ScreenToClient(targetParent, ref pt);
 
-    bool ok = SetWindowPos(hWnd, insertAfter, pt.X, pt.Y, w, hgt, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
+    bool ok = SetWindowPos(hWnd, insertAfter, pt.X, pt.Y, monW, monH, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED);
     EmitJson(string.Format(
-      "{{\"type\":\"wallResult\",\"reqId\":\"{0}\",\"ok\":{1},\"mode\":\"{2}\",\"relX\":{3},\"relY\":{4}}}",
-      JsonEsc(reqId), ok ? "true" : "false", isRaisedDesktop ? "raised-progman" : "legacy-workerw", pt.X, pt.Y
+      "{{\"type\":\"wallResult\",\"reqId\":\"{0}\",\"ok\":{1},\"mode\":\"{2}\",\"relX\":{3},\"relY\":{4},\"monW\":{5},\"monH\":{6}}}",
+      JsonEsc(reqId), ok ? "true" : "false", isRaisedDesktop ? "raised-progman" : "legacy-workerw", pt.X, pt.Y, monW, monH
     ));
   }
 

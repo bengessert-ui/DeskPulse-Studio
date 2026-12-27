@@ -120,8 +120,10 @@ contextBridge.exposeInMainWorld('deskpulse', {
   phoneSyncPushClipboard: (text) => ipcRenderer.invoke('phone-sync:push-clipboard', text),
   phoneSyncAllowFirewall: () => ipcRenderer.invoke('phone-sync:allow-firewall'),
 
-  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Neural-Stimme, Vision & Live-Call)
+  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Neural-Stimme, Gemini Audio-STT, Vision & Hintergrund-Call)
   aiAsk: (prompt, extraContext) => ipcRenderer.invoke('ai:ask', prompt, extraContext),
+  aiAskAudio: (audioBase64, mimeType, extraContext) => ipcRenderer.invoke('ai:ask-audio', audioBase64, mimeType, extraContext),
+  aiSetCallState: (active) => ipcRenderer.invoke('ai:set-call-state', active),
   aiTestConnection: (overrideSettings) => ipcRenderer.invoke('ai:test-connection', overrideSettings),
   aiVoiceListen: (timeoutSec) => ipcRenderer.invoke('ai:voice-listen', timeoutSec),
   aiTtsVoices: () => ipcRenderer.invoke('ai:tts-voices'),
@@ -309,5 +311,10 @@ contextBridge.exposeInMainWorld('deskpulse', {
     const handler = (_event, info) => callback(info);
     ipcRenderer.on('updater:progress', handler);
     return () => ipcRenderer.removeListener('updater:progress', handler);
+  },
+  onAiCallState: (callback) => {
+    const handler = (_event, info) => callback(info);
+    ipcRenderer.on('ai:call-state', handler);
+    return () => ipcRenderer.removeListener('ai:call-state', handler);
   }
 });

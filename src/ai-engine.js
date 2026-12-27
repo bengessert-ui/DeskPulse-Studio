@@ -6,12 +6,12 @@ const https = require('https');
 const path = require('path');
 
 const API_TIMEOUT_MS = 28000;
-const DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest';
+const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
 const GEMINI_FALLBACK_MODELS = [
-  'gemini-flash-lite-latest',
-  'gemini-3.1-flash-lite',
   'gemini-flash-latest',
-  'gemini-3-flash-preview'
+  'gemini-3-flash-preview',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite'
 ];
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -772,7 +772,91 @@ function runLocalAssistant(prompt, context = {}) {
 // 6. Online API Clients (Gemini & OpenAI-Compatible via Node https/http)
 // ============================================================================
 
-function buildSystemPrompt(context = {}) {
+function normalizeHistory(history, maxTurns = 14) {
+  if (!Array.isArray(history) || history.length === 0) return [];
+  const cleaned = [];
+  for (const item of history) {
+    if (!item || typeof item !== 'object') continue;
+    const rawRole = String(item.role || '').toLowerCase().trim();
+    const role = (rawRole === 'assistant' || rawRole === 'model' || rawRole === 'bot') ? 'assistant' : 'user';
+    const text = String(item.text !== undefined ? item.text : (item.content || '')).trim();
+    if (!text) continue;
+    cleaned.push({ role, text: text.slice(0, 2500) });
+  }
+  return cleaned.slice(-Math.max(1, maxTurns));
+}
+
+function buildGeminiCandidateModels(settings = {}) {
+  const configured = String(settings.aiModel || '').trim();
+  const candidateModels = [];
+  if (configured && configured !== 'gemini-2.5-flash') {
+    candidateModels.push(configured);
+  }
+  for (const m of GEMINI_FALLBACK_MODELS) {
+    if (!candidateModels.includes(m)) candidateModels.push(m);
+  }
+  return candidateModels;
+}
+
+function buildGeminiContents(history, finalUserParts, currentPromptText = '') {
+  const turns = normalizeHistory(history, 14);
+  if (
+    currentPromptText &&
+    turns.length > 0 &&
+    turns[turns.length - 1].role === 'user' &&
+    turns[turns.length - 1].text === currentPromptText
+  ) {
+    turns.pop();
+  }
+
+  const contents = [];
+  for (const turn of turns) {
+    const gemRole = turn.role === 'assistant' ? 'model' : 'user';
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === gemRole) {
+      prev.parts.push({ text: turn.text });
+    } else {
+      contents.push({ role: gemRole, parts: [{ text: turn.text }] });
+    }
+  }
+
+  // Gemini prefers starting with a user turn when possible
+  while (contents.length > 0 && contents[0].role === 'model') {
+    contents.shift();
+  }
+
+  const prev = contents[contents.length - 1];
+  if (prev && prev.role === 'user') {
+    prev.parts.push(...finalUserParts);
+  } else {
+    contents.push({ role: 'user', parts: finalUserParts });
+  }
+  return contents;
+}
+
+function buildOpenAiMessages(systemPrompt, history, userContent, currentPromptText = '') {
+  const turns = normalizeHistory(history, 14);
+  if (
+    currentPromptText &&
+    turns.length > 0 &&
+    turns[turns.length - 1].role === 'user' &&
+    turns[turns.length - 1].text === currentPromptText
+  ) {
+    turns.pop();
+  }
+
+  const messages = [{ role: 'system', content: systemPrompt }];
+  for (const turn of turns) {
+    messages.push({
+      role: turn.role === 'assistant' ? 'assistant' : 'user',
+      content: turn.text
+    });
+  }
+  messages.push({ role: 'user', content: userContent });
+  return messages;
+}
+
+function buildSystemPrompt(context = {}, opts = {}) {
   const ctx = context && typeof context === 'object' ? context : {};
   const ctxBits = [];
   if (ctx.themeId) ctxBits.push(`Aktives Theme: ${ctx.themeId}`);
@@ -788,24 +872,41 @@ function buildSystemPrompt(context = {}) {
   const now = new Date();
   ctxBits.push(`Lokale Zeit: ${now.toLocaleString('de-DE')}`);
 
-  return (
-    'Du bist der integrierte KI-Computer-Assistent von DeskPulse Studio auf Windows 11 (mit Sprach-Call, Live-Bildschirm-Erkennung und PC-Steuerung). ' +
-    'Antworte präzise, natürlich, freundlich und kompakt auf Deutsch (oder in der Sprache des Nutzers). ' +
-    'Wenn ein Screenshot vom Bildschirm mitgesendet wird, beschreibe bzw. löse direkt genau das, was sichtbar ist. ' +
-    'Wenn der Nutzer eine direkte PC-Aktion wünscht, hänge als ALLERLETZTE Zeile exakt eine Aktion an (ohne Markdown-Codeblock): ' +
+  let prompt =
+    'Du bist DeskPulse KI – ein richtig smarter, herzlicher und schlagfertiger persönlicher Assistent direkt auf dem Windows-11-PC des Nutzers (wie ChatGPT Voice Mode, plus Bildschirm-Erkennung und PC-Steuerung). ' +
+    'Sprich locker, natürlich, warm und auf Augenhöhe auf Deutsch (duze den Nutzer entspannt) – niemals steif, roboterhaft oder übertrieben förmlich. ' +
+    'Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (ideal zum Vorlesen im Sprach-Call; vermeide unnötigen Markdown-Sternchen-Spam oder endlose Listen, außer der Nutzer bittet um Details). ' +
+    'Du verstehst ganz selbstverständlich Umgangssprache, Jugend-/Alltagsdeutsch sowie englische Tech- & Gaming-Begriffe (z. B. Opera GX, Discord, Spotify, YouTube, Steam, OBS, Wallpaper, FPS, GPU, Bug, Stream, ChatGPT). ' +
+    'Nutze den bisherigen Gesprächsverlauf aktiv, um dich an alles zu erinnern und flüssig wie in einem echten Gespräch zu antworten. ' +
+    'Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei normalem Smalltalk wie "Hallo, wie geht\'s?" KEINE Bildschirmbeschreibung auf. ' +
+    'WICHTIG für PC-Aktionen: Gib `DP_ACTION:{...}` AUSSCHLIESSLICH dann aus, wenn der Nutzer wirklich eine konkrete PC- oder DeskPulse-Aktion ausführen lassen will (z. B. App öffnen, Lautstärke ändern, Screenshot machen, Theme wechseln, Gaming-Modus, Desktop aufräumen). ' +
+    'Bei normaler Unterhaltung, Begrüßungen ("Hallo, wie geht\'s?") oder Wissensfragen gib NIEMALS `DP_ACTION` aus! ' +
+    'Falls der Nutzer tatsächlich eine PC-Aktion anfordert, hänge als ALLERLETZTE Zeile exakt dieses Format an (ohne Markdown-Codeblock): ' +
     'DP_ACTION:{"type":"<typ>","value":"<wert>"} ' +
     'Erlaubte Typen: ' +
     'clean-desktop, toggle-gaming-mode, toggle-wallpaper, toggle-visualizer, open-snap, open-shelf, open-control-center, open-spotlight, open-studio, screenshot, classify-desktop, undo-sort, lock-pc, ' +
     'media (value: play-pause|next|prev|mute), set-volume (value: 0-100), sleep-timer (value: Minuten), ' +
     'open-app (value: z.B. spotify|discord|opera|chrome|explorer|notepad|calc|taskmgr|settings|terminal|steam|obs), ' +
     'open-url (value: vollständige https:// URL), apply-theme (value: glass-dark|midnight-neon|obsidian-oled|nordic-light|cyberpunk-neon|emerald-carbon|studio-warm|minimal-clean).\n' +
-    `Aktueller DeskPulse-Kontext: ${ctxBits.join(' | ')}`
-  );
+    `Aktueller DeskPulse-Kontext: ${ctxBits.join(' | ')}`;
+
+  if (opts && opts.audioMode) {
+    prompt +=
+      '\n\nAUDIO-MODUS (Direkte Mikrofon-Aufnahme):\n' +
+      'Du erhältst eine echte Sprachaufnahme vom Mikrofon des Nutzers (meist Deutsch, teils mit englischen Tech-/App-Namen wie Opera GX, Discord, Spotify, YouTube, Steam, Wallpaper).\n' +
+      'KRITISCH – KEINE HALLUZINATIONEN: Erfinde NIEMALS gesprochene Wörter aus dem bisherigen Gesprächsverlauf oder aus dem Kontext! Transkribiere AUSSCHLIESSLICH Wörter, die akustisch eindeutig von einer menschlichen Stimme in der neuen Audio-Datei gesprochen werden.\n' +
+      'Halte dich STRIKT an dieses Ausgabeformat:\n' +
+      '1) Erste Zeile: TRANSCRIPT: <exakt und wortgetreu, was der Nutzer in der Audio-Datei gesagt hat>\n' +
+      '2) Falls in der Audio-Datei KEINE eindeutig verständliche menschliche Sprache zu hören ist (also Stille, Rauschen, Tastaturklappern, Atmen oder leise Hintergrundgeräusche), antworte AUSSCHLIESSLICH mit dieser einen Zeile: TRANSCRIPT: [LEISE]\n' +
+      '3) Ab der zweiten Zeile (nur wenn echte Sprache gehört wurde): Deine direkte, natürliche, flüssige Sprach-Antwort auf genau das Gesagte (kurz, freundlich, sprechfreundlich ohne Sternchen/Aufzählungs-Chaos). Nur wenn der Nutzer explizit eine PC-Aktion wünscht, folgt als allerletzte Zeile DP_ACTION:{...}.';
+  }
+
+  return prompt;
 }
 
 function extractInlineAction(rawText) {
   const str = String(rawText || '').trim();
-  const match = str.match(/(?:^|\n)\s*DP_ACTION:\s*(\{[^\n]+\})\s*$/i);
+  const match = str.match(/(?:^|\n)\s*`?DP_ACTION:\s*(\{[^\n]+\})`?\s*$/i);
   if (!match) return { text: str, action: null };
   let action = null;
   try {
@@ -814,6 +915,41 @@ function extractInlineAction(rawText) {
   } catch {}
   const cleaned = str.slice(0, match.index).trim();
   return { text: cleaned || 'Erledigt!', action };
+}
+
+function parseAudioResponse(rawText) {
+  const str = String(rawText || '').trim();
+  if (!str) return { silent: true, transcript: '', answer: '', action: null };
+
+  const lines = str.split(/\r?\n/);
+  const firstLine = (lines[0] || '').trim();
+  const match = firstLine.match(/^\*{0,2}TRANSCRIPT\*{0,2}\s*:\s*(.*)$/i);
+
+  if (!match) {
+    if (/^\[?\s*(?:LEISE|STILLE|SILENT|SILENCE|NOISE|RAUSCHEN|KEINE\s+SPRACHE)\s*\]?$/i.test(str)) {
+      return { silent: true, transcript: '', answer: '', action: null };
+    }
+    const extracted = extractInlineAction(str);
+    return { silent: false, transcript: '', answer: extracted.text, action: extracted.action };
+  }
+
+  const transcript = match[1].replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+  const rest = lines.slice(1).join('\n').trim();
+
+  if (
+    !transcript ||
+    /^\[?\s*(?:LEISE|STILLE|SILENT|SILENCE|NOISE|RAUSCHEN|UNVERSTÄNDLICH|KEINE\s+SPRACHE|EMPTY|NONE|-)\s*\]?$/i.test(transcript)
+  ) {
+    return { silent: true, transcript: '', answer: '', action: null };
+  }
+
+  const extracted = extractInlineAction(rest);
+  return {
+    silent: false,
+    transcript,
+    answer: extracted.text || 'Verstanden!',
+    action: extracted.action
+  };
 }
 
 function postJson(targetUrl, headers, payload, timeoutMs = API_TIMEOUT_MS) {
@@ -891,15 +1027,22 @@ function detectProvider(settings = {}) {
   return 'gemini';
 }
 
-async function callGeminiApi(prompt, systemPrompt, settings, imageBase64 = '') {
-  const apiKey = String(settings.aiApiKey).trim();
-  const configured = String(settings.aiModel || '').trim();
-  // Prefer configured model unless it is the retired gemini-2.5-flash; always keep automatic fallback chain!
-  const candidateModels = [];
-  if (configured && configured !== 'gemini-2.5-flash') candidateModels.push(configured);
-  for (const m of GEMINI_FALLBACK_MODELS) {
-    if (!candidateModels.includes(m)) candidateModels.push(m);
+function isRetryableGeminiError(err) {
+  const msg = String(err && err.message || '');
+  return /HTTP (?:404|429|500|502|503|504)|high demand|overloaded|unavailable|no longer available|not found|not supported|Zeitüberschreitung|timeout|ECONNRESET|ETIMEDOUT/i.test(msg);
+}
+
+function buildGeminiGenerationConfig(model, temperature, maxOutputTokens = 2048) {
+  const cfg = { temperature, maxOutputTokens };
+  if (/gemini-3|flash-latest|flash-lite-latest/i.test(String(model || ''))) {
+    cfg.thinkingConfig = { thinkingLevel: 'minimal' };
   }
+  return cfg;
+}
+
+async function callGeminiApi(prompt, systemPrompt, settings, imageBase64 = '', history = []) {
+  const apiKey = String(settings.aiApiKey).trim();
+  const candidateModels = buildGeminiCandidateModels(settings);
 
   const userParts = [{ text: prompt }];
   if (imageBase64 && typeof imageBase64 === 'string' && imageBase64.length > 100) {
@@ -911,20 +1054,21 @@ async function callGeminiApi(prompt, systemPrompt, settings, imageBase64 = '') {
     });
   }
 
-  const payload = {
-    system_instruction: { parts: [{ text: systemPrompt }] },
-    contents: [{ role: 'user', parts: userParts }],
-    generationConfig: {
-      temperature: 0.6,
-      maxOutputTokens: 900
-    }
-  };
+  const contents = buildGeminiContents(history, userParts, prompt);
 
   let lastErr = null;
-  for (const model of candidateModels) {
+  for (let i = 0; i < candidateModels.length; i++) {
+    const model = candidateModels[i];
+    const isLast = i === candidateModels.length - 1;
+    const timeoutMs = isLast ? API_TIMEOUT_MS : 10000;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: buildGeminiGenerationConfig(model, 0.65, 2048)
+    };
     try {
-      const data = await postJson(url, { 'x-goog-api-key': apiKey }, payload, API_TIMEOUT_MS);
+      const data = await postJson(url, { 'x-goog-api-key': apiKey }, payload, timeoutMs);
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const rawText = parts.map((p) => p.text || '').join('').trim();
       if (!rawText) throw new Error('Leere Antwort von der Gemini API');
@@ -940,16 +1084,14 @@ async function callGeminiApi(prompt, systemPrompt, settings, imageBase64 = '') {
       };
     } catch (err) {
       lastErr = err;
-      const msg = String(err && err.message || '');
-      // Retry next model only if model not found / retired (404 / no longer available)
-      if (/HTTP 404|no longer available|not found/i.test(msg)) continue;
+      if (!isLast && isRetryableGeminiError(err)) continue;
       throw err;
     }
   }
   throw lastErr || new Error('Kein kompatibles Gemini-Modell erreichbar');
 }
 
-async function callOpenAiCompatibleApi(prompt, systemPrompt, settings, imageBase64 = '') {
+async function callOpenAiCompatibleApi(prompt, systemPrompt, settings, imageBase64 = '', history = []) {
   const apiKey = String(settings.aiApiKey).trim();
   const isOpenRouter = String(settings.aiProvider || '').toLowerCase() === 'openrouter' || /^sk-or-/i.test(apiKey);
   const defaultModel = isOpenRouter ? 'google/gemini-2.0-flash-001' : DEFAULT_OPENAI_MODEL;
@@ -970,13 +1112,11 @@ async function callOpenAiCompatibleApi(prompt, systemPrompt, settings, imageBase
       ]
     : prompt;
 
+  const messages = buildOpenAiMessages(systemPrompt, history, userContent, prompt);
   const payload = {
     model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userContent }
-    ],
-    temperature: 0.6,
+    messages,
+    temperature: 0.65,
     max_tokens: 900
   };
 
@@ -1056,16 +1196,17 @@ async function askAssistant({ prompt, context = {}, settings = {} } = {}) {
     return runLocalAssistant(safePrompt, context);
   }
 
-  // Online API Mode (Gemini or OpenAI-compatible + optional Multimodal Screen Vision!)
+  // Online API Mode (Gemini or OpenAI-compatible + optional Multimodal Screen Vision + Multi-Turn History!)
   const systemPrompt = buildSystemPrompt(context);
   const provider = detectProvider(safeSettings);
   const imageBase64 = (context && typeof context.screenImageBase64 === 'string') ? context.screenImageBase64 : '';
+  const history = (context && Array.isArray(context.history)) ? context.history : [];
 
   try {
     if (provider === 'openai' || provider === 'openrouter') {
-      return await callOpenAiCompatibleApi(safePrompt, systemPrompt, safeSettings, imageBase64);
+      return await callOpenAiCompatibleApi(safePrompt, systemPrompt, safeSettings, imageBase64, history);
     }
-    return await callGeminiApi(safePrompt, systemPrompt, safeSettings, imageBase64);
+    return await callGeminiApi(safePrompt, systemPrompt, safeSettings, imageBase64, history);
   } catch (err) {
     const localFallback = runLocalAssistant(safePrompt, context);
     return {
@@ -1079,6 +1220,147 @@ async function askAssistant({ prompt, context = {}, settings = {} } = {}) {
       answer: `API nicht erreichbar (${err?.message || 'Fehler'}). Lokale Antwort:\n\n${localFallback.answer}`
     };
   }
+}
+
+/**
+ * Direct Multimodal Audio-to-Response via Gemini (Native Audio STT + Vision + Multi-Turn History in ONE call).
+ * Avoids Windows SAPI German dictation garbling completely.
+ *
+ * @param {object} params
+ * @param {string} params.audioBase64 Base64-encoded microphone recording (e.g. audio/webm)
+ * @param {string} [params.mimeType] Audio MIME type (default: 'audio/webm')
+ * @param {object} [params.context] Optional DeskPulse runtime context (history, screenImageBase64, stats, themeId)
+ * @param {object} [params.settings] Settings containing `aiApiKey`, `aiProvider`, `aiModel`
+ */
+async function askAssistantWithAudio({ audioBase64, mimeType = 'audio/webm', context = {}, settings = {} } = {}) {
+  const safeSettings = settings && typeof settings === 'object' ? settings : {};
+  const apiKey = typeof safeSettings.aiApiKey === 'string' ? safeSettings.aiApiKey.trim() : '';
+  const cleanAudio = String(audioBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+
+  if (!cleanAudio || cleanAudio.length < 64) {
+    return { ok: true, silent: true, transcript: '', answer: '', action: null, usedVision: false };
+  }
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      unsupportedAudio: true,
+      mode: 'local',
+      provider: 'local',
+      transcript: '',
+      answer: '',
+      error: 'Kein Gemini API-Key hinterlegt.'
+    };
+  }
+
+  const provider = detectProvider(safeSettings);
+  if (provider !== 'gemini') {
+    return {
+      ok: false,
+      unsupportedAudio: true,
+      mode: 'online',
+      provider,
+      transcript: '',
+      answer: '',
+      error: 'Direktes Audio-Verstehen benötigt einen Gemini API-Key.'
+    };
+  }
+
+  const safeMime = (typeof mimeType === 'string' && mimeType.trim())
+    ? mimeType.split(';')[0].trim()
+    : 'audio/webm';
+  const imageBase64 = (context && typeof context.screenImageBase64 === 'string') ? context.screenImageBase64 : '';
+  const history = (context && Array.isArray(context.history)) ? context.history : [];
+  const systemPrompt = buildSystemPrompt(context, { audioMode: true });
+  const candidateModels = buildGeminiCandidateModels(safeSettings);
+
+  const hasVision = Boolean(imageBase64 && imageBase64.length > 100);
+  const userParts = [
+    {
+      text: hasVision
+        ? 'Höre dir diese Sprachaufnahme des Nutzers an, transkribiere sie in Zeile 1 mit TRANSCRIPT: und antworte ab Zeile 2 natürlich. Ein aktueller Screenshot des Bildschirms hängt an – nutze ihn, falls die Frage sich auf den Bildschirm bezieht.'
+        : 'Höre dir diese Sprachaufnahme des Nutzers an, transkribiere sie in Zeile 1 mit TRANSCRIPT: und antworte ab Zeile 2 natürlich.'
+    },
+    {
+      inlineData: {
+        mimeType: safeMime,
+        data: cleanAudio
+      }
+    }
+  ];
+
+  if (hasVision) {
+    userParts.push({
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: imageBase64.replace(/^data:[^;]+;base64,/, '')
+      }
+    });
+  }
+
+  const contents = buildGeminiContents(history, userParts);
+
+  let lastErr = null;
+  for (let i = 0; i < candidateModels.length; i++) {
+    const model = candidateModels[i];
+    const isLast = i === candidateModels.length - 1;
+    const timeoutMs = isLast ? API_TIMEOUT_MS : 12000;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const payload = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: buildGeminiGenerationConfig(model, 0.25, 2048)
+    };
+    try {
+      const data = await postJson(url, { 'x-goog-api-key': apiKey }, payload, timeoutMs);
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map((p) => p.text || '').join('').trim();
+      if (!rawText) throw new Error('Leere Audio-Antwort von der Gemini API');
+
+      const parsed = parseAudioResponse(rawText);
+      if (parsed.silent) {
+        return {
+          ok: true,
+          silent: true,
+          mode: 'online',
+          provider: 'gemini',
+          model,
+          transcript: '',
+          answer: '',
+          action: null,
+          usedVision: hasVision
+        };
+      }
+
+      return {
+        ok: true,
+        silent: false,
+        mode: 'online',
+        provider: 'gemini',
+        model,
+        transcript: parsed.transcript,
+        answer: parsed.answer,
+        action: parsed.action,
+        usedVision: hasVision
+      };
+    } catch (err) {
+      lastErr = err;
+      if (!isLast && isRetryableGeminiError(err)) continue;
+      break;
+    }
+  }
+
+  return {
+    ok: false,
+    silent: false,
+    mode: 'online',
+    provider: 'gemini',
+    model: safeSettings.aiModel || DEFAULT_GEMINI_MODEL,
+    transcript: '',
+    answer: '',
+    action: null,
+    error: lastErr && lastErr.message ? lastErr.message : 'Gemini Audio-Anfrage fehlgeschlagen'
+  };
 }
 
 // ============================================================================
@@ -1580,6 +1862,7 @@ function getContextSuggestions({ dockItems = [], fences = [], recentFiles = [], 
 
 module.exports = {
   askAssistant,
+  askAssistantWithAudio,
   testAiConnection,
   classifyDesktopItems,
   getContextSuggestions

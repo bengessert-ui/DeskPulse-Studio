@@ -76,15 +76,14 @@
       background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--dp-accent) 36%, #8b5cf6 78%, #1e1b4b 100%);
       box-shadow: 0 0 28px color-mix(in srgb, var(--dp-accent) 65%, transparent);
       display: flex; align-items: center; justify-content: center; font-size: 26px;
-      transition: transform 0.25s ease, box-shadow 0.25s ease;
+      transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
     }
-    .voice-orb.listening { animation: orbListen 1.25s ease-in-out infinite; }
+    .voice-orb.listening {
+      transform: scale(var(--orb-scale, 1));
+      box-shadow: 0 0 calc(24px + var(--orb-glow, 0px)) color-mix(in srgb, var(--dp-accent) 52%, rgba(34, 197, 94, 0.85));
+    }
     .voice-orb.speaking { animation: orbSpeak 0.65s ease-in-out infinite; }
     .voice-orb.thinking { animation: orbThink 1.6s linear infinite; }
-    @keyframes orbListen {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 24px color-mix(in srgb, var(--dp-accent) 55%, transparent); }
-      50% { transform: scale(1.12); box-shadow: 0 0 42px rgba(34, 197, 94, 0.78); }
-    }
     @keyframes orbSpeak {
       0%, 100% { transform: scale(1.02); box-shadow: 0 0 28px rgba(168, 85, 247, 0.7); }
       50% { transform: scale(1.16); box-shadow: 0 0 48px color-mix(in srgb, var(--dp-accent) 88%, transparent); }
@@ -95,7 +94,8 @@
       100% { transform: scale(0.96) rotate(360deg); }
     }
 
-    .call-status { font-size: 12.5px; font-weight: 700; color: var(--dp-text); }
+    .call-status { font-size: 12.5px; font-weight: 700; color: var(--dp-text); text-align: center; }
+    .call-hint { font-size: 10.5px; color: var(--dp-muted); text-align: center; line-height: 1.3; max-width: 310px; }
     .call-controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
     .quick-bar {
@@ -192,14 +192,16 @@
         <button class="icon-btn call-live" id="btnLiveCall" title="Hands-Free Live-Voice-Call starten / beenden">📞 Call</button>
         <button class="icon-btn active" id="btnVision" title="Bildschirm-Erkennung (KI sieht deinen Monitor bei jeder Frage)">👁️</button>
         <button class="icon-btn active" id="btnTts" title="Antworten vorlesen an/aus">🔊</button>
+        <button class="icon-btn" id="btnClearChat" title="Chat-Verlauf leeren">🗑️</button>
         <button class="icon-btn" id="btnSettings" title="KI-Einstellungen & API-Key">⚙️</button>
-        <button class="icon-btn" id="btnClose" title="Schließen (Esc)">✕</button>
+        <button class="icon-btn" id="btnClose" title="Fenster ausblenden (Esc) – Live-Call läuft weiter">✕</button>
       </div>
     </div>
 
     <div class="call-stage" id="callStage">
       <div class="voice-orb listening" id="voiceOrb">🎙️</div>
       <div class="call-status" id="callStatusText">Live-Call aktiv – Sprich einfach los…</div>
+      <div class="call-hint">Live-Call läuft auch im Hintergrund weiter, wenn du das Fenster schließt.</div>
       <div class="call-controls">
         <button class="icon-btn active" id="btnCallVision">👁️ Screen-Vision: AN</button>
         <button class="icon-btn" id="btnCallInterrupt">⏹ Unterbrechen</button>
@@ -252,16 +254,317 @@
     const modeSubtitle = document.getElementById('modeSubtitle');
     const selAssistVoice = document.getElementById('selAssistVoice');
 
+    const btnClearChat = document.getElementById('btnClearChat');
+
+    const chatHistory = [];
+    const MAX_HISTORY_TURNS = 14;
+    const HANGUP_PHRASE_RE = /^(?:(?:okay|ok|alles\s+klar|danke|bitte)[,\s]+)*(?:auflegen|leg\s+auf|call\s+beenden|anruf\s+beenden|gespräch\s+beenden|beenden|tschüss|tschüß|ciao|bye)[.!?]*$/i;
+
     let ttsEnabled = true;
     let visionEnabled = true;
     let liveCallActive = false;
     let listening = false;
     let busy = false;
+    let hasGeminiKey = false;
     let currentAudio = null;
     let currentAudioResolve = null;
     let speakToken = 0;
     let currentTtsVoice = 'auto';
     let currentTtsRate = 1.0;
+
+    // Warm WebAudio + Microphone state for low-latency Gemini Audio VAD
+    let micStream = null;
+    let audioCtx = null;
+    let analyserNode = null;
+    let micSourceNode = null;
+    let activeRecorderControl = null;
+
+    function pushChatHistory(role, text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      chatHistory.push({ role: role === 'assistant' ? 'assistant' : 'user', text: clean });
+      while (chatHistory.length > MAX_HISTORY_TURNS) {
+        chatHistory.shift();
+      }
+    }
+
+    function clearChatHistory() {
+      chatHistory.length = 0;
+      chatLog.innerHTML = '';
+      appendMsg(
+        'bot',
+        'Chat-Verlauf geleert. Ich bin bereit – frag mich einfach etwas oder starte oben per 📞 Call einen Live-Sprach-Call!',
+        'DeskPulse KI-Assist · Neuer Chat'
+      );
+    }
+
+    function notifyCallState(active) {
+      try {
+        if (window.deskpulse && typeof window.deskpulse.aiSetCallState === 'function') {
+          window.deskpulse.aiSetCallState(Boolean(active));
+        }
+      } catch {}
+    }
+
+    function canUseGeminiAudio() {
+      return Boolean(
+        hasGeminiKey &&
+        window.deskpulse &&
+        typeof window.deskpulse.aiAskAudio === 'function' &&
+        navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === 'function' &&
+        typeof MediaRecorder !== 'undefined'
+      );
+    }
+
+    function pickRecorderMimeType() {
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/ogg'
+      ];
+      if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+        for (const c of candidates) {
+          if (MediaRecorder.isTypeSupported(c)) return c;
+        }
+      }
+      return '';
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || '');
+          const comma = res.indexOf(',');
+          resolve(comma >= 0 ? res.slice(comma + 1) : res);
+        };
+        reader.onerror = () => reject(reader.error || new Error('Audio-Konvertierung fehlgeschlagen'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function resetOrbVolume() {
+      voiceOrb.style.removeProperty('--orb-scale');
+      voiceOrb.style.removeProperty('--orb-glow');
+    }
+
+    function updateOrbVolume(rms) {
+      if (!liveCallActive) return;
+      const clamped = Math.min(0.26, Math.max(0, rms * 1.7));
+      voiceOrb.style.setProperty('--orb-scale', (1 + clamped).toFixed(3));
+      voiceOrb.style.setProperty('--orb-glow', `${Math.round(clamped * 120)}px`);
+    }
+
+    async function ensureMicReady() {
+      const streamAlive = micStream && micStream.getTracks().some((t) => t.readyState === 'live');
+      if (!streamAlive) {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+        if (micSourceNode) {
+          try { micSourceNode.disconnect(); } catch {}
+          micSourceNode = null;
+        }
+        if (audioCtx && audioCtx.state !== 'closed') {
+          try { await audioCtx.close(); } catch {}
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioCtx();
+        analyserNode = audioCtx.createAnalyser();
+        analyserNode.fftSize = 512;
+        analyserNode.smoothingTimeConstant = 0.2;
+        micSourceNode = audioCtx.createMediaStreamSource(micStream);
+        micSourceNode.connect(analyserNode);
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        try { await audioCtx.resume(); } catch {}
+      }
+      return { stream: micStream, analyser: analyserNode };
+    }
+
+    function releaseMicResources() {
+      if (activeRecorderControl) {
+        try { activeRecorderControl.cancel(); } catch {}
+        activeRecorderControl = null;
+      }
+      if (micSourceNode) {
+        try { micSourceNode.disconnect(); } catch {}
+        micSourceNode = null;
+      }
+      analyserNode = null;
+      if (audioCtx) {
+        try { audioCtx.close(); } catch {}
+        audioCtx = null;
+      }
+      if (micStream) {
+        try {
+          for (const track of micStream.getTracks()) track.stop();
+        } catch {}
+        micStream = null;
+      }
+      resetOrbVolume();
+    }
+
+    async function recordVoiceSegmentWithVad(opts = {}) {
+      const {
+        maxWaitForSpeechMs = 12000,
+        maxRecordMs = 14000,
+        silenceAfterSpeechMs = 1050,
+        startThreshold = 0.022,
+        silenceThreshold = 0.014,
+        onSpeechStarted = null
+      } = opts;
+
+      const { stream, analyser } = await ensureMicReady();
+      const timeDomain = new Uint8Array(analyser.fftSize);
+      const mimeType = pickRecorderMimeType();
+
+      return await new Promise((resolve) => {
+        let settled = false;
+        let recorder = null;
+        let chunks = [];
+        let speechStarted = false;
+        let speechStartTime = 0;
+        let silenceStartTime = 0;
+        let peakRms = 0;
+        let voicedFrames = 0;
+        const listenStartedAt = Date.now();
+        let pollTimer = null;
+
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          if (activeRecorderControl && activeRecorderControl._owner === finish) {
+            activeRecorderControl = null;
+          }
+          resetOrbVolume();
+          resolve(result);
+        };
+
+        const finalizeRecorder = (cancelled = false) => {
+          if (!recorder || recorder.state === 'inactive') {
+            finish(cancelled ? { cancelled: true } : { silent: true });
+            return;
+          }
+          recorder.onstop = async () => {
+            if (cancelled) {
+              finish({ cancelled: true });
+              return;
+            }
+            const durationMs = Date.now() - speechStartTime;
+            const outMime = (recorder && recorder.mimeType) || mimeType || 'audio/webm';
+            const blob = new Blob(chunks, { type: outMime });
+            chunks = [];
+            if (durationMs < 240 || blob.size < 800 || peakRms < startThreshold || voicedFrames < 2) {
+              finish({ silent: true });
+              return;
+            }
+            try {
+              const base64 = await blobToBase64(blob);
+              finish({ ok: true, base64, mimeType: outMime, durationMs });
+            } catch (err) {
+              finish({ error: err && err.message ? err.message : 'Audio-Kodierung fehlgeschlagen' });
+            }
+          };
+          try {
+            recorder.stop();
+          } catch {
+            finish(cancelled ? { cancelled: true } : { silent: true });
+          }
+        };
+
+        const startRecordingNow = () => {
+          if (speechStarted || settled) return;
+          speechStarted = true;
+          speechStartTime = Date.now();
+          silenceStartTime = 0;
+          chunks = [];
+          try {
+            recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+            recorder.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+            };
+            recorder.onerror = () => finish({ error: 'Mikrofon-Aufnahme fehlgeschlagen' });
+            recorder.start(200);
+            if (typeof onSpeechStarted === 'function') {
+              try { onSpeechStarted(); } catch {}
+            }
+          } catch (err) {
+            finish({ error: err && err.message ? err.message : 'MediaRecorder nicht verfügbar' });
+          }
+        };
+
+        activeRecorderControl = {
+          _owner: finish,
+          stopNow: () => {
+            if (pollTimer) {
+              clearInterval(pollTimer);
+              pollTimer = null;
+            }
+            if (speechStarted) finalizeRecorder(false);
+            else finish({ silent: true });
+          },
+          cancel: () => {
+            if (pollTimer) {
+              clearInterval(pollTimer);
+              pollTimer = null;
+            }
+            if (speechStarted) finalizeRecorder(true);
+            else finish({ cancelled: true });
+          }
+        };
+
+        pollTimer = setInterval(() => {
+          if (settled) return;
+          analyser.getByteTimeDomainData(timeDomain);
+          let sumSq = 0;
+          for (let i = 0; i < timeDomain.length; i++) {
+            const norm = (timeDomain[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / timeDomain.length);
+          updateOrbVolume(rms);
+
+          const now = Date.now();
+          if (!speechStarted) {
+            if (rms > startThreshold) {
+              peakRms = Math.max(peakRms, rms);
+              voicedFrames += 1;
+              startRecordingNow();
+            } else if (now - listenStartedAt >= maxWaitForSpeechMs) {
+              finish({ silent: true });
+            }
+          } else {
+            if (rms > peakRms) peakRms = rms;
+            if (rms >= silenceThreshold) voicedFrames += 1;
+            if (now - speechStartTime >= maxRecordMs) {
+              if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+              finalizeRecorder(false);
+              return;
+            }
+            if (rms < silenceThreshold) {
+              if (!silenceStartTime) silenceStartTime = now;
+              else if (now - silenceStartTime >= silenceAfterSpeechMs) {
+                if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+                finalizeRecorder(false);
+              }
+            } else {
+              silenceStartTime = 0;
+            }
+          }
+        }, 50);
+      });
+    }
 
     async function loadAssistVoices() {
       if (!selAssistVoice) return;
@@ -325,8 +628,19 @@
       root.style.setProperty('--dp-border', theme.borderColor);
       root.style.setProperty('--dp-radius', `${s.borderRadius || 16}px`);
 
-      const prov = s.aiApiKey
-        ? (s.aiProvider === 'openai' ? 'OpenAI Vision' : s.aiProvider === 'openrouter' ? 'OpenRouter Vision' : 'Gemini Vision Live')
+      const key = String(s.aiApiKey || '').trim();
+      const provRaw = String(s.aiProvider || '').toLowerCase().trim();
+      const isOpenAiOrRouter =
+        provRaw === 'openai' ||
+        provRaw === 'openrouter' ||
+        provRaw === 'openai-compatible' ||
+        provRaw === 'custom' ||
+        /^sk-or-/i.test(key) ||
+        /^(sk-|gsk_|xai-|or-)/i.test(key);
+      hasGeminiKey = Boolean(key && !isOpenAiOrRouter);
+
+      const prov = key
+        ? (provRaw === 'openai' ? 'OpenAI Vision' : provRaw === 'openrouter' ? 'OpenRouter Vision' : 'Gemini Vision Live')
         : 'Lokal (Offline)';
       modeSubtitle.textContent = `${prov} · Alt+A`;
 
@@ -480,8 +794,24 @@
 
     function setCallVisual(mode, label) {
       voiceOrb.className = 'voice-orb ' + mode;
+      if (mode !== 'listening') resetOrbVolume();
       voiceOrb.textContent = mode === 'listening' ? '🎙️' : mode === 'speaking' ? '🔊' : '✨';
       callStatusText.textContent = label;
+    }
+
+    function createMsgElement(role, text, metaLabel) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      if (metaLabel) {
+        const m = document.createElement('div');
+        m.className = 'msg-meta';
+        m.textContent = metaLabel;
+        div.appendChild(m);
+      }
+      const body = document.createElement('div');
+      body.textContent = String(text || '');
+      div.appendChild(body);
+      return div;
     }
 
     async function sendPrompt(rawText, forceVision = false) {
@@ -491,19 +821,25 @@
       busy = true;
       btnSend.disabled = true;
       const useVis = forceVision || visionEnabled;
+      const historySnapshot = chatHistory.slice(-MAX_HISTORY_TURNS);
       appendMsg('user', text, useVis ? 'Du · 👁️ mit Bildschirm' : 'Du');
       const thinking = appendMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'Denkt nach…', 'DeskPulse KI');
       if (liveCallActive) setCallVisual('thinking', useVis ? '👁️ Analysiere Bildschirm & überlege…' : '✨ Denkt nach…');
 
       let answer = 'Erledigt.';
+      let succeeded = false;
       try {
-        const res = await window.deskpulse.aiAsk(text, { includeScreen: useVis });
+        const res = await window.deskpulse.aiAsk(text, {
+          includeScreen: useVis,
+          history: historySnapshot
+        });
         const modeTag = res && res.mode === 'online'
           ? `KI (${res.provider}${res.usedVision ? ' · 👁️ Vision' : ''})`
           : 'DeskPulse KI (Lokal)';
         answer = (res && res.answer) ? res.answer : 'Erledigt.';
         thinking.querySelector('.msg-meta').textContent = modeTag;
         thinking.lastChild.textContent = answer;
+        succeeded = true;
       } catch (e) {
         answer = 'Fehler: ' + (e && e.message ? e.message : 'Unbekannt');
         thinking.lastChild.textContent = answer;
@@ -511,6 +847,11 @@
         busy = false;
         btnSend.disabled = false;
         chatLog.scrollTop = chatLog.scrollHeight;
+      }
+
+      if (succeeded) {
+        pushChatHistory('user', text);
+        pushChatHistory('assistant', answer);
       }
 
       if (liveCallActive) {
@@ -521,30 +862,163 @@
       }
     }
 
+    async function handleGeminiAudioTurn(audioBase64, mimeType, useVis) {
+      if (!audioBase64 || busy) return { silent: true };
+      busy = true;
+      btnSend.disabled = true;
+      const historySnapshot = chatHistory.slice(-12);
+      const thinking = appendMsg(
+        'bot',
+        useVis ? '🎧 Verstehe dich & schaue auf den Bildschirm…' : '🎧 Verstehe dich & denke nach…',
+        'DeskPulse KI'
+      );
+      if (liveCallActive) {
+        setCallVisual('thinking', useVis ? '👁️ Verstehe dich & prüfe Bildschirm…' : '✨ Verstehe dich & denke nach…');
+      }
+
+      let res = null;
+      try {
+        res = await window.deskpulse.aiAskAudio(audioBase64, mimeType, {
+          includeScreen: useVis,
+          history: historySnapshot
+        });
+      } catch (e) {
+        res = { ok: false, error: e && e.message ? e.message : 'Unbekannter Audio-Fehler' };
+      } finally {
+        busy = false;
+        btnSend.disabled = false;
+      }
+
+      if (res && res.silent) {
+        thinking.remove();
+        return { silent: true };
+      }
+
+      if (res && res.unsupportedAudio) {
+        thinking.remove();
+        return { fallbackOffline: true };
+      }
+
+      if (!res || !res.ok) {
+        thinking.querySelector('.msg-meta').textContent = 'DeskPulse KI (Audio-Fehler)';
+        thinking.lastChild.textContent = (res && res.error) ? `Fehler: ${res.error}` : 'Audio konnte nicht verarbeitet werden.';
+        chatLog.scrollTop = chatLog.scrollHeight;
+        return { error: true };
+      }
+
+      const transcript = String(res.transcript || '').trim();
+      const answer = String(res.answer || 'Verstanden!').trim();
+
+      if (transcript) {
+        const userEl = createMsgElement('user', transcript, useVis ? 'Du (🎙️) · 👁️ mit Bildschirm' : 'Du (🎙️)');
+        chatLog.insertBefore(userEl, thinking);
+      }
+
+      // Check for spoken hangup command during Live-Call
+      if (liveCallActive && transcript && HANGUP_PHRASE_RE.test(transcript)) {
+        thinking.querySelector('.msg-meta').textContent = 'DeskPulse KI · Call beendet';
+        thinking.lastChild.textContent = 'Alles klar, bis gleich!';
+        chatLog.scrollTop = chatLog.scrollHeight;
+        stopLiveCall();
+        speakAsync('Alles klar, bis gleich!');
+        return { hangup: true };
+      }
+
+      const modeTag = `KI (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️ Vision' : ''} · 🎙️)`;
+      thinking.querySelector('.msg-meta').textContent = modeTag;
+      thinking.lastChild.textContent = answer;
+      chatLog.scrollTop = chatLog.scrollHeight;
+
+      if (transcript) pushChatHistory('user', transcript);
+      pushChatHistory('assistant', answer);
+
+      if (liveCallActive) {
+        setCallVisual('speaking', '🔊 KI spricht…');
+        await speakAsync(answer);
+        // Short acoustic cooldown so speaker echo tail doesn't immediately re-trigger VAD
+        if (liveCallActive) {
+          await new Promise((r) => setTimeout(r, 260));
+        }
+      } else if (ttsEnabled) {
+        speakAsync(answer);
+      }
+      return { ok: true };
+    }
+
     async function runLiveCallLoop() {
+      let forceOfflineFallback = false;
+
       while (liveCallActive) {
-        setCallVisual('listening', '🎙️ Ich höre zu – sprich einfach los…');
+        if (busy) {
+          await new Promise((r) => setTimeout(r, 150));
+          continue;
+        }
+
+        const useGeminiAudio = !forceOfflineFallback && canUseGeminiAudio();
+        setCallVisual(
+          'listening',
+          useGeminiAudio ? '🎙️ Ich höre zu – sprich einfach los…' : '🎙️ Ich höre zu (Offline-Spracherkennung)…'
+        );
         listening = true;
         btnMic.classList.add('listening');
-        let speechRes = null;
-        try {
-          speechRes = await window.deskpulse.aiVoiceListen(10);
-        } catch {}
-        listening = false;
-        btnMic.classList.remove('listening');
-        if (!liveCallActive) break;
 
-        if (speechRes && speechRes.ok && speechRes.text && speechRes.text.trim()) {
-          const spoken = speechRes.text.trim();
-          if (/^(auflegen|stopp|beenden|tschüss|call\s+beenden)/i.test(spoken)) {
-            stopLiveCall();
-            speakAsync('Alles klar, bis gleich!');
-            break;
+        if (useGeminiAudio) {
+          let rec = null;
+          try {
+            rec = await recordVoiceSegmentWithVad({
+              maxWaitForSpeechMs: 12000,
+              maxRecordMs: 14000,
+              silenceAfterSpeechMs: 1050,
+              startThreshold: 0.022,
+              silenceThreshold: 0.014,
+              onSpeechStarted: () => {
+                if (liveCallActive) setCallVisual('listening', '🎙️ Aufnahme läuft – sprich weiter…');
+              }
+            });
+          } catch {
+            forceOfflineFallback = true;
+            rec = { fallbackOffline: true };
           }
-          await sendPrompt(spoken, visionEnabled);
+          listening = false;
+          btnMic.classList.remove('listening');
+          if (!liveCallActive) break;
+
+          if (rec && rec.fallbackOffline) {
+            releaseMicResources();
+            continue;
+          }
+          if (rec && rec.cancelled) break;
+          if (rec && rec.ok && rec.base64) {
+            const turnRes = await handleGeminiAudioTurn(rec.base64, rec.mimeType, visionEnabled);
+            if (turnRes && turnRes.hangup) break;
+            if (turnRes && turnRes.fallbackOffline) {
+              forceOfflineFallback = true;
+              releaseMicResources();
+            }
+          } else {
+            await new Promise((r) => setTimeout(r, 180));
+          }
         } else {
-          setCallVisual('listening', '🎙️ Warte auf deine Stimme…');
-          await new Promise((r) => setTimeout(r, 450));
+          let speechRes = null;
+          try {
+            speechRes = await window.deskpulse.aiVoiceListen(9);
+          } catch {}
+          listening = false;
+          btnMic.classList.remove('listening');
+          if (!liveCallActive) break;
+
+          if (speechRes && speechRes.ok && speechRes.text && speechRes.text.trim()) {
+            const spoken = speechRes.text.trim();
+            if (HANGUP_PHRASE_RE.test(spoken)) {
+              stopLiveCall();
+              speakAsync('Alles klar, bis gleich!');
+              break;
+            }
+            await sendPrompt(spoken, visionEnabled);
+          } else {
+            setCallVisual('listening', '🎙️ Warte auf deine Stimme…');
+            await new Promise((r) => setTimeout(r, 400));
+          }
         }
       }
     }
@@ -555,30 +1029,45 @@
       callStage.classList.add('open');
       btnLiveCall.className = 'icon-btn call-end';
       btnLiveCall.textContent = '📵 Beenden';
+      notifyCallState(true);
       runLiveCallLoop();
     }
 
     function stopLiveCall() {
+      const wasActive = liveCallActive;
       liveCallActive = false;
       callStage.classList.remove('open');
       btnLiveCall.className = 'icon-btn call-live';
       btnLiveCall.textContent = '📞 Call';
+      btnMic.classList.remove('listening');
+      listening = false;
       stopCurrentSpeech();
+      releaseMicResources();
+      if (wasActive) notifyCallState(false);
     }
 
     btnLiveCall.onclick = () => (liveCallActive ? stopLiveCall() : startLiveCall());
     document.getElementById('btnCallHangup').onclick = stopLiveCall;
     document.getElementById('btnCallInterrupt').onclick = () => {
       stopCurrentSpeech();
+      if (activeRecorderControl) {
+        try { activeRecorderControl.stopNow(); } catch {}
+      }
     };
     btnVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
     btnCallVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
+    if (btnClearChat) btnClearChat.onclick = clearChatHistory;
     syncVisionUi();
 
     btnSend.onclick = () => sendPrompt();
     promptInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); sendPrompt(); }
-      if (e.key === 'Escape') { stopLiveCall(); window.deskpulse.closeAiAssist(); }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!liveCallActive) stopCurrentSpeech();
+        window.deskpulse.closeAiAssist();
+      }
     });
     document.querySelectorAll('.q-chip').forEach((c) => {
       c.onclick = () => sendPrompt(c.dataset.prompt, c.dataset.vision === '1');
@@ -591,7 +1080,60 @@
     };
 
     btnMic.onclick = async () => {
-      if (listening || liveCallActive) return;
+      if (liveCallActive || busy) return;
+      // Second click while recording: stop immediately & submit!
+      if (listening && activeRecorderControl) {
+        try { activeRecorderControl.stopNow(); } catch {}
+        return;
+      }
+      if (listening) return;
+
+      listening = true;
+      btnMic.classList.add('listening');
+
+      if (canUseGeminiAudio()) {
+        promptInput.placeholder = '🎙️ Sprich jetzt (erneut klicken zum Stoppen)…';
+        let usedFallback = false;
+        try {
+          const rec = await recordVoiceSegmentWithVad({
+            maxWaitForSpeechMs: 9000,
+            maxRecordMs: 14000,
+            silenceAfterSpeechMs: 1050,
+            startThreshold: 0.022,
+            silenceThreshold: 0.014,
+            onSpeechStarted: () => {
+              promptInput.placeholder = '🎙️ Aufnahme läuft – erneut klicken zum Senden…';
+            }
+          });
+          listening = false;
+          btnMic.classList.remove('listening');
+          promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
+
+          if (!liveCallActive) releaseMicResources();
+
+          if (rec && rec.ok && rec.base64) {
+            const res = await handleGeminiAudioTurn(rec.base64, rec.mimeType, visionEnabled);
+            if (res && res.fallbackOffline) usedFallback = true;
+            else if (res && res.silent) {
+              appendMsg('bot', 'Keine Sprache erkannt – sprich gern etwas lauter oder näher am Mikrofon.', 'Spracherkennung');
+            }
+          } else if (rec && rec.silent) {
+            appendMsg('bot', 'Keine Sprache erkannt.', 'Spracherkennung');
+          } else if (rec && rec.error) {
+            usedFallback = true;
+          }
+        } catch {
+          if (!liveCallActive) releaseMicResources();
+          usedFallback = true;
+        } finally {
+          listening = false;
+          btnMic.classList.remove('listening');
+          promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
+        }
+        if (!usedFallback) return;
+      }
+
+      // Offline / non-Gemini fallback
       listening = true;
       btnMic.classList.add('listening');
       promptInput.placeholder = '🎙️ Ich höre zu (Deutsch)…';
@@ -613,18 +1155,20 @@
     };
 
     document.getElementById('btnSettings').onclick = () => {
-      stopLiveCall();
-      stopCurrentSpeech();
+      if (!liveCallActive) stopCurrentSpeech();
       window.deskpulse.openStudio('smart-sync');
       window.deskpulse.closeAiAssist();
     };
     document.getElementById('btnClose').onclick = () => {
-      stopLiveCall();
-      stopCurrentSpeech();
+      if (!liveCallActive) stopCurrentSpeech();
       window.deskpulse.closeAiAssist();
     };
 
-    window.addEventListener('beforeunload', stopCurrentSpeech);
+    window.addEventListener('beforeunload', () => {
+      stopCurrentSpeech();
+      releaseMicResources();
+      if (liveCallActive) notifyCallState(false);
+    });
     window.deskpulse.onStateChanged(applyTheme);
     window.deskpulse.onPanelOpen(() => {
       panel.classList.remove('is-closing', 'is-open');
@@ -635,9 +1179,9 @@
     window.deskpulse.onPanelClose(() => {
       if (!liveCallActive) {
         stopCurrentSpeech();
-        panel.classList.remove('is-open');
-        panel.classList.add('is-closing');
       }
+      panel.classList.remove('is-open');
+      panel.classList.add('is-closing');
     });
     loadAssistVoices().then(() => window.deskpulse.getState().then(applyTheme));
   </script>
