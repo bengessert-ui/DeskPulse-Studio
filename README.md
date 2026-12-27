@@ -1,9 +1,9 @@
 <div align="center">
 
-# ⚡ DeskPulse Studio v2.3
+# ⚡ DeskPulse Studio v2.4
 
 **Die moderne All-in-One Desktop-Customization-Suite für Windows 11 & Android**  
-*Desktop-Kacheln (Fences & Live-Ordner-Portals + Auto-Sort Undo) · Glas-Taskleiste mit 📞 Live-Voice-KI & 👁️ Bildschirm-Vision · Persistente Multi-Monitor Live-Wallpaper + Verlauf & Multi-Device WASAPI Visualizer · Android PC Command Deck v2.3 (.apk mit WLAN Auto-Scan & Click-Screen) · In-App Auto-Updater · Per-App-Audiomixer · Snap-Zonen · Dynamic Shelf*
+*StreamPulse-inspiriertes Studio-Redesign + Changelog & Info · Studio-klare Neural-KI-Stimme (Gemini HD & Edge Neural) + 📞 Live-Call & 👁️ Screen-Vision · Desktop-Kacheln & Live-Ordner-Portals · Persistente Multi-Monitor Live-Wallpaper mit sichtbarer Verlaufsleiste & Audio-Visualizer · Monect/AnyDesk Android Remote PC Deck v2.4 (Live-Stream-Vollbild, Datei-Explorer, Task-Manager, Makro-Remote)*
 
 [![Release](https://img.shields.io/github/v/release/bengessert-ui/DeskPulse-Studio?style=for-the-badge&color=38bdf8&label=Download)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
@@ -26,7 +26,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 ![DeskPulse Studio Dashboard](docs/screenshots/studio-dashboard.png)
 
 <details open>
-<summary><b>📸 Weitere Screenshots aus DeskPulse Studio v2.3 ansehen</b></summary>
+<summary><b>📸 Weitere Screenshots aus DeskPulse Studio v2.4 ansehen</b></summary>
 
 | Multi-Monitor Live-Wallpaper & MotionBGs Online-Bibliothek | Multi-Monitor Snap-Zonen & Ordner-Portals |
 | :---: | :---: |
@@ -50,12 +50,12 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ### 🖥️ Moderne Glas-Taskleiste, Startmenü, Kontrollfeld & ✨ KI Computer-Assist
 - **Vollständiger Windows-11-Ersatz:** Synchronisiert automatisch deine angehefteten Win32- & Store-Apps, zeigt alle offenen Programme mit **Live-Fenstervorschau beim Hovern**, eigenem **System-Tray-Überlauf (`^`)**, **Win+X Power-Menü** und reserviert per echtem Win32-AppBar sauber den Arbeitsbereich.
-- **✨ Taskleisten KI Computer-Assist (`Alt+A`) mit 📞 Live-Call & 👁️ Bildschirm-Vision:** Direkter KI-Button in der Taskleiste für freihändige Sprachgespräche im **Live-Call-Modus**, **multimodale Bildschirm-Erkennung** (die KI sieht auf Wunsch deinen Monitor und hilft direkt bei Programmen/Fehlern) sowie echte PC-Steuerung (Apps/Websites öffnen, Audio, Clean Desktop, Gaming Mode, Themes, Wallpaper, Screenshots u. v. m.).
+- **✨ Taskleisten KI Computer-Assist (`Alt+A`) mit Neural-Stimme, 📞 Live-Call & 👁️ Bildschirm-Vision:** Studio-klare menschliche Sprachausgabe via **Gemini HD-Stimmen** (*Aoede, Zephyr, Puck, Kore, Fenrir, Charon*) oder kostenlosen **Microsoft Edge Neural-Stimmen** (*Seraphina, Florian, Katja, Conrad, Amala, Killian* — komplett ohne Roboterstimme!), freihändiger **Live-Call-Modus**, **multimodale Bildschirm-Erkennung** und volle PC-Steuerung.
 - **Vollbild- & Gaming-Schutz:** Blendet die Taskleiste bei Spielen, YouTube/Twitch-Vollbild und exklusiven Vollbild-Apps flackerfrei aus — und holt sie per `Windows`-Taste sofort wieder hervor.
 - **🎚️ Per-App-Lautstärkemixer & 1-Klick-Audio-Wechsel:** Steuere Discord, Spotify, Browser und Spiele getrennt direkt im **Kontrollfeld (`Alt+C`)** und wechsle mit einem Klick zwischen Headset, FxSound, Voicemeeter oder Lautsprechern.
 
 ### 🌌 Animierte Multi-Monitor Live-Wallpaper & Multi-Device Audio-Visualizer
-- **Persistente Monitorauswahl, Verlauf („🕒 Zuletzt genutzt“) & Auto-Diashow:** Alle pro Monitor gesetzten Live-Wallpaper werden über Neustarts hinweg dauerhaft gespeichert und beim Start automatisch neu geladen. Im neuen **Verlauf-Tab** siehst du alle bisher genutzten Hintergründe zum 1-Klick-Wiederladen.
+- **Persistente Monitorauswahl, sichtbare Verlaufsleiste („🕒 Zuletzt genutzt“) & Auto-Diashow:** Alle pro Monitor gesetzten Live-Wallpaper bleiben über Neustarts hinweg dauerhaft gespeichert. Direkt oben im Wallpaper-Bereich zeigt eine visuelle **Verlaufsleiste mit Vorschaubildern, Monitor-Tags & 1-Klick-Anwenden** alle zuletzt genutzten Hintergründe — plus aufgeräumte Unter-Tabs für Bibliothek, Audio-Visualizer & Engine.
 - **Riesige Online-Live-Wallpaper-Bibliothek mit Endlos-Pagination:** Durchsuche **MotionBGs** (16 Kategorien inkl. *🔥 Beliebt, Cyberpunk, Anime, Gaming, Autos, Weltraum, Natur, Lo-Fi, Sci-Fi, Fantasy, Abstract, Dark/OLED, Neon, Städte, Minimal, Retro* + **„➕ Mehr laden“** für hunderte/tausende animierte Videos!), **Wallhaven** (1 Mio.+ 4K-Wallpaper), kuratierte HD-Loops sowie **16 integrierte 60fps-Shader** (inkl. *Synthwave Outrun Highway, Fireflies Forest, Spiral Galaxy Vortex, Neon Hexgrid, Hyper Audio Tunnel, Sakura Breeze*).
 - **⬆️ Eigener Upload:** Lade eigene `.mp4`, `.webm`, `.gif`, `.jpg`, `.png` oder `.webp` Dateien direkt ins Studio hoch.
 - **🎵 Multi-Device WASAPI Echtzeit-Audio-Visualizer (Taskleisten-frei!):** Überwacht **alle aktiven Windows-Ausgabegeräte gleichzeitig** (YouTube/Opera GX/Chrome, Spotify, Discord, Games, FxSound, Voicemeeter, Headset, Lautsprecher) mit 30fps live und rendert sauber **oberhalb der Taskleiste** — reagiert zuverlässig auf jedes System-Audio ohne Mikrofon-Zwang!
@@ -66,22 +66,22 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 - **Wallpaper-Farb-Sync:** Extrahiert automatisch die dominante Akzentfarbe deines Windows- oder Live-Wallpapers.
 - **🌗 Tag-/Nacht-Automatik:** Wechselt nach deinen Wunsch-Uhrzeiten automatisch zwischen hellem Tag-Theme und dunklem OLED-Nacht-Theme.
 
-### 📱 Android PC Command Deck (`DeskPulse-Mobile.apk` v2.3) & WLAN Auto-Discovery
+### 📱 Android PC Command Deck (`DeskPulse-Mobile.apk` v2.4) — Monect & AnyDesk Level
 - **WLAN Auto-Erkennung & 1-Klick-Firewall:** Die Android-App erkennt DeskPulse-PCs im WLAN automatisch per UDP-Scan (`Port 47822`), merkt sich verbundene PCs als 1-Tap-Karten und koppelt sich per 6-stelligem Code oder QR-Code (inkl. `🛡️ Firewall freigeben` direkt im Studio).
-- **5-Tab PC Command Deck im lokalen WLAN:**
-  1. **🎛️ Deck:** Live PC-Telemetrie (CPU, GPU, Temp, RAM, Netz), Now-Playing + Master-Lautstärke, **🎨 Theme- & Live-Wallpaper-Wechsler**, kompletter **Per-App-Audiomixer & Ausgabegeräte-Wechsler**, **DeskPulse Stream-Deck** (Clean Mode, Gaming, Wallpaper, Visualizer, Snap, Shelf, Screenshot, Lock) & **PC Sleep-Timer** (`15/30/60/120 Min`) + sichere 2-Tap Power-Aktionen.
-  2. **🖱️ Maus & Click-to-Tap Live-Screen:** Multi-Touchpad (1-Finger Maus/Klick, 2-Finger Rechtsklick & Scrollen), **Live PC-Screen-Vorschau mit Direkt-Klick** (einfach direkt aufs Monitor-Bild tippen, um exakt dort am PC zu klicken!), Funk-Tastatur + Windows-Hotkeys.
-  3. **🚀 Apps & Fenster:** Alle angehefteten PC-Apps per 1-Tap starten + geöffnete PC-Fenster fokussieren oder schließen.
-  4. **📁 Dateien & Ablage:** Bidirektionale Echtzeit-Zwischenablage, Datei-/Foto-Drop bis 50 MB + **native Android „Teilen → DeskPulse“-Integration** aus Galerie, Chrome & WhatsApp.
-  5. **🤖 KI & App:** Mobiler KI-Assistent **mit 👁️ PC-Screen-Vision**, PC-Benachrichtigungen, **Handy-Lautstärketasten regeln PC-Lautstärke**, *Bildschirm aktiv halten* & **In-App APK Auto-Updater**!
+- **🖥️ Multi-Monitor Live-Remote-Desktop (AnyDesk-Style):** Flüssiger Live-MJPEG-Stream mit **Monitor-Wechsler**, echtem **Querformat-Vollbild**, **Pinch-to-Zoom & Pan**, Tippen = Linksklick, Doppeltippen = Doppelklick, Lange drücken = Rechtsklick, 1-Finger-Drag, 2-Finger-Scroll und schwebender Schnell-Tastatur!
+- **🎮 Monect-Style Makro-Remote:** 5 umschaltbare Remote-Layouts direkt im Handy (*🎬 Medien/YouTube*, *📊 Präsentation mit Timer & Lautstärketasten*, *🌐 Browser + URL-Opener*, *🔢 Numpad & Pfeile*, *🖥️ Virtuelle Desktops & Fenster-Snap*).
+- **📁 Remote PC Datei-Explorer:** Durchsuche Laufwerke (`C:`, `D:`), Desktop, Downloads, Dokumente, Bilder & Videos direkt vom Handy, lade jede Datei per 1-Tap aufs Smartphone oder öffne sie direkt am PC!
+- **⚙️ Remote PC Task-Manager:** Live-Prozessliste mit CPU- & RAM-Anzeige, Suchfilter, Fenster-Fokus und 2-Tap-Beenden für eingefrorene Programme.
+- **Plus:** Live PC-Telemetrie, Per-App-Audiomixer & Ausgabegeräte-Wechsler, Stream-Deck, Theme- & Live-Wallpaper-Wechsler, Bidirektionale Zwischenablage, Share-Sheet-Drop, Mobiler KI-Assistent mit 👁️ PC-Screen-Vision & **In-App APK Auto-Updater**!
 
 ### 🔄 Nahtloser In-App Auto-Updater (Desktop & Android)
 - **Desktop-App:** Prüft automatisch GitHub-Releases und installiert neue Versionen per **1-Klick direkt in DeskPulse Studio** (mit Live-Fortschrittsbalken, automatischem Neustart & vollständigem Erhalt aller Kacheln, Pins und Backups — ohne Browser-Download).
 - **Android-App:** Command-Deck-UI aktualisiert sich automatisch live vom PC — und native APK-Updates lassen sich direkt per 1-Tap in der Android-App herunterladen & installieren!
 
-### 🤖 Smarte KI-Widgets mit 📞 Live-Call, 👁️ Bildschirm-Vision, API-Key-Tester & Sortier-Undo
+### 🤖 Smarte KI-Widgets mit Neural-Stimme, 📞 Live-Call, 👁️ Bildschirm-Vision & Sortier-Undo
+- **🎙️ Studio-klare Neural-Stimme (KEINE Roboterstimme!):** Wähle im Studio oder direkt im KI-Assistenten zwischen **Gemini HD-Stimmen** (*Aoede, Zephyr, Puck, Kore, Fenrir, Charon*) und kostenlosen **Edge Neural-Stimmen** (*Seraphina, Florian, Katja, Conrad, Amala, Killian*) inklusive Sprechtempo & Live-Stimmtest.
 - **📞 Freihändiger Live-Call-Modus & 👁️ Bildschirm-Erkennung:** Sprich im **Live-Call-Modus** wie in einem Telefonat mit der KI (`Alt+A`), lass sie deinen Bildschirm live erkennen und PC-Aktionen direkt ausführen.
-- **100 % Offline + Gemini/OpenAI/OpenRouter mit Live-Key-Tester:** Funktioniert ohne Key komplett lokal — wählst du **Google Gemini API** (aktuell `gemini-flash-lite-latest` / `gemini-flash-latest`), **OpenAI** oder **OpenRouter**, findest du direkt darunter den 1-Klick-Link zur API-Key-Seite sowie den **„✓ Key testen“**-Button für sofortige Verbindungsprüfung.
+- **100 % Offline + Gemini/OpenAI/OpenRouter mit Live-Key-Tester:** Funktioniert ohne Key komplett lokal — wählst du **Google Gemini API**, **OpenAI** oder **OpenRouter**, findest du direkt darunter den 1-Klick-Link zur API-Key-Seite sowie den **„✓ Key testen“**-Button für sofortige Verbindungsprüfung.
 - **✨ 1-Klick Desktop-Sortierer mit `↩️ Rückgängig`:** Analysiert unsortierte Desktop-Icons, sortiert sie passend in Kacheln und lässt sich jederzeit per 1-Klick komplett rückgängig machen.
 - **Spotlight-Integration (`Alt+Space`):** Tippe `? <Frage>` oder `ai <Frage>` für sofortige Antworten direkt in Spotlight.
 
@@ -114,7 +114,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 ## 📥 Download & Installation (Immer neueste Version)
 
 > **⬇️ [Direkt zur neuesten Release-Version auf GitHub (`releases/latest`)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)**  
-> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
+> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
 
 - **Empfohlen (Windows Setup-Installer):** [**Neuestes Setup herunterladen**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest) — installiert DeskPulse Studio mit Startmenü- & Desktop-Verknüpfung (kein Admin-Zwang).
 - **Portable Version (ohne Installation):** [**`DeskPulse-Studio-Portable.exe` (Direkt-Download)**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest/download/DeskPulse-Studio-Portable.exe)

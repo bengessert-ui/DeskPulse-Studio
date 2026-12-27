@@ -450,6 +450,8 @@ function createDefaultConfig() {
       aiModel: 'gemini-flash-latest',
       aiContextSuggestions: true,
       aiScreenVisionDefault: true,
+      aiTtsVoice: 'auto',
+      aiTtsRate: 1.04,
 
       // 3. Animierte Live-Wallpaper & Audio-Visualizer
       liveWallpaperEnabled: false,

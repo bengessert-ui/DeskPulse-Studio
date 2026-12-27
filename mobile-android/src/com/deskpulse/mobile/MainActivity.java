@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
@@ -21,7 +22,10 @@ import android.os.Vibrator;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
@@ -49,6 +53,7 @@ import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -57,6 +62,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "deskpulse_mobile_prefs";
@@ -72,6 +79,8 @@ public class MainActivity extends Activity {
     private String currentServerUrl = "";
     private boolean keepAwake = false;
     private boolean volumeRockerPc = false;
+    private boolean fullscreenRemoteActive = false;
+    private String volumeKeyMode = "off"; // "off", "pc-volume", "slides"
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,7 +107,10 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.3");
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.4");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -154,25 +166,8 @@ public class MainActivity extends Activity {
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
-                try {
-                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                    req.setMimeType(mimetype);
-                    req.addRequestHeader("User-Agent", userAgent);
-                    String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                    req.setTitle(fileName);
-                    req.setDescription("Heruntergeladen über DeskPulse Studio");
-                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
-                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                    if (dm != null) {
-                        dm.enqueue(req);
-                        Toast.makeText(MainActivity.this, "Download gestartet: " + fileName, Toast.LENGTH_SHORT).show();
-                    }
-                } catch (Exception e) {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception ignored) {}
-                }
+                String fileName = extractFileNameFromDisposition(contentDisposition, url, mimetype);
+                enqueueDownloadInternal(url, fileName, mimetype, userAgent);
             }
         });
 
@@ -192,8 +187,196 @@ public class MainActivity extends Activity {
 
     private void applyKeepAwake() {
         Window w = getWindow();
-        if (keepAwake) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (keepAwake || fullscreenRemoteActive) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyImmersiveMode(boolean enable) {
+        Window w = getWindow();
+        if (w == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = enable
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(!enable);
+            WindowInsetsController ctrl = w.getInsetsController();
+            if (ctrl != null) {
+                if (enable) {
+                    ctrl.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                    ctrl.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                } else {
+                    ctrl.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                }
+            }
+        } else {
+            View decor = w.getDecorView();
+            if (decor != null) {
+                if (enable) {
+                    decor.setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    );
+                } else {
+                    decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                }
+            }
+        }
+        if (enable) {
+            w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            applyKeepAwake();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && fullscreenRemoteActive) {
+            applyImmersiveMode(true);
+        }
+    }
+
+    private static final Pattern RFC5987_FILENAME = Pattern.compile("(?i)filename\\*\\s*=\\s*(?:UTF-8|utf-8)?'[^']*'\\s*([^;\\r\\n]+)");
+    private static final Pattern QUOTED_FILENAME = Pattern.compile("(?i)filename\\s*=\\s*\"([^\"]+)\"");
+    private static final Pattern PLAIN_FILENAME = Pattern.compile("(?i)filename\\s*=\\s*([^;\\r\\n\"]+)");
+
+    private static String decodePercentUtf8(String raw) {
+        if (raw == null) return "";
+        try {
+            return URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8");
+        } catch (Exception e) {
+            return raw;
+        }
+    }
+
+    private static String sanitizeFileName(String name) {
+        if (name == null) return "download";
+        String clean = name.trim();
+        int slash = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
+        if (slash >= 0 && slash < clean.length() - 1) {
+            clean = clean.substring(slash + 1);
+        }
+        clean = clean.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1F]", "_").trim();
+        while (clean.startsWith(".")) {
+            clean = clean.substring(1).trim();
+        }
+        if (clean.isEmpty()) return "download";
+        if (clean.length() > 180) {
+            int dot = clean.lastIndexOf('.');
+            if (dot > 0 && clean.length() - dot <= 16) {
+                String ext = clean.substring(dot);
+                clean = clean.substring(0, 180 - ext.length()) + ext;
+            } else {
+                clean = clean.substring(0, 180);
+            }
+        }
+        return clean;
+    }
+
+    private static String extractFileNameFromDisposition(String contentDisposition, String url, String mimetype) {
+        if (!TextUtils.isEmpty(contentDisposition)) {
+            Matcher mStar = RFC5987_FILENAME.matcher(contentDisposition);
+            if (mStar.find()) {
+                String raw = mStar.group(1);
+                if (raw != null) {
+                    raw = raw.trim();
+                    if (raw.startsWith("\"") && raw.endsWith("\"") && raw.length() >= 2) {
+                        raw = raw.substring(1, raw.length() - 1);
+                    }
+                    String decoded = decodePercentUtf8(raw);
+                    if (!TextUtils.isEmpty(decoded)) {
+                        return sanitizeFileName(decoded);
+                    }
+                }
+            }
+            Matcher mQuoted = QUOTED_FILENAME.matcher(contentDisposition);
+            if (mQuoted.find()) {
+                String raw = mQuoted.group(1);
+                if (!TextUtils.isEmpty(raw)) {
+                    String decoded = raw.contains("%") ? decodePercentUtf8(raw) : raw;
+                    return sanitizeFileName(decoded);
+                }
+            }
+            Matcher mPlain = PLAIN_FILENAME.matcher(contentDisposition);
+            if (mPlain.find()) {
+                String raw = mPlain.group(1);
+                if (!TextUtils.isEmpty(raw)) {
+                    String decoded = raw.contains("%") ? decodePercentUtf8(raw.trim()) : raw.trim();
+                    return sanitizeFileName(decoded);
+                }
+            }
+        }
+        String guessed = URLUtil.guessFileName(url, contentDisposition, mimetype);
+        return sanitizeFileName(guessed);
+    }
+
+    private String resolveServerUrlWithToken(String relativeOrAbsUrl) {
+        if (TextUtils.isEmpty(relativeOrAbsUrl)) return "";
+        String target = relativeOrAbsUrl.trim();
+        try {
+            Uri baseUri = !TextUtils.isEmpty(currentServerUrl) ? Uri.parse(currentServerUrl) : null;
+            String token = baseUri != null ? baseUri.getQueryParameter("token") : null;
+            if (!target.startsWith("http://") && !target.startsWith("https://")) {
+                if (baseUri == null || TextUtils.isEmpty(baseUri.getScheme()) || TextUtils.isEmpty(baseUri.getAuthority())) {
+                    return "";
+                }
+                if (!target.startsWith("/")) {
+                    target = "/" + target;
+                }
+                target = baseUri.getScheme() + "://" + baseUri.getAuthority() + target;
+            }
+            if (!TextUtils.isEmpty(token)) {
+                Uri targetUri = Uri.parse(target);
+                boolean sameHost = baseUri != null
+                    && baseUri.getAuthority() != null
+                    && baseUri.getAuthority().equalsIgnoreCase(targetUri.getAuthority());
+                if (sameHost && TextUtils.isEmpty(targetUri.getQueryParameter("token"))) {
+                    target += (target.contains("?") ? "&" : "?") + "token=" + URLEncoder.encode(token, "UTF-8");
+                }
+            }
+            return target;
+        } catch (Exception e) {
+            return target;
+        }
+    }
+
+    private void enqueueDownloadInternal(String url, String fileName, String mimeType, String userAgent) {
+        try {
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            if (!TextUtils.isEmpty(mimeType)) {
+                req.setMimeType(mimeType);
+            }
+            if (!TextUtils.isEmpty(userAgent)) {
+                req.addRequestHeader("User-Agent", userAgent);
+            }
+            String safeName = sanitizeFileName(fileName);
+            req.setTitle(safeName);
+            req.setDescription("Heruntergeladen über DeskPulse Studio");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName);
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            if (dm != null) {
+                dm.enqueue(req);
+                Toast.makeText(MainActivity.this, "⬇️ Download gestartet: " + safeName, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(MainActivity.this, "Download-Manager nicht verfügbar", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception ignored) {
+                Toast.makeText(MainActivity.this, "Download fehlgeschlagen", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     @Override
@@ -205,19 +388,33 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (volumeRockerPc && !TextUtils.isEmpty(currentServerUrl) && webView != null) {
-            int code = event.getKeyCode();
-            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    final int delta = (code == KeyEvent.KEYCODE_VOLUME_UP) ? 5 : -5;
-                    webView.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            webView.evaluateJavascript("window.__dpStepVolume && window.__dpStepVolume(" + delta + ");", null);
+        if (!TextUtils.isEmpty(currentServerUrl) && webView != null) {
+            boolean isSlides = "slides".equals(volumeKeyMode);
+            boolean isPcVol = !isSlides && ("pc-volume".equals(volumeKeyMode) || volumeRockerPc);
+            if (isSlides || isPcVol) {
+                int code = event.getKeyCode();
+                if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        if (isSlides) {
+                            final int delta = (code == KeyEvent.KEYCODE_VOLUME_UP) ? 1 : -1;
+                            webView.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    webView.evaluateJavascript("window.__dpOnSlideKey && window.__dpOnSlideKey(" + delta + ");", null);
+                                }
+                            });
+                        } else {
+                            final int delta = (code == KeyEvent.KEYCODE_VOLUME_UP) ? 5 : -5;
+                            webView.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    webView.evaluateJavascript("window.__dpStepVolume && window.__dpStepVolume(" + delta + ");", null);
+                                }
+                            });
                         }
-                    });
+                    }
+                    return true;
                 }
-                return true;
             }
         }
         return super.dispatchKeyEvent(event);
@@ -611,7 +808,7 @@ public class MainActivity extends Activity {
             + ".tip{margin-top:14px;padding:11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22);font-size:11.5px;color:#bae6fd;line-height:1.45;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><h1>DeskPulse Mobile v2.3</h1><div class='sub'>WLAN Auto-Scan · Click-Screen · Touchpad · KI</div></div></div>"
+            + "<div><h1>DeskPulse Mobile v2.4</h1><div class='sub'>WLAN Auto-Scan · Remote Desktop · PC-Dateien · KI</div></div></div>"
             + "<div id='errBox' class='err'></div>"
             + "<div class='sec-title'><span id='scanStatus'>🔍 Suche DeskPulse-PCs im WLAN…</span><button class='btn-mini' type='button' onclick='scanLan()'>Neu suchen</button></div>"
             + "<div id='lanList' class='pc-list'></div>"
@@ -634,7 +831,7 @@ public class MainActivity extends Activity {
             + "function renderSaved(){if(!savedPcs||!savedPcs.length)return;document.getElementById('savedWrap').style.display='block';const w=document.getElementById('savedList');w.innerHTML='';savedPcs.forEach(u=>{const b=document.createElement('button');b.className='pc-item saved';b.type='button';let host=u;try{host=new URL(u).host;}catch{}b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+host+'</div><div class=\"pc-ip\">Gespeicherter Zugang</div></div><span class=\"pc-badge\">1-Tap</span>';b.onclick=()=>DeskPulseAndroid.connect(u);w.appendChild(b);});}"
             + "renderSaved();"
             + "function scanLan(){document.getElementById('scanStatus').textContent='🔍 Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
-            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'2.3')+'</div></div><span class=\"pc-badge\">Verbinden</span>';b.onclick=()=>{const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
+            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'2.4')+'</div></div><span class=\"pc-badge\">Verbinden</span>';b.onclick=()=>{const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
             + "function connectWithPin(){if(!pickedPc)return;const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
             + "function go(){if(inp.value.trim())DeskPulseAndroid.connect(inp.value.trim());}"
             + "function pasteClip(){const t=DeskPulseAndroid.readClipboard();if(t){inp.value=t.trim();if(t.includes('token='))go();}}"
@@ -673,9 +870,31 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "window.__dpOnAndroidBack ? String(window.__dpOnAndroidBack()) : 'false'",
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        boolean handled = value != null
+                            && ("true".equalsIgnoreCase(value.trim()) || "\"true\"".equalsIgnoreCase(value.trim()));
+                        if (handled) return;
+                        if (fullscreenRemoteActive) {
+                            fullscreenRemoteActive = false;
+                            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                            applyImmersiveMode(false);
+                            return;
+                        }
+                        if (webView.canGoBack()) {
+                            webView.goBack();
+                        } else {
+                            MainActivity.super.onBackPressed();
+                        }
+                    }
+                }
+            );
         } else {
             super.onBackPressed();
         }
@@ -686,10 +905,76 @@ public class MainActivity extends Activity {
         public boolean isNativeApp() { return true; }
 
         @JavascriptInterface
-        public String getAppVersion() { return "2.3.0"; }
+        public String getAppVersion() { return "2.4.0"; }
 
         @JavascriptInterface
-        public int getVersionCode() { return 4; }
+        public int getVersionCode() { return 5; }
+
+        @JavascriptInterface
+        public void setFullscreenLandscape(final boolean enabled) {
+            fullscreenRemoteActive = enabled;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setRequestedOrientation(enabled
+                        ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                    applyImmersiveMode(enabled);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setOrientation(final String mode) {
+            final String m = mode == null ? "auto" : mode.trim().toLowerCase();
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if ("landscape".equals(m)) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    } else if ("portrait".equals(m)) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                    } else {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getVolumeKeyMode() {
+            return volumeKeyMode;
+        }
+
+        @JavascriptInterface
+        public void setVolumeKeyMode(final String mode) {
+            String m = mode == null ? "off" : mode.trim().toLowerCase();
+            if ("slides".equals(m) || "pc-volume".equals(m) || "off".equals(m)) {
+                volumeKeyMode = m;
+            } else {
+                volumeKeyMode = "off";
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadFile(final String relativeOrAbsUrl, final String suggestedFileName, final String mimeType) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String targetUrl = resolveServerUrlWithToken(relativeOrAbsUrl);
+                    if (TextUtils.isEmpty(targetUrl)) {
+                        Toast.makeText(MainActivity.this, "Download fehlgeschlagen: Ungültige URL", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String safeMime = !TextUtils.isEmpty(mimeType) ? mimeType.trim() : "application/octet-stream";
+                    String fileName = !TextUtils.isEmpty(suggestedFileName)
+                        ? sanitizeFileName(suggestedFileName)
+                        : extractFileNameFromDisposition(null, targetUrl, safeMime);
+                    String ua = webView != null ? webView.getSettings().getUserAgentString() : "DeskPulseMobile/2.4";
+                    enqueueDownloadInternal(targetUrl, fileName, safeMime, ua);
+                }
+            });
+        }
 
         @JavascriptInterface
         public void discoverPcs() {

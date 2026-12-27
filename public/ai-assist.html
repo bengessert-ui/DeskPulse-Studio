@@ -132,6 +132,25 @@
     }
     .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 600; }
 
+    .voice-bar {
+      display: flex; align-items: center; gap: 7px;
+      padding: 6px 11px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(var(--dp-header-rgb), 0.56);
+    }
+    .voice-bar-label {
+      font-size: 10.5px; font-weight: 700; color: var(--dp-muted);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .voice-select {
+      flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 8px;
+      border: 1px solid var(--dp-border); background: var(--dp-input-bg); color: var(--dp-text);
+      font-size: 11px; font-weight: 600; outline: none; cursor: pointer;
+    }
+    .voice-select:hover { border-color: color-mix(in srgb, var(--dp-accent) 60%, var(--dp-border)); }
+    .voice-select:focus { border-color: var(--dp-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 22%, transparent); }
+    .voice-select option { background: #0f172a; color: #f8fafc; }
+
     .input-bar {
       display: flex; align-items: center; gap: 6px;
       padding: 9px 11px; border-top: 1px solid var(--dp-border); background: var(--dp-footer-bg);
@@ -203,6 +222,13 @@
       </div>
     </div>
 
+    <div class="voice-bar">
+      <span class="voice-bar-label">🗣️ Stimme</span>
+      <select class="voice-select" id="selAssistVoice" title="Neural-Stimme für Sprachausgabe wählen">
+        <option value="auto">✨ Auto (Beste Neural-Stimme)</option>
+      </select>
+    </div>
+
     <div class="input-bar">
       <button class="mic-btn" id="btnMic" title="Einmalig per Sprache fragen">🎙️</button>
       <input class="prompt-input" id="promptInput" placeholder="Frage stellen, Bildschirm prüfen oder PC steuern…" autocomplete="off" />
@@ -224,12 +250,55 @@
     const callStatusText = document.getElementById('callStatusText');
     const btnCallVision = document.getElementById('btnCallVision');
     const modeSubtitle = document.getElementById('modeSubtitle');
+    const selAssistVoice = document.getElementById('selAssistVoice');
 
     let ttsEnabled = true;
     let visionEnabled = true;
     let liveCallActive = false;
     let listening = false;
     let busy = false;
+    let currentAudio = null;
+    let currentAudioResolve = null;
+    let speakToken = 0;
+    let currentTtsVoice = 'auto';
+    let currentTtsRate = 1.0;
+
+    async function loadAssistVoices() {
+      if (!selAssistVoice) return;
+      let voices = [
+        { id: 'auto', name: '✨ Auto (Beste Neural-Stimme)' }
+      ];
+      try {
+        if (window.deskpulse && typeof window.deskpulse.aiTtsVoices === 'function') {
+          const list = await window.deskpulse.aiTtsVoices();
+          if (Array.isArray(list) && list.length) voices = list;
+        }
+      } catch {}
+      selAssistVoice.innerHTML = '';
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.id;
+        opt.textContent = v.name || v.id;
+        if (v.desc) opt.title = v.desc;
+        selAssistVoice.appendChild(opt);
+      }
+      if (currentTtsVoice && Array.from(selAssistVoice.options).some((o) => o.value === currentTtsVoice)) {
+        selAssistVoice.value = currentTtsVoice;
+      } else {
+        selAssistVoice.value = 'auto';
+      }
+    }
+
+    if (selAssistVoice) {
+      selAssistVoice.addEventListener('change', () => {
+        currentTtsVoice = selAssistVoice.value || 'auto';
+        try {
+          if (window.deskpulse && typeof window.deskpulse.updateSettings === 'function') {
+            window.deskpulse.updateSettings({ aiTtsVoice: currentTtsVoice });
+          }
+        } catch {}
+      });
+    }
 
     function syncVisionUi() {
       btnVision.classList.toggle('active', visionEnabled);
@@ -260,6 +329,13 @@
         ? (s.aiProvider === 'openai' ? 'OpenAI Vision' : s.aiProvider === 'openrouter' ? 'OpenRouter Vision' : 'Gemini Vision Live')
         : 'Lokal (Offline)';
       modeSubtitle.textContent = `${prov} · Alt+A`;
+
+      currentTtsVoice = s.aiTtsVoice || 'auto';
+      const parsedRate = Number(s.aiTtsRate);
+      currentTtsRate = Number.isFinite(parsedRate) ? Math.max(0.7, Math.min(1.5, parsedRate)) : 1.0;
+      if (selAssistVoice && Array.from(selAssistVoice.options).some((o) => o.value === currentTtsVoice)) {
+        selAssistVoice.value = currentTtsVoice;
+      }
     }
 
     function appendMsg(role, text, metaLabel) {
@@ -279,23 +355,125 @@
       return div;
     }
 
-    function speakAsync(text) {
-      return new Promise((resolve) => {
-        if ((!ttsEnabled && !liveCallActive) || !window.speechSynthesis) return resolve();
+    function stopCurrentSpeech() {
+      speakToken += 1;
+      if (currentAudio) {
+        try {
+          currentAudio.onended = null;
+          currentAudio.onerror = null;
+          currentAudio.pause();
+          currentAudio.src = '';
+        } catch {}
+        currentAudio = null;
+      }
+      if (window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+      if (currentAudioResolve) {
+        const res = currentAudioResolve;
+        currentAudioResolve = null;
+        try { res(); } catch {}
+      }
+    }
+
+    function cleanSpeechPreview(text) {
+      return String(text || '')
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[*_~#>]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 700);
+    }
+
+    async function speakAsync(text) {
+      stopCurrentSpeech();
+      if (!ttsEnabled && !liveCallActive) return;
+
+      const clean = cleanSpeechPreview(text);
+      if (!clean) return;
+
+      const myToken = ++speakToken;
+
+      // Primary: Neural TTS (Gemini HD / Microsoft Edge Neural)
+      if (window.deskpulse && typeof window.deskpulse.aiTtsSpeak === 'function') {
+        try {
+          const res = await window.deskpulse.aiTtsSpeak(clean, {
+            voiceId: currentTtsVoice,
+            rate: currentTtsRate
+          });
+          if (myToken !== speakToken) return;
+
+          if (res && res.ok && res.audioBase64 && res.mimeType) {
+            await new Promise((resolve) => {
+              let settled = false;
+              let safetyTimer = null;
+
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                if (safetyTimer) clearTimeout(safetyTimer);
+                if (currentAudioResolve === finish) currentAudioResolve = null;
+                if (currentAudio === audio) {
+                  try {
+                    audio.onended = null;
+                    audio.onerror = null;
+                    audio.pause();
+                    audio.src = '';
+                  } catch {}
+                  currentAudio = null;
+                }
+                resolve();
+              };
+
+              currentAudioResolve = finish;
+              const audio = new Audio(`data:${res.mimeType};base64,${res.audioBase64}`);
+              if (res.engine === 'gemini' && Math.abs(currentTtsRate - 1.0) > 0.01) {
+                audio.playbackRate = currentTtsRate;
+              }
+              currentAudio = audio;
+              audio.onended = finish;
+              audio.onerror = finish;
+              safetyTimer = setTimeout(finish, Math.min(45000, Math.max(8000, clean.length * 110)));
+
+              const playPromise = audio.play();
+              if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(finish);
+              }
+            });
+            return;
+          }
+        } catch {}
+      }
+
+      // Offline fallback ONLY if Neural TTS failed
+      if (myToken !== speakToken || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+      await new Promise((resolve) => {
+        let settled = false;
+        let safetyTimer = null;
+
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (safetyTimer) clearTimeout(safetyTimer);
+          if (currentAudioResolve === finish) currentAudioResolve = null;
+          resolve();
+        };
+
+        currentAudioResolve = finish;
         try {
           window.speechSynthesis.cancel();
-          const clean = String(text || '').replace(/[*_`#]/g, '').slice(0, 600);
-          if (!clean) return resolve();
           const u = new SpeechSynthesisUtterance(clean);
           u.lang = 'de-DE';
-          u.rate = 1.06;
-          u.onend = () => resolve();
-          u.onerror = () => resolve();
+          u.rate = currentTtsRate || 1.04;
+          u.onend = finish;
+          u.onerror = finish;
           window.speechSynthesis.speak(u);
-          // Safety max timer so call loop never stalls
-          setTimeout(resolve, Math.min(24000, Math.max(4000, clean.length * 85)));
+          safetyTimer = setTimeout(finish, Math.min(24000, Math.max(4000, clean.length * 85)));
         } catch {
-          resolve();
+          finish();
         }
       });
     }
@@ -385,15 +563,13 @@
       callStage.classList.remove('open');
       btnLiveCall.className = 'icon-btn call-live';
       btnLiveCall.textContent = '📞 Call';
-      if (window.speechSynthesis) {
-        try { window.speechSynthesis.cancel(); } catch {}
-      }
+      stopCurrentSpeech();
     }
 
     btnLiveCall.onclick = () => (liveCallActive ? stopLiveCall() : startLiveCall());
     document.getElementById('btnCallHangup').onclick = stopLiveCall;
     document.getElementById('btnCallInterrupt').onclick = () => {
-      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch {} }
+      stopCurrentSpeech();
     };
     btnVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
     btnCallVision.onclick = () => { visionEnabled = !visionEnabled; syncVisionUi(); };
@@ -411,7 +587,7 @@
     btnTts.onclick = () => {
       ttsEnabled = !ttsEnabled;
       btnTts.classList.toggle('active', ttsEnabled);
-      if (!ttsEnabled && window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch {} }
+      if (!ttsEnabled) stopCurrentSpeech();
     };
 
     btnMic.onclick = async () => {
@@ -438,14 +614,17 @@
 
     document.getElementById('btnSettings').onclick = () => {
       stopLiveCall();
+      stopCurrentSpeech();
       window.deskpulse.openStudio('smart-sync');
       window.deskpulse.closeAiAssist();
     };
     document.getElementById('btnClose').onclick = () => {
       stopLiveCall();
+      stopCurrentSpeech();
       window.deskpulse.closeAiAssist();
     };
 
+    window.addEventListener('beforeunload', stopCurrentSpeech);
     window.deskpulse.onStateChanged(applyTheme);
     window.deskpulse.onPanelOpen(() => {
       panel.classList.remove('is-closing', 'is-open');
@@ -455,11 +634,12 @@
     });
     window.deskpulse.onPanelClose(() => {
       if (!liveCallActive) {
+        stopCurrentSpeech();
         panel.classList.remove('is-open');
         panel.classList.add('is-closing');
       }
     });
-    window.deskpulse.getState().then(applyTheme);
+    loadAssistVoices().then(() => window.deskpulse.getState().then(applyTheme));
   </script>
 </body>
 </html>

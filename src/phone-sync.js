@@ -1028,6 +1028,67 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
   @keyframes pulseRing{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
   .ring-icon{width:68px;height:68px;margin:0 auto 14px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+
+  /* v2.4 Monect + AnyDesk Remote, Macro Pad, Task-Manager & File Explorer */
+  .seg-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:4px;border-radius:13px;background:rgba(0,0,0,.32);border:1px solid var(--border);margin-bottom:12px}
+  .seg-tab{padding:8px 3px;border-radius:9px;border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;text-align:center;line-height:1.25;transition:background .15s,color .15s}
+  .seg-tab.active{background:rgba(56,189,248,.22);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(56,189,248,.42)}
+  .macro-pane{display:none;flex-direction:column;gap:9px}
+  .macro-pane.active{display:flex}
+  .macro-sec-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.45px;color:var(--muted);margin:2px 0 -3px}
+  .pres-big-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pres-big-btn{min-height:86px;border-radius:16px;border:1px solid rgba(56,189,248,.4);background:linear-gradient(145deg,rgba(56,189,248,.22),rgba(129,140,248,.16));color:var(--text);font-size:17px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+  .pres-big-btn:active{transform:scale(.96);background:rgba(56,189,248,.34)}
+  .pres-timer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:12px;background:rgba(0,0,0,.28);border:1px solid var(--border)}
+  .pres-timer-val{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:20px;font-weight:800;color:var(--accent)}
+  .numpad-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .num-btn{min-height:46px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.075);color:var(--text);font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .num-btn:active{transform:scale(.94);background:rgba(56,189,248,.24)}
+  .num-btn.op{background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.3);color:#bae6fd;font-size:13.5px}
+  .num-btn.accent{background:linear-gradient(135deg,var(--accent),#0ea5e9);color:var(--on-accent);border-color:transparent}
+  .num-btn.span2{grid-column:span 2}
+  .key-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .key-grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+
+  /* AnyDesk Fullscreen Landscape Remote Desktop Overlay */
+  .rd-overlay{position:fixed;inset:0;z-index:90;background:#000;display:none;overflow:hidden;touch-action:none;user-select:none}
+  .rd-overlay.show{display:block}
+  .rd-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+  .rd-img{width:100%;height:100%;object-fit:contain;display:block;transform-origin:center center;will-change:transform;pointer-events:none}
+  .rd-tap-dot{position:fixed;width:26px;height:26px;border-radius:50%;border:2px solid #38bdf8;background:rgba(56,189,248,.38);transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;z-index:93;transition:transform .22s ease,opacity .22s ease}
+  .rd-hud-wrap{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;z-index:92;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+  .rd-hud-toggle{pointer-events:auto;padding:5px 12px;border-radius:999px;border:1px solid rgba(56,189,248,.48);background:rgba(2,6,23,.78);backdrop-filter:blur(12px);color:#e0f2fe;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  .rd-hud-bar{pointer-events:auto;display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center;max-width:100%;padding:7px 9px;border-radius:14px;background:rgba(2,6,23,.84);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.16);box-shadow:0 12px 34px rgba(0,0,0,.65)}
+  .rd-hud-bar.collapsed{display:none}
+  .rd-hbtn{padding:6px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#f8fafc;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .rd-hbtn:active{transform:scale(.94);background:rgba(56,189,248,.25)}
+  .rd-hbtn.active{background:rgba(56,189,248,.26);border-color:#38bdf8;color:#e0f2fe}
+  .rd-hbtn.danger{background:rgba(248,113,113,.22);border-color:rgba(248,113,113,.5);color:#fecaca}
+  .rd-kb-bar{pointer-events:auto;display:none;align-items:center;gap:6px;width:min(520px,96vw);padding:7px 8px;border-radius:13px;background:rgba(2,6,23,.92);border:1px solid rgba(56,189,248,.42);box-shadow:0 10px 28px rgba(0,0,0,.7)}
+  .rd-kb-bar.show{display:flex}
+  .rd-kb-bar input{flex:1;padding:8px 10px;font-size:13.5px;border-radius:9px}
+
+  /* Task Manager & File Explorer */
+  .task-badges{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:3px}
+  .t-pill{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,.14);color:#bae6fd;border:1px solid rgba(56,189,248,.25)}
+  .t-pill.ram{background:rgba(129,140,248,.16);color:#c7d2fe;border-color:rgba(129,140,248,.28)}
+  .t-pill.hot{background:rgba(251,191,36,.18);color:#fde68a;border-color:rgba(251,191,36,.38)}
+  .btn-mini:disabled{opacity:.42;cursor:not-allowed}
+  .fs-toolbar{display:flex;align-items:center;gap:7px;margin:8px 0}
+  .fs-crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow-x:auto;padding:6px 9px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid var(--border);font-size:12px;white-space:nowrap}
+  .fs-crumb{border:0;background:transparent;color:#bae6fd;font:inherit;font-weight:600;padding:2px 4px;border-radius:6px;cursor:pointer;flex-shrink:0}
+  .fs-crumb:active{background:rgba(56,189,248,.2)}
+  .fs-sep{color:var(--muted);font-size:11px}
+  .fs-row-dir{cursor:pointer}
+  .fs-row-dir:active{background:rgba(56,189,248,.14)}
+  .fs-actions{display:flex;gap:5px;flex-shrink:0;align-items:center}
+
+  /* Image Lightbox */
+  .img-lightbox{position:fixed;inset:0;z-index:95;background:rgba(2,6,23,.94);backdrop-filter:blur(12px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:12px}
+  .img-lightbox.show{display:flex}
+  .img-lb-top{width:100%;max-width:680px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .img-lb-name{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+  .img-lb-img{max-width:100%;max-height:78dvh;object-fit:contain;border-radius:12px;border:1px solid var(--border);background:#020617}
 </style>
 </head>
 <body>
@@ -1049,8 +1110,8 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Android-App v2.3 (.apk)</div>
-          <p class="apk-banner-sub">WLAN Auto-Erkennung, Click-to-Tap PC-Screen, Touchpad, Lautstärketasten &amp; Share-Drop.</p>
+          <div class="apk-banner-title">DeskPulse Android-App v2.4 (.apk)</div>
+          <p class="apk-banner-sub">AnyDesk Multi-Monitor Vollbild, Monect Macro-Pads, PC Datei-Explorer, Task-Manager &amp; Share-Drop.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
       </div>
@@ -1159,19 +1220,23 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       </div>
     </section>
 
-    <!-- TAB 2: WIRELESS TOUCHPAD, SCREEN PREVIEW & KEYBOARD -->
+    <!-- TAB 2: MULTI-MONITOR REMOTE DESKTOP, TOUCHPAD, MONECT MACRO PADS & KEYBOARD -->
     <section class="tab-panel" id="tab-mouse">
       <div class="card" id="mouseCard">
-        <div class="card-head">
-          <h2 class="card-title">🖥️ Live PC-Screen &amp; Touchpad</h2>
-          <div style="display:flex;gap:6px">
+        <div class="card-head" style="flex-wrap:wrap">
+          <h2 class="card-title">🖥️ Live Remote Desktop</h2>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button class="btn subtle sm" id="btnScreenLive" style="flex:0">▶ Live Stream</button>
             <button class="btn subtle sm" id="btnScreenSnap" style="flex:0">📷 Foto</button>
-            <button class="btn subtle sm" id="btnScreenLive" style="flex:0">▶ Live</button>
+            <button class="chip" id="btnScreenQuality" type="button" style="padding:5px 9px;font-size:11.5px">SD</button>
+            <button class="btn primary sm" id="btnScreenFullscreen" style="flex:0">⛶ Vollbild</button>
           </div>
         </div>
-        <div class="screen-preview-box" id="screenPreviewWrap" style="display:none;cursor:crosshair">
-          <img id="screenPreviewImg" alt="PC Bildschirmvorschau" style="cursor:crosshair">
-          <div id="screenTapHint" style="position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.78);border:1px solid rgba(56,189,248,.4);font-size:10.5px;color:#bae6fd;pointer-events:none">👆 Aufs Bild tippen = direkt dort klicken</div>
+        <div class="chip-row" id="monitorChips" style="margin-bottom:9px"></div>
+        <div class="screen-preview-box" id="screenPreviewWrap" style="display:none;cursor:crosshair;touch-action:none">
+          <img id="screenPreviewImg" alt="PC Bildschirmvorschau" style="cursor:crosshair;pointer-events:none">
+          <div id="screenModeBadge" style="position:absolute;right:8px;top:8px;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.78);border:1px solid rgba(56,189,248,.4);font-size:10.5px;font-weight:700;color:#bae6fd;pointer-events:none">Foto</div>
+          <div id="screenTapHint" style="position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.78);border:1px solid rgba(56,189,248,.4);font-size:10.5px;color:#bae6fd;pointer-events:none">👆 Tippen=Links · 2×=Doppel · Halten=Rechts</div>
           <div id="screenTapDot" style="position:absolute;width:22px;height:22px;border-radius:50%;border:2px solid #38bdf8;background:rgba(56,189,248,.35);transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;transition:transform .24s ease,opacity .24s ease"></div>
         </div>
         <div class="touchpad" id="touchpad">
@@ -1189,6 +1254,161 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
           <span class="muted" style="font-size:11.5px;white-space:nowrap">Tempo</span>
           <input type="range" id="tpSens" min="8" max="32" value="17">
           <span class="vol-val" id="tpSensVal">1.7×</span>
+        </div>
+      </div>
+
+      <div class="card" id="macroPadCard">
+        <div class="card-head">
+          <h2 class="card-title">🎮 Monect Macro-Pad</h2>
+          <span class="badge" id="macroModeBadge">Medien</span>
+        </div>
+        <div class="seg-tabs" id="macroSegTabs">
+          <button class="seg-tab active" data-macro-tab="media" type="button">🎬<br>Medien</button>
+          <button class="seg-tab" data-macro-tab="pres" type="button">📊<br>Präsi</button>
+          <button class="seg-tab" data-macro-tab="browser" type="button">🌐<br>Browser</button>
+          <button class="seg-tab" data-macro-tab="numpad" type="button">🔢<br>Numpad</button>
+          <button class="seg-tab" data-macro-tab="desktops" type="button">🖥️<br>Desktops</button>
+        </div>
+
+        <!-- Macro 1: Medien -->
+        <div class="macro-pane active" id="macro-media">
+          <div class="key-grid-3">
+            <button class="key-btn" data-media="prev">⏮ Zurück</button>
+            <button class="key-btn" data-media="play-pause" style="background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.45);color:#e0f2fe">⏯ Play/Pause</button>
+            <button class="key-btn" data-media="next">⏭ Weiter</button>
+            <button class="key-btn" data-key="left">⏪ -10s</button>
+            <button class="key-btn" data-key="volmute">🔇 Stumm</button>
+            <button class="key-btn" data-key="right">+10s ⏩</button>
+            <button class="key-btn" data-key="voldown">🔉 Vol −</button>
+            <button class="key-btn" data-key="f">⛶ Vollbild (F)</button>
+            <button class="key-btn" data-key="volup">🔊 Vol +</button>
+          </div>
+          <div class="btn-row" style="margin-top:0">
+            <button class="btn subtle sm" data-key="c">💬 Untertitel (C)</button>
+            <button class="btn subtle sm" data-key="space">␣ Pause (Space)</button>
+          </div>
+        </div>
+
+        <!-- Macro 2: Präsentation -->
+        <div class="macro-pane" id="macro-pres">
+          <div class="key-grid-5">
+            <button class="key-btn" data-key="f5" style="color:#bae6fd">▶ F5</button>
+            <button class="key-btn" data-key="shift+f5">Ab Folie</button>
+            <button class="key-btn" data-key="b">⬛ B</button>
+            <button class="key-btn" data-key="w">⬜ W</button>
+            <button class="key-btn" data-key="esc" style="color:#fecaca">Esc</button>
+          </div>
+          <div class="pres-big-grid">
+            <button class="pres-big-btn" data-key="left">◀ Zurück</button>
+            <button class="pres-big-btn" data-key="right">Weiter ▶</button>
+          </div>
+          <div class="pres-timer-row">
+            <div>
+              <div class="muted" style="font-size:10.5px">Präsi-Timer</div>
+              <div class="pres-timer-val" id="presTimerVal">00:00</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="chip active" id="btnPresTimerToggle" type="button">▶ Start</button>
+              <button class="chip" id="btnPresTimerReset" type="button">↺ Reset</button>
+            </div>
+          </div>
+          <div class="toggle-row" id="presVolKeyRow" style="margin-bottom:0">
+            <div>
+              <div style="font-size:12.5px;font-weight:700">🔊 Lautstärketasten = Folien</div>
+              <div class="muted" style="font-size:11px">Lauter → Weiter · Leiser → Zurück</div>
+            </div>
+            <button class="chip" id="btnPresVolKeys" type="button">Aus</button>
+          </div>
+        </div>
+
+        <!-- Macro 3: Browser -->
+        <div class="macro-pane" id="macro-browser">
+          <div style="display:flex;gap:7px">
+            <input type="text" id="browserUrlInput" placeholder="https://youtube.com oder URL eingeben…" autocomplete="off" inputmode="url">
+            <button class="btn primary sm" id="btnOpenBrowserUrl" style="flex:0 0 auto;min-width:78px">Öffnen</button>
+          </div>
+          <div class="key-grid">
+            <button class="key-btn" data-key="browserback">◀ Zurück</button>
+            <button class="key-btn" data-key="browserforward">Vor ▶</button>
+            <button class="key-btn" data-key="ctrl+r">↻ Reload</button>
+            <button class="key-btn" data-key="ctrl+f">🔍 Suche</button>
+            <button class="key-btn" data-key="ctrl+t">➕ Tab</button>
+            <button class="key-btn" data-key="ctrl+w" style="color:#fecaca">✕ Tab zu</button>
+            <button class="key-btn" data-key="ctrl+shift+t">↩ Öffnen</button>
+            <button class="key-btn" data-key="f11">⛶ F11</button>
+            <button class="key-btn" data-key="ctrl+shift+tab">⇤ Tab −</button>
+            <button class="key-btn" data-key="ctrl+tab">Tab + ⇥</button>
+            <button class="key-btn" data-key="ctrl+minus">➖ Zoom</button>
+            <button class="key-btn" data-key="ctrl+plus">➕ Zoom</button>
+          </div>
+          <div class="btn-row" style="margin-top:0">
+            <button class="btn subtle sm" data-key="ctrl+0">Zoom 100%</button>
+            <button class="btn subtle sm" data-key="ctrl+l">Adressleiste</button>
+          </div>
+        </div>
+
+        <!-- Macro 4: Numpad -->
+        <div class="macro-pane" id="macro-numpad">
+          <div class="numpad-grid">
+            <button class="num-btn op" data-key="numlock">Num</button>
+            <button class="num-btn op" data-key="numdiv">/</button>
+            <button class="num-btn op" data-key="nummul">*</button>
+            <button class="num-btn op" data-key="backspace">⌫</button>
+            <button class="num-btn" data-key="num7">7</button>
+            <button class="num-btn" data-key="num8">8</button>
+            <button class="num-btn" data-key="num9">9</button>
+            <button class="num-btn op" data-key="numsub">−</button>
+            <button class="num-btn" data-key="num4">4</button>
+            <button class="num-btn" data-key="num5">5</button>
+            <button class="num-btn" data-key="num6">6</button>
+            <button class="num-btn op" data-key="numadd">+</button>
+            <button class="num-btn" data-key="num1">1</button>
+            <button class="num-btn" data-key="num2">2</button>
+            <button class="num-btn" data-key="num3">3</button>
+            <button class="num-btn op" data-key="del" style="color:#fecaca">Del</button>
+            <button class="num-btn span2" data-key="num0">0</button>
+            <button class="num-btn" data-key="numdec">.</button>
+            <button class="num-btn accent" data-key="enter">↵</button>
+          </div>
+          <div class="macro-sec-lbl">Pfeile &amp; Navigation</div>
+          <div class="key-grid">
+            <button class="key-btn" data-key="home">Home</button>
+            <button class="key-btn" data-key="up">▲</button>
+            <button class="key-btn" data-key="pgup">PgUp</button>
+            <button class="key-btn" data-key="end">End</button>
+            <button class="key-btn" data-key="left">◀</button>
+            <button class="key-btn" data-key="down">▼</button>
+            <button class="key-btn" data-key="right">▶</button>
+            <button class="key-btn" data-key="pgdn">PgDn</button>
+          </div>
+        </div>
+
+        <!-- Macro 5: Virtuelle Desktops, Snap & System -->
+        <div class="macro-pane" id="macro-desktops">
+          <div class="macro-sec-lbl">Virtuelle Desktops</div>
+          <div class="key-grid-5">
+            <button class="key-btn" data-key="win+tab">Übers.</button>
+            <button class="key-btn" data-key="ctrl+win+left">◀ Desk</button>
+            <button class="key-btn" data-key="ctrl+win+right">Desk ▶</button>
+            <button class="key-btn" data-key="ctrl+win+d">➕ Neu</button>
+            <button class="key-btn" data-key="ctrl+win+f4" style="color:#fecaca">✕ Zu</button>
+          </div>
+          <div class="macro-sec-lbl">Fenster-Snap</div>
+          <div class="key-grid-5">
+            <button class="key-btn" data-key="win+left">◧ Links</button>
+            <button class="key-btn" data-key="win+right">◨ Rechts</button>
+            <button class="key-btn" data-key="win+up">⬆ Max</button>
+            <button class="key-btn" data-key="win+down">⬇ Min</button>
+            <button class="key-btn" data-key="win+d">Desktop</button>
+          </div>
+          <div class="macro-sec-lbl">Windows System</div>
+          <div class="key-grid-5">
+            <button class="key-btn" data-key="ctrl+shift+esc">Tasks</button>
+            <button class="key-btn" data-key="win+shift+s">Snip</button>
+            <button class="key-btn" data-key="win+v">Clip</button>
+            <button class="key-btn" data-key="win+e">Explorer</button>
+            <button class="key-btn" data-key="win+p">Display</button>
+          </div>
         </div>
       </div>
 
@@ -1217,7 +1437,7 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       </div>
     </section>
 
-    <!-- TAB 3: PC APP LAUNCHER & WINDOW MANAGER -->
+    <!-- TAB 3: PC APP LAUNCHER, WINDOW MANAGER & REMOTE TASK-MANAGER -->
     <section class="tab-panel" id="tab-apps">
       <div class="card" id="appsPinnedCard">
         <div class="card-head">
@@ -1238,10 +1458,57 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
           <div class="muted" style="text-align:center;padding:12px 0">Noch keine Fenster geladen.</div>
         </div>
       </div>
+
+      <div class="card" id="taskManagerCard">
+        <div class="card-head" style="flex-wrap:wrap">
+          <h2 class="card-title">⚙️ Remote PC Task-Manager</h2>
+          <div style="display:flex;gap:5px;align-items:center">
+            <span class="badge" id="taskCountBadge">0</span>
+            <button class="chip" id="btnTaskAutoRefresh" type="button" style="padding:4px 8px;font-size:11px">🔄 Auto</button>
+            <button class="btn subtle sm" id="btnRefreshTasks" style="flex:0">Neu</button>
+          </div>
+        </div>
+        <input type="text" id="taskSearchInput" placeholder="Prozess suchen (z. B. chrome, discord, code)…" autocomplete="off" style="margin-bottom:8px">
+        <div class="chip-row" id="taskSortChips" style="margin-bottom:10px">
+          <button class="chip active" data-task-sort="cpu" type="button">CPU %</button>
+          <button class="chip" data-task-sort="ram" type="button">RAM</button>
+          <button class="chip" data-task-sort="name" type="button">Name</button>
+        </div>
+        <div class="file-list" id="taskList">
+          <div class="muted" style="text-align:center;padding:12px 0">Lade Prozesse…</div>
+        </div>
+      </div>
     </section>
 
-    <!-- TAB 4: CLIPBOARD & FILE DROP -->
+    <!-- TAB 4: REMOTE PC FILE EXPLORER, CLIPBOARD & FILE DROP -->
     <section class="tab-panel" id="tab-files">
+      <div class="card" id="fsExplorerCard">
+        <div class="card-head">
+          <h2 class="card-title">📁 Remote PC Datei-Explorer</h2>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="badge" id="fsCountBadge">0</span>
+            <button class="btn subtle sm" id="btnFsRefresh" style="flex:0">Neu</button>
+          </div>
+        </div>
+        <div class="chip-row" id="fsQuickChips" style="margin-bottom:6px"></div>
+        <div class="chip-row" id="fsDriveChips" style="margin-bottom:4px"></div>
+        <div class="fs-toolbar">
+          <button class="btn subtle sm" id="btnFsUp" style="flex:0 0 auto" disabled>⬆ Hoch</button>
+          <div class="fs-crumbs" id="fsBreadcrumb"><span class="muted">Lade Ordner…</span></div>
+        </div>
+        <div style="display:flex;gap:7px;margin-bottom:8px">
+          <input type="text" id="fsFilterInput" placeholder="In diesem Ordner filtern…" autocomplete="off" style="flex:1">
+        </div>
+        <div class="chip-row" id="fsSortChips" style="margin-bottom:10px">
+          <button class="chip active" data-fs-sort="name" type="button">Name</button>
+          <button class="chip" data-fs-sort="mtime" type="button">Datum</button>
+          <button class="chip" data-fs-sort="size" type="button">Größe</button>
+        </div>
+        <div class="file-list" id="fsEntryList">
+          <div class="muted" style="text-align:center;padding:12px 0">Wähle einen Schnellordner oder ein Laufwerk…</div>
+        </div>
+      </div>
+
       <div class="card" id="clipboardCard">
         <div class="card-head">
           <h2 class="card-title">📋 PC-Zwischenablage</h2>
@@ -1333,7 +1600,7 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.3.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.4.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -1364,12 +1631,12 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       <span>Deck</span>
     </button>
     <button class="nav-btn" data-tab="mouse">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="6"/><line x1="12" y1="6" x2="12" y2="10"/></svg>
-      <span>Maus</span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      <span>Remote</span>
     </button>
     <button class="nav-btn" data-tab="apps">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      <span>Apps</span>
+      <span>Apps &amp; Tasks</span>
     </button>
     <button class="nav-btn" data-tab="files">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1382,6 +1649,50 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   </nav>
 
   <div class="toast" id="toast"></div>
+
+  <!-- ANYDESK FULLSCREEN LANDSCAPE REMOTE DESKTOP OVERLAY -->
+  <div class="rd-overlay" id="rdOverlay">
+    <div class="rd-stage" id="rdStage">
+      <img class="rd-img" id="rdImg" alt="Live PC Remote Desktop">
+    </div>
+    <div class="rd-tap-dot" id="rdTapDot"></div>
+    <div class="rd-hud-wrap">
+      <button class="rd-hud-toggle" id="rdHudToggle" type="button">☰ Remote HUD</button>
+      <div class="rd-hud-bar" id="rdHudBar">
+        <button class="rd-hbtn" id="rdMonBtn" type="button">🖥️ M1</button>
+        <button class="rd-hbtn active" id="rdModeBtn" type="button">✋ Drag</button>
+        <button class="rd-hbtn" id="rdZoomResetBtn" type="button">1×</button>
+        <button class="rd-hbtn" id="rdQualBtn" type="button">SD</button>
+        <button class="rd-hbtn" id="rdKbToggleBtn" type="button">⌨️</button>
+        <button class="rd-hbtn" data-rd-key="esc" type="button">Esc</button>
+        <button class="rd-hbtn" data-rd-key="win" type="button">Win</button>
+        <button class="rd-hbtn" data-rd-key="alt+tab" type="button">Alt+Tab</button>
+        <button class="rd-hbtn" data-rd-key="ctrl+c" type="button">Strg+C</button>
+        <button class="rd-hbtn" data-rd-key="ctrl+v" type="button">Strg+V</button>
+        <button class="rd-hbtn" data-rd-key="enter" type="button">Enter</button>
+        <button class="rd-hbtn" data-rd-key="backspace" type="button">⌫</button>
+        <button class="rd-hbtn" data-rd-key="ctrl+shift+esc" type="button">Task-Mgr</button>
+        <button class="rd-hbtn danger" data-rd-key="alt+f4" type="button">Alt+F4</button>
+        <button class="rd-hbtn danger" id="rdCloseBtn" type="button">✕ Beenden</button>
+      </div>
+      <div class="rd-kb-bar" id="rdKbBar">
+        <input type="text" id="rdKbInput" placeholder="Text an Remote-PC senden…" autocomplete="off">
+        <button class="rd-hbtn active" id="rdKbSendBtn" type="button">Tippen</button>
+        <button class="rd-hbtn" id="rdKbEnterBtn" type="button">↵</button>
+        <button class="rd-hbtn" id="rdKbCloseBtn" type="button">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX FOR REMOTE PC FILE EXPLORER -->
+  <div class="img-lightbox" id="imgLightbox">
+    <div class="img-lb-top">
+      <div class="img-lb-name" id="imgLbName">Vorschau</div>
+      <button class="btn-mini" id="imgLbDownload" type="button">⬇ Laden</button>
+      <button class="btn-mini danger" id="imgLbClose" type="button">✕</button>
+    </div>
+    <img class="img-lb-img" id="imgLbImg" alt="Bildvorschau">
+  </div>
 
   <div class="ring-overlay" id="ringOverlay">
     <div class="ring-card">
@@ -1405,7 +1716,6 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   let ringTimeout = null;
   let batteryObj = null;
   let activeTab = 'deck';
-  let screenLiveTimer = null;
   let sleepEndsAt = null;
   let pendingPower = null;
   let pendingPowerTimer = null;
@@ -1573,12 +1883,12 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       activeTab = btn.dataset.tab;
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + activeTab));
-      if (activeTab === 'apps') loadAppsAndWindows();
+      if (activeTab === 'apps') { loadAppsAndWindows(); loadTasks(true); }
       if (activeTab === 'deck') pollTelemetry();
-      if (activeTab !== 'mouse' && screenLiveTimer) {
-        clearInterval(screenLiveTimer);
-        screenLiveTimer = null;
-        document.getElementById('btnScreenLive').textContent = '▶ Live';
+      if (activeTab === 'mouse') loadMonitors();
+      if (activeTab === 'files') { ensureFsLoaded(); refreshClipboard(); refreshPcFiles(); }
+      if (activeTab !== 'mouse') {
+        stopInlineScreenStream(true);
       }
     });
   });
@@ -1590,6 +1900,7 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       el.style.opacity = enabled ? '1' : '0.45';
       el.style.pointerEvents = enabled ? 'auto' : 'none';
     };
+    toggleCard('fsExplorerCard', features.fileDrop);
     toggleCard('clipboardCard', features.clipboardSync);
     toggleCard('fileDropCard', features.fileDrop);
     toggleCard('pcFilesCard', features.fileDrop);
@@ -1598,7 +1909,9 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     toggleCard('remoteMixerCard', features.remoteControl);
     toggleCard('remotePowerCard', features.remoteControl);
     toggleCard('mouseCard', features.remoteControl);
+    toggleCard('macroPadCard', features.remoteControl);
     toggleCard('keyboardCard', features.remoteControl);
+    toggleCard('taskManagerCard', features.remoteControl);
     toggleCard('notifyCard', features.notifications);
   }
   applyFeatureFlags();
@@ -1960,59 +2273,682 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     });
   });
 
-  async function refreshScreenPreview() {
-    const wrap = document.getElementById('screenPreviewWrap');
-    const img = document.getElementById('screenPreviewImg');
-    wrap.style.display = 'flex';
-    img.src = '/api/screen-preview?token=' + encodeURIComponent(TOKEN) + '&t=' + Date.now();
+  // ---- MULTI-MONITOR LIVE REMOTE DESKTOP (INLINE + ANYDESK LANDSCAPE FULLSCREEN) ----
+  const mjpegClientId = 'mjpeg_' + deviceId;
+  let monitorsList = [];
+  let selectedDisplayId = '';
+  let screenQuality = 'sd';
+  let screenLiveActive = false;
+  let rdOpen = false;
+  let rdMode = 'drag';
+  let rdZoom = 1;
+  let rdPanX = 0;
+  let rdPanY = 0;
+
+  function getMonitorShortLabel(mon, idx) {
+    return 'M' + ((mon && mon.index) ? mon.index : (idx + 1));
   }
-  const screenImg = document.getElementById('screenPreviewImg');
-  if (screenImg) {
-    screenImg.addEventListener('click', async (e) => {
-      const rect = screenImg.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const natW = screenImg.naturalWidth || rect.width;
-      const natH = screenImg.naturalHeight || rect.height;
-      const boxRatio = rect.width / rect.height;
-      const imgRatio = natW / natH;
-      let renderW = rect.width, renderH = rect.height, offX = 0, offY = 0;
-      if (imgRatio > boxRatio) {
-        renderH = rect.width / imgRatio;
-        offY = (rect.height - renderH) / 2;
-      } else {
-        renderW = rect.height * imgRatio;
-        offX = (rect.width - renderW) / 2;
-      }
-      const xRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - offX) / renderW));
-      const yRatio = Math.max(0, Math.min(1, (e.clientY - rect.top - offY) / renderH));
-      const dot = document.getElementById('screenTapDot');
-      if (dot) {
-        dot.style.left = (e.clientX - rect.left) + 'px';
-        dot.style.top = (e.clientY - rect.top) + 'px';
-        dot.style.opacity = '1';
-        dot.style.transform = 'translate(-50%,-50%) scale(1.15)';
-        setTimeout(() => { dot.style.opacity = '0'; dot.style.transform = 'translate(-50%,-50%) scale(.4)'; }, 260);
-      }
-      vibrate(15);
-      try {
-        await api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'abs-click', xRatio, yRatio, button: 'left' }) });
-        setTimeout(refreshScreenPreview, 360);
-      } catch (err) { showToast(err.message, true); }
+  function getSelectedMonitorLabel() {
+    if (!monitorsList.length) return 'M1';
+    const idx = monitorsList.findIndex(m => String(m.id) === String(selectedDisplayId));
+    const i = idx >= 0 ? idx : 0;
+    return getMonitorShortLabel(monitorsList[i], i);
+  }
+  function syncQualityButtons() {
+    const label = screenQuality === 'hd' ? 'HD' : 'SD';
+    const b1 = document.getElementById('btnScreenQuality');
+    const b2 = document.getElementById('rdQualBtn');
+    if (b1) { b1.textContent = label; b1.classList.toggle('active', screenQuality === 'hd'); }
+    if (b2) { b2.textContent = label; b2.classList.toggle('active', screenQuality === 'hd'); }
+  }
+  function syncMonitorChipsUi() {
+    const wrap = document.getElementById('monitorChips');
+    const rdBtn = document.getElementById('rdMonBtn');
+    if (rdBtn) rdBtn.textContent = '🖥️ ' + getSelectedMonitorLabel();
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (!monitorsList.length) return;
+    monitorsList.forEach((m, idx) => {
+      const idStr = String(m.id);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (idStr === String(selectedDisplayId) ? ' active' : '');
+      const lbl = getMonitorShortLabel(m, idx);
+      const resTxt = (m.width && m.height) ? (' · ' + m.width + '×' + m.height) : '';
+      chip.textContent = lbl + (m.primary || m.isPrimary ? ' ★' : '') + (monitorsList.length <= 3 ? resTxt : '');
+      chip.addEventListener('click', () => {
+        vibrate(12);
+        selectedDisplayId = idStr;
+        syncMonitorChipsUi();
+        if (rdOpen) {
+          startRdStream();
+        } else if (screenLiveActive) {
+          startInlineScreenStream();
+        } else if (document.getElementById('screenPreviewWrap').style.display !== 'none') {
+          refreshScreenPreview();
+        }
+      });
+      wrap.appendChild(chip);
     });
   }
-  document.getElementById('btnScreenSnap').addEventListener('click', () => { vibrate(12); refreshScreenPreview(); });
-  document.getElementById('btnScreenLive').addEventListener('click', () => {
-    const btn = document.getElementById('btnScreenLive');
-    if (screenLiveTimer) {
-      clearInterval(screenLiveTimer);
-      screenLiveTimer = null;
-      btn.textContent = '▶ Live';
+  async function loadMonitors() {
+    if (!features.remoteControl) return;
+    try {
+      const res = await api('/api/monitors');
+      const list = Array.isArray(res.monitors) ? res.monitors : (Array.isArray(res.displays) ? res.displays : []);
+      monitorsList = list;
+      if (list.length) {
+        const exists = list.some(m => String(m.id) === String(selectedDisplayId));
+        if (!exists) {
+          const prim = list.find(m => m.primary || m.isPrimary) || list[0];
+          selectedDisplayId = String(prim.id);
+        }
+      }
+      syncMonitorChipsUi();
+    } catch {}
+  }
+
+  function buildPreviewUrl(isFullscreen) {
+    const w = isFullscreen ? (screenQuality === 'hd' ? 1440 : 960) : (screenQuality === 'hd' ? 1200 : 854);
+    const q = screenQuality === 'hd' ? 76 : 62;
+    const params = new URLSearchParams({ token: TOKEN, width: String(w), quality: String(q), t: String(Date.now()) });
+    if (selectedDisplayId) params.set('displayId', selectedDisplayId);
+    return '/api/screen-preview?' + params.toString();
+  }
+  function buildStreamUrl(isFullscreen) {
+    const w = isFullscreen ? (screenQuality === 'hd' ? 1440 : 960) : (screenQuality === 'hd' ? 1152 : 800);
+    const q = screenQuality === 'hd' ? 72 : 56;
+    const fps = isFullscreen ? (screenQuality === 'hd' ? 5 : 6) : (screenQuality === 'hd' ? 4 : 5);
+    const params = new URLSearchParams({
+      token: TOKEN,
+      fps: String(fps),
+      w: String(w),
+      q: String(q),
+      clientId: mjpegClientId,
+      t: String(Date.now()),
+    });
+    if (selectedDisplayId) params.set('displayId', selectedDisplayId);
+    return '/api/screen-stream?' + params.toString();
+  }
+
+  function computeImageRatio(imgEl, clientX, clientY) {
+    const rect = imgEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const natW = imgEl.naturalWidth || rect.width;
+    const natH = imgEl.naturalHeight || rect.height;
+    const boxRatio = rect.width / rect.height;
+    const imgRatio = natW / natH;
+    let renderW = rect.width, renderH = rect.height, offX = 0, offY = 0;
+    if (imgRatio > boxRatio) {
+      renderH = rect.width / imgRatio;
+      offY = (rect.height - renderH) / 2;
     } else {
-      refreshScreenPreview();
-      screenLiveTimer = setInterval(refreshScreenPreview, 2000);
-      btn.textContent = '⏹ Stopp';
+      renderW = rect.height * imgRatio;
+      offX = (rect.width - renderW) / 2;
+    }
+    const xRatio = Math.max(0, Math.min(1, (clientX - rect.left - offX) / renderW));
+    const yRatio = Math.max(0, Math.min(1, (clientY - rect.top - offY) / renderH));
+    return { xRatio, yRatio, rect };
+  }
+
+  function sendAbsMouse(action, extra) {
+    const payload = Object.assign({ action }, extra || {});
+    if (selectedDisplayId) payload.displayId = selectedDisplayId;
+    return api('/api/mouse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  function flashDot(dotEl, x, y, isRight) {
+    if (!dotEl) return;
+    dotEl.style.left = x + 'px';
+    dotEl.style.top = y + 'px';
+    dotEl.style.borderColor = isRight ? '#fbbf24' : '#38bdf8';
+    dotEl.style.background = isRight ? 'rgba(251,191,36,.35)' : 'rgba(56,189,248,.35)';
+    dotEl.style.opacity = '1';
+    dotEl.style.transform = 'translate(-50%,-50%) scale(1.18)';
+    setTimeout(() => {
+      dotEl.style.opacity = '0';
+      dotEl.style.transform = 'translate(-50%,-50%) scale(.4)';
+    }, 260);
+  }
+
+  function refreshScreenPreview() {
+    const wrap = document.getElementById('screenPreviewWrap');
+    const img = document.getElementById('screenPreviewImg');
+    const badge = document.getElementById('screenModeBadge');
+    wrap.style.display = 'flex';
+    img.src = buildPreviewUrl(false);
+    if (badge) badge.textContent = 'Foto · ' + getSelectedMonitorLabel();
+  }
+  function startInlineScreenStream() {
+    const wrap = document.getElementById('screenPreviewWrap');
+    const img = document.getElementById('screenPreviewImg');
+    const btn = document.getElementById('btnScreenLive');
+    const badge = document.getElementById('screenModeBadge');
+    screenLiveActive = true;
+    wrap.style.display = 'flex';
+    img.src = buildStreamUrl(false);
+    if (btn) { btn.textContent = '⏹ Stopp'; btn.classList.add('primary'); btn.classList.remove('subtle'); }
+    if (badge) badge.textContent = '● Live · ' + getSelectedMonitorLabel();
+  }
+  function stopInlineScreenStream(clearSrc) {
+    const img = document.getElementById('screenPreviewImg');
+    const btn = document.getElementById('btnScreenLive');
+    const badge = document.getElementById('screenModeBadge');
+    const wasLive = screenLiveActive;
+    screenLiveActive = false;
+    if (btn) { btn.textContent = '▶ Live Stream'; btn.classList.remove('primary'); btn.classList.add('subtle'); }
+    if (wasLive && img) {
+      if (clearSrc) {
+        img.src = '';
+      } else {
+        img.src = buildPreviewUrl(false);
+        if (badge) badge.textContent = 'Foto · ' + getSelectedMonitorLabel();
+      }
+    }
+  }
+
+  document.getElementById('btnScreenSnap').addEventListener('click', () => {
+    vibrate(12);
+    stopInlineScreenStream(true);
+    refreshScreenPreview();
+  });
+  document.getElementById('btnScreenLive').addEventListener('click', () => {
+    vibrate(14);
+    if (screenLiveActive) stopInlineScreenStream(false);
+    else startInlineScreenStream();
+  });
+  document.getElementById('btnScreenQuality').addEventListener('click', () => {
+    vibrate(10);
+    screenQuality = screenQuality === 'sd' ? 'hd' : 'sd';
+    syncQualityButtons();
+    if (screenLiveActive) startInlineScreenStream();
+    else if (document.getElementById('screenPreviewWrap').style.display !== 'none') refreshScreenPreview();
+    showToast('Qualität: ' + screenQuality.toUpperCase());
+  });
+
+  // Inline Screen Preview Tap / Double-Tap / Long-Press
+  const screenPreviewWrap = document.getElementById('screenPreviewWrap');
+  const screenImg = document.getElementById('screenPreviewImg');
+  if (screenPreviewWrap && screenImg) {
+    let inlineLongTimer = null;
+    let inlineLongFired = false;
+    let inlineStartX = 0, inlineStartY = 0;
+    let inlineMoved = false;
+    let inlineLastTap = null;
+    let inlineTapTimer = null;
+    let inlineLastTouchAt = 0;
+
+    function fireInlineClick(clientX, clientY, button) {
+      const r = computeImageRatio(screenImg, clientX, clientY);
+      if (!r) return;
+      const boxRect = screenPreviewWrap.getBoundingClientRect();
+      flashDot(document.getElementById('screenTapDot'), clientX - boxRect.left, clientY - boxRect.top, button === 'right');
+      vibrate(button === 'right' ? 28 : 14);
+      sendAbsMouse('abs-click', { xRatio: r.xRatio, yRatio: r.yRatio, button }).then(() => {
+        if (!screenLiveActive) setTimeout(refreshScreenPreview, 360);
+      }).catch(err => showToast(err.message, true));
+    }
+
+    screenPreviewWrap.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+      inlineLastTouchAt = Date.now();
+      const t = e.touches[0];
+      inlineStartX = t.clientX;
+      inlineStartY = t.clientY;
+      inlineMoved = false;
+      inlineLongFired = false;
+      clearTimeout(inlineLongTimer);
+      inlineLongTimer = setTimeout(() => {
+        if (!inlineMoved) {
+          inlineLongFired = true;
+          clearTimeout(inlineTapTimer);
+          inlineLastTap = null;
+          fireInlineClick(inlineStartX, inlineStartY, 'right');
+        }
+      }, 440);
+    }, { passive: false });
+
+    screenPreviewWrap.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - inlineStartX, t.clientY - inlineStartY) > 12) {
+        inlineMoved = true;
+        clearTimeout(inlineLongTimer);
+      }
+    }, { passive: true });
+
+    screenPreviewWrap.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      clearTimeout(inlineLongTimer);
+      if (inlineLongFired || inlineMoved) return;
+      const now = Date.now();
+      const cx = inlineStartX, cy = inlineStartY;
+      if (inlineLastTap && (now - inlineLastTap.t) < 260 && Math.hypot(cx - inlineLastTap.x, cy - inlineLastTap.y) < 32) {
+        clearTimeout(inlineTapTimer);
+        inlineLastTap = null;
+        fireInlineClick(cx, cy, 'double');
+      } else {
+        inlineLastTap = { x: cx, y: cy, t: now };
+        clearTimeout(inlineTapTimer);
+        inlineTapTimer = setTimeout(() => {
+          inlineLastTap = null;
+          fireInlineClick(cx, cy, 'left');
+        }, 215);
+      }
+    }, { passive: false });
+
+    screenPreviewWrap.addEventListener('click', (e) => {
+      if (Date.now() - inlineLastTouchAt < 700) return;
+      fireInlineClick(e.clientX, e.clientY, 'left');
+    });
+  }
+
+  // ---- FULLSCREEN ANYDESK LANDSCAPE OVERLAY ----
+  const rdOverlay = document.getElementById('rdOverlay');
+  const rdStage = document.getElementById('rdStage');
+  const rdImg = document.getElementById('rdImg');
+  const rdHudBar = document.getElementById('rdHudBar');
+  const rdKbBar = document.getElementById('rdKbBar');
+  const rdKbInput = document.getElementById('rdKbInput');
+
+  function applyRdTransform() {
+    if (!rdImg) return;
+    if (rdZoom <= 1.001) {
+      rdZoom = 1; rdPanX = 0; rdPanY = 0;
+    } else {
+      const maxX = (window.innerWidth * (rdZoom - 1)) / 2;
+      const maxY = (window.innerHeight * (rdZoom - 1)) / 2;
+      rdPanX = Math.max(-maxX, Math.min(maxX, rdPanX));
+      rdPanY = Math.max(-maxY, Math.min(maxY, rdPanY));
+    }
+    rdImg.style.transform = 'translate3d(' + rdPanX.toFixed(1) + 'px,' + rdPanY.toFixed(1) + 'px,0) scale(' + rdZoom.toFixed(3) + ')';
+    const zb = document.getElementById('rdZoomResetBtn');
+    if (zb) zb.textContent = rdZoom <= 1.02 ? '1×' : (rdZoom.toFixed(1) + '×');
+  }
+
+  function startRdStream() {
+    if (!rdImg) return;
+    rdImg.src = buildStreamUrl(true);
+    syncMonitorChipsUi();
+  }
+
+  function openRdOverlay() {
+    if (!features.remoteControl) return showToast('Fernsteuerung ist deaktiviert', true);
+    stopInlineScreenStream(true);
+    rdOpen = true;
+    rdZoom = 1; rdPanX = 0; rdPanY = 0;
+    applyRdTransform();
+    if (rdHudBar) rdHudBar.classList.remove('collapsed');
+    if (rdKbBar) rdKbBar.classList.remove('show');
+    if (rdOverlay) rdOverlay.classList.add('show');
+    syncQualityButtons();
+    if (!monitorsList.length) loadMonitors();
+    startRdStream();
+    try {
+      if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.setFullscreenLandscape === 'function') {
+        window.DeskPulseAndroid.setFullscreenLandscape(true);
+      } else {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch {}
+  }
+
+  function closeRdOverlay() {
+    if (!rdOpen) return;
+    rdOpen = false;
+    if (rdImg) rdImg.src = '';
+    if (rdKbBar) rdKbBar.classList.remove('show');
+    if (rdOverlay) rdOverlay.classList.remove('show');
+    try {
+      if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.setFullscreenLandscape === 'function') {
+        window.DeskPulseAndroid.setFullscreenLandscape(false);
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+      }
+    } catch {}
+  }
+
+  document.getElementById('btnScreenFullscreen').addEventListener('click', () => { vibrate(16); openRdOverlay(); });
+  document.getElementById('rdCloseBtn').addEventListener('click', () => { vibrate(14); closeRdOverlay(); });
+  document.getElementById('rdHudToggle').addEventListener('click', () => {
+    if (rdHudBar) rdHudBar.classList.toggle('collapsed');
+  });
+  document.getElementById('rdMonBtn').addEventListener('click', () => {
+    vibrate(12);
+    if (monitorsList.length > 1) {
+      const curIdx = monitorsList.findIndex(m => String(m.id) === String(selectedDisplayId));
+      const next = monitorsList[(curIdx + 1) % monitorsList.length];
+      selectedDisplayId = String(next.id);
+      startRdStream();
+      showToast('Monitor: ' + getSelectedMonitorLabel());
+    } else {
+      loadMonitors();
+      showToast('Nur 1 Monitor erkannt');
     }
   });
+  document.getElementById('rdModeBtn').addEventListener('click', () => {
+    vibrate(12);
+    rdMode = rdMode === 'drag' ? 'pan' : 'drag';
+    const b = document.getElementById('rdModeBtn');
+    if (b) {
+      b.textContent = rdMode === 'drag' ? '✋ Drag' : '🔍 Pan';
+      b.classList.toggle('active', rdMode === 'drag');
+    }
+    showToast(rdMode === 'drag' ? '1-Finger Ziehen = Maus-Drag' : '1-Finger Ziehen = Bild verschieben');
+  });
+  document.getElementById('rdZoomResetBtn').addEventListener('click', () => {
+    vibrate(10);
+    rdZoom = 1; rdPanX = 0; rdPanY = 0;
+    applyRdTransform();
+  });
+  document.getElementById('rdQualBtn').addEventListener('click', () => {
+    vibrate(10);
+    screenQuality = screenQuality === 'sd' ? 'hd' : 'sd';
+    syncQualityButtons();
+    if (rdOpen) startRdStream();
+  });
+  document.getElementById('rdKbToggleBtn').addEventListener('click', () => {
+    if (!rdKbBar) return;
+    const willShow = !rdKbBar.classList.contains('show');
+    rdKbBar.classList.toggle('show', willShow);
+    if (willShow && rdKbInput) setTimeout(() => rdKbInput.focus(), 50);
+  });
+  document.getElementById('rdKbCloseBtn').addEventListener('click', () => {
+    if (rdKbBar) rdKbBar.classList.remove('show');
+  });
+  async function sendRdKbText() {
+    if (!rdKbInput) return;
+    const text = rdKbInput.value;
+    if (!text) return;
+    try {
+      await api('/api/keyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      rdKbInput.value = '';
+      vibrate(12);
+    } catch (e) { showToast(e.message, true); }
+  }
+  document.getElementById('rdKbSendBtn').addEventListener('click', sendRdKbText);
+  if (rdKbInput) rdKbInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendRdKbText(); } });
+  document.getElementById('rdKbEnterBtn').addEventListener('click', () => {
+    vibrate(12);
+    api('/api/keyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'enter' }) }).catch(() => {});
+  });
+  document.querySelectorAll('[data-rd-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(12);
+      api('/api/keyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: btn.dataset.rdKey }) }).catch(e => showToast(e.message, true));
+    });
+  });
+
+  if (rdStage && rdImg) {
+    let rdStartX = 0, rdStartY = 0, rdLastX = 0, rdLastY = 0, rdStartTime = 0;
+    let rdMovedDist = 0, rdLongFired = false, rdLongTimer = null;
+    let rdDraggingRemote = false, rdDragMoveTimer = null, rdPendingMove = null;
+    let rdLastTap = null, rdTapTimer = null;
+    let rdTwoActive = false, rdPinchStartDist = 0, rdPinchStartZoom = 1;
+    let rdTwoLastDist = 0, rdTwoLastMidX = 0, rdTwoLastMidY = 0;
+    let rdScrollAccum = 0, rdScrollTimer = null, rdScrollPoint = null;
+    let rdLastTouchAt = 0;
+
+    function flushRdMove() {
+      rdDragMoveTimer = null;
+      if (rdPendingMove) {
+        const pt = rdPendingMove;
+        rdPendingMove = null;
+        sendAbsMouse('abs-move', { xRatio: pt.xRatio, yRatio: pt.yRatio }).catch(() => {});
+      }
+    }
+    function flushRdScroll() {
+      rdScrollTimer = null;
+      if (rdScrollAccum !== 0 && rdScrollPoint) {
+        const delta = Math.round(rdScrollAccum);
+        const pt = rdScrollPoint;
+        rdScrollAccum = 0;
+        sendAbsMouse('abs-scroll', { xRatio: pt.xRatio, yRatio: pt.yRatio, delta }).catch(() => {});
+      }
+    }
+    function fireRdClick(cx, cy, button) {
+      const r = computeImageRatio(rdImg, cx, cy);
+      if (!r) return;
+      flashDot(document.getElementById('rdTapDot'), cx, cy, button === 'right');
+      vibrate(button === 'right' ? 28 : 14);
+      sendAbsMouse('abs-click', { xRatio: r.xRatio, yRatio: r.yRatio, button }).catch(() => {});
+    }
+
+    rdStage.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      rdLastTouchAt = Date.now();
+      if (e.touches.length === 1) {
+        rdTwoActive = false;
+        const t = e.touches[0];
+        rdStartX = rdLastX = t.clientX;
+        rdStartY = rdLastY = t.clientY;
+        rdStartTime = Date.now();
+        rdMovedDist = 0;
+        rdLongFired = false;
+        rdDraggingRemote = false;
+        clearTimeout(rdLongTimer);
+        rdLongTimer = setTimeout(() => {
+          if (rdMovedDist < 12 && !rdTwoActive) {
+            rdLongFired = true;
+            clearTimeout(rdTapTimer);
+            rdLastTap = null;
+            fireRdClick(rdStartX, rdStartY, 'right');
+          }
+        }, 440);
+      } else if (e.touches.length >= 2) {
+        clearTimeout(rdLongTimer);
+        if (rdDraggingRemote) {
+          rdDraggingRemote = false;
+          const r = computeImageRatio(rdImg, rdLastX, rdLastY);
+          if (r) sendAbsMouse('abs-up', { xRatio: r.xRatio, yRatio: r.yRatio, button: 'left' }).catch(() => {});
+        }
+        rdTwoActive = true;
+        const t0 = e.touches[0], t1 = e.touches[1];
+        rdPinchStartDist = rdTwoLastDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+        rdPinchStartZoom = rdZoom;
+        rdTwoLastMidX = (t0.clientX + t1.clientX) / 2;
+        rdTwoLastMidY = (t0.clientY + t1.clientY) / 2;
+      }
+    }, { passive: false });
+
+    rdStage.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && !rdTwoActive) {
+        const t = e.touches[0];
+        const dx = t.clientX - rdLastX;
+        const dy = t.clientY - rdLastY;
+        rdLastX = t.clientX;
+        rdLastY = t.clientY;
+        rdMovedDist += Math.hypot(dx, dy);
+        if (rdMovedDist > 10) clearTimeout(rdLongTimer);
+        if (rdLongFired) return;
+
+        const useRemoteDrag = (rdMode === 'drag') || (rdZoom <= 1.05 && rdMode !== 'pan');
+        if (useRemoteDrag) {
+          if (rdMovedDist > 10) {
+            if (!rdDraggingRemote) {
+              rdDraggingRemote = true;
+              const r0 = computeImageRatio(rdImg, rdStartX, rdStartY);
+              if (r0) sendAbsMouse('abs-down', { xRatio: r0.xRatio, yRatio: r0.yRatio, button: 'left' }).catch(() => {});
+            }
+            const r = computeImageRatio(rdImg, t.clientX, t.clientY);
+            if (r) {
+              rdPendingMove = r;
+              if (!rdDragMoveTimer) rdDragMoveTimer = setTimeout(flushRdMove, 32);
+            }
+          }
+        } else if (rdZoom > 1.02) {
+          rdPanX += dx;
+          rdPanY += dy;
+          applyRdTransform();
+        }
+      } else if (e.touches.length >= 2) {
+        const t0 = e.touches[0], t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const distStep = Math.abs(dist - rdTwoLastDist);
+        const totalScaleDelta = Math.abs(dist / rdPinchStartDist - 1);
+        const dMidX = midX - rdTwoLastMidX;
+        const dMidY = midY - rdTwoLastMidY;
+        rdTwoLastDist = dist;
+        rdTwoLastMidX = midX;
+        rdTwoLastMidY = midY;
+
+        if (totalScaleDelta > 0.08 || distStep > 7) {
+          rdZoom = Math.max(1, Math.min(4, rdPinchStartZoom * (dist / rdPinchStartDist)));
+          rdPanX += dMidX;
+          rdPanY += dMidY;
+          applyRdTransform();
+        } else if (Math.abs(dMidY) > 2) {
+          const r = computeImageRatio(rdImg, midX, midY);
+          if (r) {
+            rdScrollPoint = r;
+            rdScrollAccum += dMidY * 5.5;
+            if (!rdScrollTimer) rdScrollTimer = setTimeout(flushRdScroll, 38);
+          }
+        }
+      }
+    }, { passive: false });
+
+    rdStage.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      clearTimeout(rdLongTimer);
+      if (e.touches.length === 0) {
+        if (rdDraggingRemote) {
+          rdDraggingRemote = false;
+          if (rdDragMoveTimer) { clearTimeout(rdDragMoveTimer); rdDragMoveTimer = null; }
+          rdPendingMove = null;
+          const r = computeImageRatio(rdImg, rdLastX, rdLastY);
+          if (r) sendAbsMouse('abs-up', { xRatio: r.xRatio, yRatio: r.yRatio, button: 'left' }).catch(() => {});
+        } else if (!rdTwoActive && !rdLongFired && rdMovedDist < 12 && (Date.now() - rdStartTime) < 380) {
+          const now = Date.now();
+          const cx = rdStartX, cy = rdStartY;
+          if (rdLastTap && (now - rdLastTap.t) < 260 && Math.hypot(cx - rdLastTap.x, cy - rdLastTap.y) < 34) {
+            clearTimeout(rdTapTimer);
+            rdLastTap = null;
+            fireRdClick(cx, cy, 'double');
+          } else {
+            rdLastTap = { x: cx, y: cy, t: now };
+            clearTimeout(rdTapTimer);
+            rdTapTimer = setTimeout(() => {
+              rdLastTap = null;
+              fireRdClick(cx, cy, 'left');
+            }, 215);
+          }
+        }
+        rdTwoActive = false;
+      }
+    }, { passive: false });
+
+    rdStage.addEventListener('click', (e) => {
+      if (Date.now() - rdLastTouchAt < 700) return;
+      fireRdClick(e.clientX, e.clientY, 'left');
+    });
+  }
+
+  // ---- MONECT-STYLE MACRO PAD (MEDIEN, PRÄSI, BROWSER, NUMPAD, DESKTOPS) ----
+  let activeMacroTab = 'media';
+  const macroNames = { media: 'Medien', pres: 'Präsentation', browser: 'Browser', numpad: 'Numpad', desktops: 'Desktops' };
+  document.querySelectorAll('[data-macro-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(10);
+      activeMacroTab = btn.dataset.macroTab;
+      document.querySelectorAll('[data-macro-tab]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.macro-pane').forEach(p => p.classList.toggle('active', p.id === 'macro-' + activeMacroTab));
+      const badge = document.getElementById('macroModeBadge');
+      if (badge) badge.textContent = macroNames[activeMacroTab] || activeMacroTab;
+    });
+  });
+
+  // Präsi Timer & Hardware Volume Keys for Slides
+  let presSeconds = 0;
+  let presTimerInt = null;
+  let presVolKeysActive = false;
+  function renderPresTimer() {
+    const el = document.getElementById('presTimerVal');
+    if (!el) return;
+    const m = String(Math.floor(presSeconds / 60)).padStart(2, '0');
+    const s = String(presSeconds % 60).padStart(2, '0');
+    el.textContent = m + ':' + s;
+  }
+  const btnPresTimerToggle = document.getElementById('btnPresTimerToggle');
+  if (btnPresTimerToggle) {
+    btnPresTimerToggle.addEventListener('click', () => {
+      vibrate(12);
+      if (presTimerInt) {
+        clearInterval(presTimerInt);
+        presTimerInt = null;
+        btnPresTimerToggle.textContent = '▶ Start';
+      } else {
+        presTimerInt = setInterval(() => { presSeconds++; renderPresTimer(); }, 1000);
+        btnPresTimerToggle.textContent = '⏸ Pause';
+      }
+    });
+  }
+  const btnPresTimerReset = document.getElementById('btnPresTimerReset');
+  if (btnPresTimerReset) {
+    btnPresTimerReset.addEventListener('click', () => {
+      vibrate(10);
+      if (presTimerInt) { clearInterval(presTimerInt); presTimerInt = null; }
+      presSeconds = 0;
+      renderPresTimer();
+      if (btnPresTimerToggle) btnPresTimerToggle.textContent = '▶ Start';
+    });
+  }
+  const btnPresVolKeys = document.getElementById('btnPresVolKeys');
+  if (btnPresVolKeys) {
+    if (!isNativeAndroidApp) {
+      const row = document.getElementById('presVolKeyRow');
+      if (row) row.style.display = 'none';
+    }
+    btnPresVolKeys.addEventListener('click', () => {
+      vibrate(14);
+      presVolKeysActive = !presVolKeysActive;
+      btnPresVolKeys.textContent = presVolKeysActive ? 'Aktiv' : 'Aus';
+      btnPresVolKeys.classList.toggle('active', presVolKeysActive);
+      try {
+        if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.setVolumeKeyMode === 'function') {
+          if (presVolKeysActive) {
+            window.DeskPulseAndroid.setVolumeKeyMode('slides');
+          } else {
+            const pcVol = window.DeskPulseAndroid.getVolumeRockerPc && window.DeskPulseAndroid.getVolumeRockerPc();
+            window.DeskPulseAndroid.setVolumeKeyMode(pcVol ? 'pc-volume' : 'off');
+          }
+        }
+      } catch {}
+      showToast(presVolKeysActive ? 'Lautstärketasten steuern jetzt Folien' : 'Folien-Tasten deaktiviert');
+    });
+  }
+
+  // Browser Quick URL Opener
+  const browserUrlInput = document.getElementById('browserUrlInput');
+  async function openRemoteBrowserUrl() {
+    if (!browserUrlInput) return;
+    let url = browserUrlInput.value.trim();
+    if (!url) return showToast('Bitte URL eingeben', true);
+    if (!new RegExp('^https?://', 'i').test(url)) url = 'https://' + url;
+    try {
+      await api('/api/open-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      browserUrlInput.value = '';
+      vibrate(16);
+      showToast('URL am PC geöffnet');
+    } catch (e) { showToast(e.message, true); }
+  }
+  const btnOpenBrowserUrl = document.getElementById('btnOpenBrowserUrl');
+  if (btnOpenBrowserUrl) btnOpenBrowserUrl.addEventListener('click', openRemoteBrowserUrl);
+  if (browserUrlInput) browserUrlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); openRemoteBrowserUrl(); } });
 
   const kbTextInput = document.getElementById('kbTextInput');
   async function sendKbText() {
@@ -2089,6 +3025,473 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
   document.getElementById('btnRefreshApps').addEventListener('click', loadAppsAndWindows);
 
+  // ---- REMOTE PC TASK-MANAGER ----
+  let taskSort = 'cpu';
+  let taskAutoRefresh = false;
+  let taskSearchTimer = null;
+  let pendingKillPid = 0;
+  let pendingKillTimer = null;
+
+  async function loadTasks(silent) {
+    if (!features.remoteControl) return;
+    const listEl = document.getElementById('taskList');
+    const badgeEl = document.getElementById('taskCountBadge');
+    const searchEl = document.getElementById('taskSearchInput');
+    if (!listEl) return;
+    const q = searchEl ? searchEl.value.trim() : '';
+    try {
+      const params = new URLSearchParams({ sort: taskSort, limit: '60' });
+      if (q) params.set('q', q);
+      const res = await api('/api/tasks?' + params.toString());
+      const tasks = Array.isArray(res.tasks) ? res.tasks : (Array.isArray(res.processes) ? res.processes : []);
+      if (badgeEl) badgeEl.textContent = String(tasks.length);
+      listEl.innerHTML = '';
+      if (!tasks.length) {
+        listEl.innerHTML = '<div class="muted" style="text-align:center;padding:10px 0">Keine Prozesse gefunden.</div>';
+        return;
+      }
+      tasks.forEach(t => {
+        const pid = Number(t.pid) || 0;
+        const cpuVal = typeof t.cpuPercent === 'number' ? t.cpuPercent : (typeof t.cpu === 'number' ? t.cpu : 0);
+        const ramVal = typeof t.ramMb === 'number' ? t.ramMb : (typeof t.memMb === 'number' ? t.memMb : (typeof t.memoryMb === 'number' ? t.memoryMb : (typeof t.workingSetMb === 'number' ? t.workingSetMb : 0)));
+        const winTitle = t.windowTitle || t.title || '';
+        const hasWin = Boolean(t.hasWindow || t.hwnd || winTitle);
+        const isProtected = Boolean(t.protected || t.isSystem);
+
+        const row = document.createElement('div');
+        row.className = 'file-item';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const nm = document.createElement('div');
+        nm.className = 'file-name';
+        nm.textContent = t.name || ('PID ' + pid);
+        const sub = document.createElement('div');
+        sub.className = 'file-sub';
+        sub.textContent = 'PID ' + pid + (winTitle ? (' · ' + winTitle) : '');
+        const badges = document.createElement('div');
+        badges.className = 'task-badges';
+        const cpuPill = document.createElement('span');
+        cpuPill.className = 't-pill' + (cpuVal >= 25 ? ' hot' : '');
+        cpuPill.textContent = 'CPU ' + Number(cpuVal || 0).toFixed(1) + '%';
+        const ramPill = document.createElement('span');
+        ramPill.className = 't-pill ram';
+        ramPill.textContent = Math.round(Number(ramVal || 0)) + ' MB';
+        badges.appendChild(cpuPill);
+        badges.appendChild(ramPill);
+        meta.appendChild(nm);
+        meta.appendChild(sub);
+        meta.appendChild(badges);
+        row.appendChild(meta);
+
+        const acts = document.createElement('div');
+        acts.className = 'fs-actions';
+        if (hasWin) {
+          const fBtn = document.createElement('button');
+          fBtn.type = 'button';
+          fBtn.className = 'btn-mini';
+          fBtn.textContent = 'Fokus';
+          fBtn.addEventListener('click', async () => {
+            vibrate(14);
+            try {
+              await api('/api/tasks/focus', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pid, hwnd: Number(t.hwnd) || 0 }),
+              });
+              showToast('Fokus: ' + (t.name || pid));
+            } catch (e) { showToast(e.message, true); }
+          });
+          acts.appendChild(fBtn);
+        }
+
+        const kBtn = document.createElement('button');
+        kBtn.type = 'button';
+        kBtn.className = 'btn-mini danger';
+        if (isProtected) {
+          kBtn.disabled = true;
+          kBtn.textContent = '🛡️';
+          kBtn.title = 'Geschützter Systemprozess';
+        } else {
+          kBtn.textContent = (pendingKillPid === pid) ? 'Sicher?' : 'Beenden';
+          kBtn.addEventListener('click', async () => {
+            if (pendingKillPid !== pid) {
+              pendingKillPid = pid;
+              clearTimeout(pendingKillTimer);
+              kBtn.textContent = 'Sicher?';
+              vibrate(20);
+              showToast('Nochmal tippen zum Beenden: ' + (t.name || pid), true);
+              pendingKillTimer = setTimeout(() => {
+                if (pendingKillPid === pid) {
+                  pendingKillPid = 0;
+                  kBtn.textContent = 'Beenden';
+                }
+              }, 3500);
+              return;
+            }
+            pendingKillPid = 0;
+            clearTimeout(pendingKillTimer);
+            vibrate(28);
+            try {
+              await api('/api/tasks/kill', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pid, force: true }),
+              });
+              row.remove();
+              showToast('Beendet: ' + (t.name || ('PID ' + pid)));
+              setTimeout(() => loadTasks(true), 600);
+            } catch (e) {
+              kBtn.textContent = 'Beenden';
+              showToast(e.message, true);
+            }
+          });
+        }
+        acts.appendChild(kBtn);
+        row.appendChild(acts);
+        listEl.appendChild(row);
+      });
+    } catch (e) {
+      if (!silent) showToast(e.message, true);
+      listEl.innerHTML = '<div class="muted" style="text-align:center;padding:10px 0">Fehler beim Laden: ' + e.message + '</div>';
+    }
+  }
+  const btnRefreshTasks = document.getElementById('btnRefreshTasks');
+  if (btnRefreshTasks) btnRefreshTasks.addEventListener('click', () => { vibrate(12); loadTasks(false); });
+  const btnTaskAutoRefresh = document.getElementById('btnTaskAutoRefresh');
+  if (btnTaskAutoRefresh) {
+    btnTaskAutoRefresh.addEventListener('click', () => {
+      vibrate(10);
+      taskAutoRefresh = !taskAutoRefresh;
+      btnTaskAutoRefresh.classList.toggle('active', taskAutoRefresh);
+      btnTaskAutoRefresh.textContent = taskAutoRefresh ? '🔄 Auto An' : '🔄 Auto';
+      if (taskAutoRefresh) loadTasks(true);
+    });
+  }
+  document.querySelectorAll('[data-task-sort]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(10);
+      taskSort = btn.dataset.taskSort;
+      document.querySelectorAll('[data-task-sort]').forEach(b => b.classList.toggle('active', b === btn));
+      loadTasks(false);
+    });
+  });
+  const taskSearchInput = document.getElementById('taskSearchInput');
+  if (taskSearchInput) {
+    taskSearchInput.addEventListener('input', () => {
+      clearTimeout(taskSearchTimer);
+      taskSearchTimer = setTimeout(() => loadTasks(true), 280);
+    });
+  }
+  setInterval(() => {
+    if (taskAutoRefresh && activeTab === 'apps' && !document.hidden) loadTasks(true);
+  }, 4000);
+
+  // ---- REMOTE PC FILE EXPLORER & IMAGE LIGHTBOX ----
+  let fsRootsLoaded = false;
+  let fsCurrentPath = '';
+  let fsParentPath = '';
+  let fsSort = 'name';
+  let fsFilterTimer = null;
+  let lbDownloadUrl = '';
+  let lbDownloadName = '';
+  let lbDownloadMime = '';
+
+  const imgLightbox = document.getElementById('imgLightbox');
+  const imgLbImg = document.getElementById('imgLbImg');
+  const imgLbName = document.getElementById('imgLbName');
+
+  function triggerFileDownload(relUrl, fileName, mimeType) {
+    try {
+      if (isNativeAndroidApp && window.DeskPulseAndroid && typeof window.DeskPulseAndroid.downloadFile === 'function') {
+        window.DeskPulseAndroid.downloadFile(relUrl, fileName || 'datei', mimeType || 'application/octet-stream');
+        showToast('Download gestartet: ' + (fileName || 'Datei'));
+        return;
+      }
+    } catch {}
+    const a = document.createElement('a');
+    a.href = relUrl;
+    if (fileName) a.setAttribute('download', fileName);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function openImageLightbox(urlInline, urlDownload, fileName, mimeType) {
+    if (!imgLightbox || !imgLbImg) return;
+    lbDownloadUrl = urlDownload;
+    lbDownloadName = fileName || 'bild.jpg';
+    lbDownloadMime = mimeType || 'image/jpeg';
+    if (imgLbName) imgLbName.textContent = lbDownloadName;
+    imgLbImg.src = urlInline;
+    imgLightbox.classList.add('show');
+  }
+  function closeImageLightbox() {
+    if (!imgLightbox) return;
+    imgLightbox.classList.remove('show');
+    if (imgLbImg) imgLbImg.src = '';
+  }
+  const imgLbClose = document.getElementById('imgLbClose');
+  if (imgLbClose) imgLbClose.addEventListener('click', closeImageLightbox);
+  const imgLbDownload = document.getElementById('imgLbDownload');
+  if (imgLbDownload) imgLbDownload.addEventListener('click', () => { vibrate(14); triggerFileDownload(lbDownloadUrl, lbDownloadName, lbDownloadMime); });
+  if (imgLightbox) imgLightbox.addEventListener('click', (e) => { if (e.target === imgLightbox) closeImageLightbox(); });
+
+  function isImageFilename(name) {
+    const lower = String(name || '').toLowerCase();
+    return lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.gif') || lower.endsWith('.webp') || lower.endsWith('.bmp') || lower.endsWith('.svg');
+  }
+  function getFileIcon(name) {
+    const l = String(name || '').toLowerCase();
+    if (isImageFilename(l)) return '🖼️';
+    if (l.endsWith('.mp4') || l.endsWith('.mkv') || l.endsWith('.mov') || l.endsWith('.webm') || l.endsWith('.avi')) return '🎬';
+    if (l.endsWith('.mp3') || l.endsWith('.wav') || l.endsWith('.flac') || l.endsWith('.ogg')) return '🎵';
+    if (l.endsWith('.zip') || l.endsWith('.rar') || l.endsWith('.7z') || l.endsWith('.tar') || l.endsWith('.gz')) return '📦';
+    if (l.endsWith('.pdf')) return '📕';
+    if (l.endsWith('.doc') || l.endsWith('.docx') || l.endsWith('.txt') || l.endsWith('.md')) return '📝';
+    if (l.endsWith('.xls') || l.endsWith('.xlsx') || l.endsWith('.csv')) return '📊';
+    if (l.endsWith('.ppt') || l.endsWith('.pptx')) return '📽️';
+    if (l.endsWith('.exe') || l.endsWith('.msi')) return '⚙️';
+    return '📄';
+  }
+
+  function renderFsBreadcrumbs(curPath) {
+    const wrap = document.getElementById('fsBreadcrumb');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (!curPath) {
+      wrap.innerHTML = '<span class="muted">Kein Ordner gewählt</span>';
+      return;
+    }
+    const bs = String.fromCharCode(92);
+    const norm = curPath.replace(new RegExp('/', 'g'), bs);
+    const rawParts = norm.split(bs).filter(Boolean);
+    let acc = '';
+    rawParts.forEach((part, idx) => {
+      if (idx === 0 && part.endsWith(':')) {
+        acc = part + bs;
+      } else if (idx === 0) {
+        acc = part;
+      } else {
+        acc = acc.endsWith(bs) ? (acc + part) : (acc + bs + part);
+      }
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'fs-sep';
+        sep.textContent = '›';
+        wrap.appendChild(sep);
+      }
+      const target = acc;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fs-crumb';
+      b.textContent = part;
+      b.addEventListener('click', () => { vibrate(10); loadFsList(target); });
+      wrap.appendChild(b);
+    });
+    wrap.scrollLeft = wrap.scrollWidth;
+  }
+
+  async function loadFsRoots() {
+    if (!features.fileDrop) return;
+    const qWrap = document.getElementById('fsQuickChips');
+    const dWrap = document.getElementById('fsDriveChips');
+    if (!qWrap || !dWrap) return;
+    try {
+      const res = await api('/api/fs/roots');
+      const quick = Array.isArray(res.quick) ? res.quick : (Array.isArray(res.folders) ? res.folders : (Array.isArray(res.shortcuts) ? res.shortcuts : []));
+      const drives = Array.isArray(res.drives) ? res.drives : [];
+      qWrap.innerHTML = '';
+      quick.forEach(item => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (fsCurrentPath && item.path && fsCurrentPath.toLowerCase() === item.path.toLowerCase() ? ' active' : '');
+        b.textContent = (item.icon ? (item.icon + ' ') : '📁 ') + (item.label || item.name || item.id);
+        b.addEventListener('click', () => { vibrate(12); loadFsList(item.path); });
+        qWrap.appendChild(b);
+      });
+      dWrap.innerHTML = '';
+      drives.forEach(drv => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const dPath = drv.path || (drv.letter ? (drv.letter + ':' + String.fromCharCode(92)) : '');
+        b.className = 'chip' + (fsCurrentPath && dPath && fsCurrentPath.toLowerCase() === dPath.toLowerCase() ? ' active' : '');
+        let freeTxt = '';
+        if (typeof drv.freeGb === 'number') freeTxt = ' · ' + drv.freeGb.toFixed(0) + ' GB frei';
+        else if (typeof drv.freeBytes === 'number' && drv.freeBytes > 0) freeTxt = ' · ' + Math.round(drv.freeBytes / 1073741824) + ' GB frei';
+        b.textContent = '💾 ' + (drv.label || drv.name || drv.letter || dPath) + freeTxt;
+        b.addEventListener('click', () => { vibrate(12); loadFsList(dPath); });
+        dWrap.appendChild(b);
+      });
+      fsRootsLoaded = true;
+      if (!fsCurrentPath && quick.length && quick[0].path) {
+        loadFsList(quick[0].path);
+      } else if (!fsCurrentPath && drives.length) {
+        const firstDrv = drives[0].path || (drives[0].letter ? (drives[0].letter + ':' + String.fromCharCode(92)) : '');
+        if (firstDrv) loadFsList(firstDrv);
+      }
+    } catch (e) {
+      qWrap.innerHTML = '<span class="muted">Roots Fehler: ' + e.message + '</span>';
+    }
+  }
+
+  async function loadFsList(dirPath) {
+    if (!features.fileDrop) return;
+    const listEl = document.getElementById('fsEntryList');
+    const upBtn = document.getElementById('btnFsUp');
+    const countBadge = document.getElementById('fsCountBadge');
+    const filterEl = document.getElementById('fsFilterInput');
+    if (!listEl) return;
+    const q = filterEl ? filterEl.value.trim() : '';
+    listEl.innerHTML = '<div class="muted" style="text-align:center;padding:12px 0">Lade Ordner…</div>';
+    try {
+      const params = new URLSearchParams({ path: dirPath || '', sort: fsSort });
+      if (q) params.set('q', q);
+      const res = await api('/api/fs/list?' + params.toString());
+      fsCurrentPath = res.path || dirPath || '';
+      fsParentPath = res.parent || res.parentPath || '';
+      if (upBtn) upBtn.disabled = !fsParentPath;
+      renderFsBreadcrumbs(fsCurrentPath);
+
+      const entries = Array.isArray(res.entries) ? res.entries : (Array.isArray(res.items) ? res.items : []);
+      if (countBadge) countBadge.textContent = String(entries.length);
+      listEl.innerHTML = '';
+      if (!entries.length) {
+        listEl.innerHTML = '<div class="muted" style="text-align:center;padding:12px 0">Ordner ist leer.</div>';
+        return;
+      }
+
+      entries.forEach(entry => {
+        const isDir = Boolean(entry.isDir || entry.isDirectory || entry.type === 'dir' || entry.type === 'directory');
+        const row = document.createElement('div');
+        row.className = 'file-item' + (isDir ? ' fs-row-dir' : '');
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const nm = document.createElement('div');
+        nm.className = 'file-name';
+        nm.textContent = (isDir ? '📁 ' : (getFileIcon(entry.name) + ' ')) + (entry.name || '');
+        const sub = document.createElement('div');
+        sub.className = 'file-sub';
+        const mtimeVal = entry.mtimeMs || entry.mtime || entry.modifiedAt;
+        const dtStr = mtimeVal ? new Date(mtimeVal).toLocaleDateString('de-DE') : '';
+        sub.textContent = isDir ? (dtStr || 'Ordner') : (formatSize(Number(entry.size) || 0) + (dtStr ? (' · ' + dtStr) : ''));
+        meta.appendChild(nm);
+        meta.appendChild(sub);
+        row.appendChild(meta);
+
+        if (isDir) {
+          const arrow = document.createElement('span');
+          arrow.className = 'muted';
+          arrow.textContent = '›';
+          arrow.style.fontSize = '18px';
+          arrow.style.padding = '0 4px';
+          row.appendChild(arrow);
+          row.addEventListener('click', () => { vibrate(10); loadFsList(entry.path); });
+        } else {
+          const acts = document.createElement('div');
+          acts.className = 'fs-actions';
+          const dlUrl = '/api/fs/download?token=' + encodeURIComponent(TOKEN) + '&path=' + encodeURIComponent(entry.path);
+          if (isImageFilename(entry.name)) {
+            const viewBtn = document.createElement('button');
+            viewBtn.type = 'button';
+            viewBtn.className = 'btn-mini';
+            viewBtn.textContent = '👁️';
+            viewBtn.title = 'Vorschau';
+            viewBtn.addEventListener('click', () => {
+              vibrate(10);
+              openImageLightbox(dlUrl + '&inline=1', dlUrl, entry.name, entry.mimeType || 'image/jpeg');
+            });
+            acts.appendChild(viewBtn);
+          }
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'btn-mini';
+          dlBtn.textContent = '⬇ Laden';
+          dlBtn.addEventListener('click', () => {
+            vibrate(14);
+            triggerFileDownload(dlUrl, entry.name, entry.mimeType || 'application/octet-stream');
+          });
+          acts.appendChild(dlBtn);
+
+          if (features.remoteControl) {
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'btn-mini';
+            openBtn.textContent = '▶ PC';
+            openBtn.addEventListener('click', async () => {
+              vibrate(14);
+              try {
+                await api('/api/fs/open', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ path: entry.path, reveal: false }),
+                });
+                showToast('Am PC geöffnet: ' + entry.name);
+              } catch (e) { showToast(e.message, true); }
+            });
+            acts.appendChild(openBtn);
+          }
+          row.appendChild(acts);
+        }
+        listEl.appendChild(row);
+      });
+    } catch (e) {
+      listEl.innerHTML = '<div class="muted" style="text-align:center;padding:12px 0">Fehler: ' + e.message + '</div>';
+    }
+  }
+
+  function ensureFsLoaded() {
+    if (!fsRootsLoaded) loadFsRoots();
+  }
+  const btnFsUp = document.getElementById('btnFsUp');
+  if (btnFsUp) btnFsUp.addEventListener('click', () => { if (fsParentPath) { vibrate(10); loadFsList(fsParentPath); } });
+  const btnFsRefresh = document.getElementById('btnFsRefresh');
+  if (btnFsRefresh) btnFsRefresh.addEventListener('click', () => { vibrate(10); loadFsRoots(); if (fsCurrentPath) loadFsList(fsCurrentPath); });
+  const fsFilterInput = document.getElementById('fsFilterInput');
+  if (fsFilterInput) {
+    fsFilterInput.addEventListener('input', () => {
+      clearTimeout(fsFilterTimer);
+      fsFilterTimer = setTimeout(() => { if (fsCurrentPath) loadFsList(fsCurrentPath); }, 260);
+    });
+  }
+  document.querySelectorAll('[data-fs-sort]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(10);
+      fsSort = btn.dataset.fsSort;
+      document.querySelectorAll('[data-fs-sort]').forEach(b => b.classList.toggle('active', b === btn));
+      if (fsCurrentPath) loadFsList(fsCurrentPath);
+    });
+  });
+
+  // ---- ANDROID HARDWARE BACK & PRESENTATION SLIDE HOOKS ----
+  window.__dpOnAndroidBack = () => {
+    if (imgLightbox && imgLightbox.classList.contains('show')) {
+      closeImageLightbox();
+      return true;
+    }
+    if (rdOpen) {
+      closeRdOverlay();
+      return true;
+    }
+    if (activeTab === 'files' && fsParentPath) {
+      loadFsList(fsParentPath);
+      return true;
+    }
+    return false;
+  };
+
+  window.__dpOnSlideKey = (dir) => {
+    const isNext = (dir === 'next' || dir === 'right' || dir === 'forward' || Number(dir) > 0);
+    const key = isNext ? 'right' : 'left';
+    vibrate(14);
+    api('/api/keyboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key }),
+    }).catch(() => {});
+    showToast(isNext ? '▶ Nächste Folie' : '◀ Vorherige Folie');
+    return true;
+  };
+
   // ---- CLIPBOARD & FILES ----
   function renderPcClipboard(text, updatedAt) {
     currentPcClipboard = text || '';
@@ -2148,7 +3551,8 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   function formatSize(bytes) {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / 1048576).toFixed(2) + ' MB';
+    if (bytes < 1073741824) return (bytes / 1048576).toFixed(2) + ' MB';
+    return (bytes / 1073741824).toFixed(2) + ' GB';
   }
   function renderPcFiles(files) {
     const list = document.getElementById('pcFilesList');
@@ -2162,10 +3566,18 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       row.innerHTML = '<div class="file-meta"><div class="file-name"></div><div class="file-sub"></div></div>';
       row.querySelector('.file-name').textContent = f.name;
       row.querySelector('.file-sub').textContent = formatSize(f.size);
+      const dlUrl = '/api/download/' + encodeURIComponent(f.id) + '?token=' + encodeURIComponent(TOKEN);
       const dl = document.createElement('a');
-      dl.className = 'btn-mini'; dl.textContent = 'Laden';
-      dl.href = '/api/download/' + encodeURIComponent(f.id) + '?token=' + encodeURIComponent(TOKEN);
+      dl.className = 'btn-mini'; dl.textContent = '⬇ Laden';
+      dl.href = dlUrl;
       dl.setAttribute('download', f.name);
+      dl.addEventListener('click', (ev) => {
+        if (isNativeAndroidApp && window.DeskPulseAndroid && typeof window.DeskPulseAndroid.downloadFile === 'function') {
+          ev.preventDefault();
+          vibrate(14);
+          triggerFileDownload(dlUrl, f.name, 'application/octet-stream');
+        }
+      });
       row.appendChild(dl);
       list.appendChild(row);
     });
@@ -2360,6 +3772,11 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     es.addEventListener('ring', (ev) => { try { const d = JSON.parse(ev.data); triggerRing(d.message, d.durationMs); } catch { triggerRing('DeskPulse Studio klingelt!', 10000); } });
     es.addEventListener('shutdown', () => { connPill.className = 'conn-pill err'; connText.textContent = 'PC beendet'; });
   }
+  window.addEventListener('pagehide', () => {
+    stopInlineScreenStream(true);
+    if (rdImg) rdImg.src = '';
+  });
+
   connectSse();
   pollTelemetry();
   setInterval(() => { if (activeTab === 'deck') pollTelemetry(); }, 3000);
@@ -2399,6 +3816,7 @@ class PhoneSyncServer extends EventEmitter {
     this.lastPhoneBattery = null;
 
     this.sseClients = new Map(); // clientId -> { res, deviceId, name, ip, connectedAt }
+    this.mjpegClients = new Map(); // clientId -> { res, stop, createdAt }
     this.connectedDevices = new Map(); // deviceId -> { id, name, ip, connectedAt, lastSeen, battery, online }
     this.sharedPcFiles = []; // [{ id, name, filePath, size, ext, mimeType, sharedAt }]
     this.recentEvents = []; // newest first
@@ -2450,6 +3868,15 @@ class PhoneSyncServer extends EventEmitter {
       'onMouseInput',
       'onKeyboardInput',
       'onScreenPreview',
+      'onGetMonitors',
+      'onFsRoots',
+      'onFsList',
+      'onFsResolveFile',
+      'onFsOpenOnPc',
+      'onGetTasks',
+      'onKillTask',
+      'onFocusTask',
+      'onOpenUrl',
       'onPowerAction',
       'onSleepTimer',
       'onDeskPulseToggle',
@@ -3112,12 +4539,12 @@ class PhoneSyncServer extends EventEmitter {
 
       // App Version Check for In-App Android APK Auto-Update
       if (method === 'GET' && pathname === '/api/app-version') {
-        let pkgVer = '2.3.0';
+        let pkgVer = '2.4.0';
         try { pkgVer = require('../package.json').version || pkgVer; } catch {}
         return this._writeJson(res, 200, {
           ok: true,
-          versionName: '2.3.0',
-          versionCode: 4,
+          versionName: '2.4.0',
+          versionCode: 5,
           desktopVersion: pkgVer,
           apkAvailable: Boolean(resolveApkPath()),
           apkUrl: '/download/deskpulse-mobile.apk',
@@ -3195,10 +4622,29 @@ class PhoneSyncServer extends EventEmitter {
         return this._writeJson(res, 200, { ok: true });
       }
 
-      // Live PC Screen Preview JPEG
+      // Multi-Monitor List
+      if (method === 'GET' && pathname === '/api/monitors') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const data = this.callbacks.onGetMonitors ? await this.callbacks.onGetMonitors() : { monitors: [] };
+        const payload = Array.isArray(data) ? { monitors: data } : (data || { monitors: [] });
+        return this._writeJson(res, 200, { ok: true, ...payload });
+      }
+
+      // Live PC Screen Preview JPEG (supports displayId, width, quality)
       if (method === 'GET' && pathname === '/api/screen-preview') {
         if (!this._requireFeature(res, 'remoteControl')) return;
-        const jpgBuf = this.callbacks.onScreenPreview ? await this.callbacks.onScreenPreview() : null;
+        const displayId = parsedUrl.searchParams.get('displayId') || undefined;
+        const rawW = parsedUrl.searchParams.get('width') || parsedUrl.searchParams.get('w');
+        const rawQ = parsedUrl.searchParams.get('quality') || parsedUrl.searchParams.get('q');
+        const width = rawW !== null && Number.isFinite(Number(rawW))
+          ? Math.max(320, Math.min(1920, Math.round(Number(rawW))))
+          : undefined;
+        const quality = rawQ !== null && Number.isFinite(Number(rawQ))
+          ? Math.max(25, Math.min(95, Math.round(Number(rawQ))))
+          : undefined;
+        const jpgBuf = this.callbacks.onScreenPreview
+          ? await this.callbacks.onScreenPreview({ displayId, width, quality })
+          : null;
         if (!jpgBuf || !Buffer.isBuffer(jpgBuf)) {
           return this._writeJson(res, 503, { ok: false, error: 'Bildschirmvorschau nicht verfügbar.' });
         }
@@ -3208,6 +4654,270 @@ class PhoneSyncServer extends EventEmitter {
           'Cache-Control': 'no-store',
         });
         return res.end(jpgBuf);
+      }
+
+      // Live MJPEG Remote Desktop Stream (AnyDesk-style sequential loop, max 2 concurrent streams)
+      if (method === 'GET' && pathname === '/api/screen-stream') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        if (!this.callbacks.onScreenPreview) {
+          return this._writeJson(res, 503, { ok: false, error: 'Live-Stream nicht verfügbar.' });
+        }
+        const displayId = parsedUrl.searchParams.get('displayId') || undefined;
+        const rawFps = Number(parsedUrl.searchParams.get('fps'));
+        const fps = Number.isFinite(rawFps) ? Math.max(1, Math.min(10, Math.round(rawFps))) : 5;
+        const rawW = Number(parsedUrl.searchParams.get('w') || parsedUrl.searchParams.get('width'));
+        const w = Number.isFinite(rawW) ? Math.max(640, Math.min(1600, Math.round(rawW))) : 960;
+        const rawQ = Number(parsedUrl.searchParams.get('q') || parsedUrl.searchParams.get('quality'));
+        const q = Number.isFinite(rawQ) ? Math.max(35, Math.min(85, Math.round(rawQ))) : 58;
+        const clientId = (parsedUrl.searchParams.get('clientId') || crypto.randomBytes(6).toString('hex')).slice(0, 64);
+
+        // Replace existing stream for the same clientId
+        const existingStream = this.mjpegClients.get(clientId);
+        if (existingStream) {
+          try { existingStream.stop(); } catch {}
+          this.mjpegClients.delete(clientId);
+        }
+        // Cap concurrent streams to 2 by evicting oldest
+        while (this.mjpegClients.size >= 2) {
+          const oldestKey = this.mjpegClients.keys().next().value;
+          const oldest = this.mjpegClients.get(oldestKey);
+          this.mjpegClients.delete(oldestKey);
+          if (oldest) {
+            try { oldest.stop(); } catch {}
+          }
+        }
+
+        res.writeHead(200, {
+          'Content-Type': 'multipart/x-mixed-replace; boundary=dpframe',
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+          Pragma: 'no-cache',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+
+        let closed = false;
+        let timer = null;
+        const stopStream = () => {
+          if (closed) return;
+          closed = true;
+          if (timer) { clearTimeout(timer); timer = null; }
+          const cur = this.mjpegClients.get(clientId);
+          if (cur && cur.res === res) {
+            this.mjpegClients.delete(clientId);
+          }
+          try { if (!res.writableEnded) res.end(); } catch {}
+        };
+
+        this.mjpegClients.set(clientId, { res, stop: stopStream, createdAt: Date.now() });
+        req.on('close', stopStream);
+        res.on('close', stopStream);
+        res.on('error', stopStream);
+
+        const frameIntervalMs = Math.round(1000 / fps);
+        const sendNextFrame = async () => {
+          if (closed || !this.running) return stopStream();
+          const t0 = Date.now();
+          try {
+            const jpgBuf = await this.callbacks.onScreenPreview({ displayId, width: w, quality: q });
+            if (closed || !this.running) return stopStream();
+            if (jpgBuf && Buffer.isBuffer(jpgBuf) && jpgBuf.length > 0) {
+              const header = `--dpframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpgBuf.length}\r\n\r\n`;
+              const ok1 = res.write(header);
+              const ok2 = res.write(jpgBuf);
+              const ok3 = res.write('\r\n');
+              if (!ok1 || !ok2 || !ok3) {
+                await new Promise((resolveDrain) => {
+                  const done = () => {
+                    res.removeListener('drain', done);
+                    res.removeListener('close', done);
+                    clearTimeout(drainGuard);
+                    resolveDrain();
+                  };
+                  const drainGuard = setTimeout(done, 1500);
+                  res.once('drain', done);
+                  res.once('close', done);
+                });
+              }
+            }
+          } catch {
+            if (closed) return;
+          }
+          if (closed || !this.running) return stopStream();
+          const elapsed = Date.now() - t0;
+          const wait = Math.max(15, frameIntervalMs - elapsed);
+          timer = setTimeout(sendNextFrame, wait);
+        };
+        sendNextFrame();
+        return;
+      }
+
+      // Remote PC File Explorer Routes
+      if (method === 'GET' && pathname === '/api/fs/roots') {
+        if (!this._requireFeature(res, 'fileDrop')) return;
+        const data = this.callbacks.onFsRoots ? await this.callbacks.onFsRoots() : { quick: [], drives: [] };
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+      if (method === 'GET' && pathname === '/api/fs/list') {
+        if (!this._requireFeature(res, 'fileDrop')) return;
+        const dirPath = parsedUrl.searchParams.get('path') || '';
+        const sort = parsedUrl.searchParams.get('sort') || 'name';
+        const q = parsedUrl.searchParams.get('q') || '';
+        const showHidden = parsedUrl.searchParams.get('showHidden') === '1' || parsedUrl.searchParams.get('showHidden') === 'true';
+        const data = this.callbacks.onFsList
+          ? await this.callbacks.onFsList(dirPath, { sort, q, showHidden })
+          : { ok: false, error: 'Datei-Explorer nicht verfügbar.' };
+        if (data && data.ok === false) {
+          return this._writeJson(res, data.statusCode || 400, data);
+        }
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/api/fs/download') {
+        if (!this._requireFeature(res, 'fileDrop')) return;
+        const reqPath = parsedUrl.searchParams.get('path') || '';
+        const inline = parsedUrl.searchParams.get('inline') === '1' || parsedUrl.searchParams.get('inline') === 'true';
+        const resolved = this.callbacks.onFsResolveFile ? await this.callbacks.onFsResolveFile(reqPath) : null;
+        const targetPath = typeof resolved === 'string'
+          ? resolved
+          : (resolved && resolved.ok !== false ? (resolved.path || resolved.filePath || '') : '');
+        if (!targetPath) {
+          return this._writeJson(res, (resolved && resolved.statusCode) || 404, {
+            ok: false,
+            error: (resolved && resolved.error) || 'Datei nicht gefunden oder nicht freigegeben.',
+          });
+        }
+        let stat;
+        try {
+          stat = fs.statSync(targetPath);
+          if (!stat.isFile()) throw new Error('Keine Datei');
+        } catch {
+          return this._writeJson(res, 404, { ok: false, error: 'Datei nicht gefunden.' });
+        }
+        const fileName = (resolved && resolved.name) || path.basename(targetPath);
+        const mimeType = (resolved && resolved.mimeType) || getMimeType(targetPath);
+        const asciiName = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '');
+        const dispType = inline ? 'inline' : 'attachment';
+        const dispHeader = `${dispType}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+        const totalSize = stat.size;
+        const rangeHeader = req.headers.range;
+
+        if (typeof rangeHeader === 'string' && /^bytes=/i.test(rangeHeader)) {
+          const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+          if (!match || totalSize === 0) {
+            res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+            return res.end();
+          }
+          let start = match[1] ? parseInt(match[1], 10) : 0;
+          let end = match[2] ? parseInt(match[2], 10) : totalSize - 1;
+          if (!match[1] && match[2]) {
+            const suffix = parseInt(match[2], 10);
+            start = Math.max(0, totalSize - suffix);
+            end = totalSize - 1;
+          }
+          if (isNaN(start) || isNaN(end) || start > end || start >= totalSize) {
+            res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+            return res.end();
+          }
+          end = Math.min(end, totalSize - 1);
+          const chunkSize = end - start + 1;
+          res.writeHead(206, {
+            'Content-Type': mimeType,
+            'Content-Length': chunkSize,
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Disposition': dispHeader,
+            'Cache-Control': 'no-store',
+          });
+          if (method === 'HEAD') return res.end();
+          const stream = fs.createReadStream(targetPath, { start, end });
+          stream.on('error', () => { if (!res.headersSent) res.statusCode = 500; res.end(); });
+          stream.pipe(res);
+          return;
+        }
+
+        res.writeHead(200, {
+          'Content-Type': mimeType,
+          'Content-Length': totalSize,
+          'Accept-Ranges': 'bytes',
+          'Content-Disposition': dispHeader,
+          'Cache-Control': 'no-store',
+        });
+        if (method === 'HEAD') return res.end();
+        const stream = fs.createReadStream(targetPath);
+        stream.on('error', () => { if (!res.headersSent) res.statusCode = 500; res.end(); });
+        stream.pipe(res);
+        if (!inline) {
+          this._recordEvent('file-out', `Explorer-Download: ${fileName}`, clientIp);
+        }
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/fs/open') {
+        if (!this._requireFeature(res, 'fileDrop')) return;
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        const r = this.callbacks.onFsOpenOnPc
+          ? await this.callbacks.onFsOpenOnPc(body.path, { reveal: !!body.reveal })
+          : { ok: false, error: 'Öffnen am PC nicht verfügbar.' };
+        if (r && r.ok === false) {
+          return this._writeJson(res, r.statusCode || 400, r);
+        }
+        this._recordEvent('remote', 'Datei am PC geöffnet', path.basename(String(body.path || '')));
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // Remote PC Task-Manager Routes
+      if (method === 'GET' && pathname === '/api/tasks') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const sort = parsedUrl.searchParams.get('sort') || 'cpu';
+        const rawLimit = Number(parsedUrl.searchParams.get('limit'));
+        const limit = Number.isFinite(rawLimit) ? Math.max(5, Math.min(200, Math.round(rawLimit))) : 50;
+        const q = parsedUrl.searchParams.get('q') || '';
+        const data = this.callbacks.onGetTasks
+          ? await this.callbacks.onGetTasks({ sort, limit, q })
+          : { tasks: [] };
+        const payload = Array.isArray(data) ? { tasks: data } : (data || { tasks: [] });
+        return this._writeJson(res, 200, { ok: true, ...payload });
+      }
+      if (method === 'POST' && pathname === '/api/tasks/kill') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const pid = Number(body.pid);
+        if (!Number.isInteger(pid) || pid <= 0) {
+          return this._writeJson(res, 400, { ok: false, error: 'Ungültige Prozess-ID (PID).' });
+        }
+        const r = this.callbacks.onKillTask
+          ? await this.callbacks.onKillTask(pid, { force: body.force !== false })
+          : { ok: false, error: 'Task-Manager nicht verfügbar.' };
+        if (r && r.ok === false) {
+          return this._writeJson(res, r.statusCode || 400, r);
+        }
+        this._recordEvent('remote', 'Prozess beendet', `PID ${pid}`);
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/tasks/focus') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onFocusTask
+          ? await this.callbacks.onFocusTask({ pid: Number(body.pid) || 0, hwnd: Number(body.hwnd) || 0 })
+          : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // Remote Browser URL Opener
+      if (method === 'POST' && pathname === '/api/open-url') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const url = String(body.url || '').trim();
+        if (!/^https?:\/\//i.test(url) || url.length > 2048) {
+          return this._writeJson(res, 400, { ok: false, error: 'Ungültige URL (muss mit http:// oder https:// beginnen).' });
+        }
+        const r = this.callbacks.onOpenUrl
+          ? await this.callbacks.onOpenUrl(url)
+          : { ok: false, error: 'URL-Öffner nicht verfügbar.' };
+        if (r && r.ok === false) {
+          return this._writeJson(res, r.statusCode || 400, r);
+        }
+        this._recordEvent('remote', 'URL am PC geöffnet', url.slice(0, 80));
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
       }
 
       // DeskPulse Stream-Deck Toggles, Power & Sleep-Timer
@@ -3295,7 +5005,7 @@ class PhoneSyncServer extends EventEmitter {
             pcName: this.pcName,
             ip: this.ip,
             port: this.port,
-            version: '2.3.0',
+            version: '2.4.0',
           }), 'utf8');
           sock.send(reply, rinfo.port, rinfo.address, () => {});
         } catch {}
@@ -3451,6 +5161,11 @@ class PhoneSyncServer extends EventEmitter {
       } catch {}
     }
     this.sseClients.clear();
+
+    for (const stream of this.mjpegClients.values()) {
+      try { stream.stop(); } catch {}
+    }
+    this.mjpegClients.clear();
 
     for (const dev of this.connectedDevices.values()) {
       dev.online = false;

@@ -1,7 +1,7 @@
 {
   "name": "deskpulse-studio",
   "productName": "DeskPulse Studio",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Modern Windows 11 Desktop Customization Suite — Fences & Folder Portals, Taskbar Replacement, Live Wallpapers & Audio Visualizer, Smartphone LAN Sync, AI Widgets, Per-App Audio Mixer, Window Snap Zones & Dynamic Shelf",
   "author": "bengessert-ui",
   "main": "src/main.js",
@@ -60,5 +60,8 @@
   "devDependencies": {
     "electron": "^45.1.0",
     "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
   }
 }

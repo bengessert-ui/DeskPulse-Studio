@@ -12,7 +12,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v2.3 · Win11</span>
+        <span class="brand-tag">v2.4 · Win11</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -23,55 +23,106 @@
 
     <div class="studio-body">
       <aside class="sidebar">
-        <button class="nav-item active" data-tab="dashboard">
-          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          Schnell-Setups
-        </button>
-        <button class="nav-item" data-tab="fences">
-          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-          Desktop-Kacheln
-        </button>
-        <button class="nav-item" data-tab="widgets">
-          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
-          Desktop-Widgets
-        </button>
-        <button class="nav-item" data-tab="design">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
-          Design & Themes
-        </button>
-        <button class="nav-item" data-tab="dock">
-          <svg viewBox="0 0 24 24"><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 11h10"/></svg>
-          Taskleiste & Dock
-        </button>
-        <button class="nav-item" data-tab="wallpaper">
-          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m8 14 3-3 3 3 4-4 2 2"/><path d="M8 21h8"/></svg>
-          Live-Wallpaper
-        </button>
-        <button class="nav-item" data-tab="snap-shelf">
-          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
-          Snap & Shelf
-        </button>
-        <button class="nav-item" data-tab="smart-sync">
-          <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-          Smart & Sync
-        </button>
-        <button class="nav-item" data-tab="backups">
-          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Desktop-Backups
-        </button>
-        <button class="nav-item" data-tab="system">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          System & Shortcuts
-        </button>
+        <div class="sidebar-sticky-top">
+          <div class="sidebar-brand-row">
+            <div class="sidebar-brand-title">
+              <strong>DeskPulse Studio</strong>
+              <span>Windows 11 Suite</span>
+            </div>
+            <span class="brand-tag">v2.4 · Win11</span>
+          </div>
+          <div class="sidebar-search-wrap">
+            <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
+            <button type="button" id="btnSidebarSearchClear" class="sidebar-search-clear" title="Suche leeren" style="display:none;">✕</button>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav" id="sidebarNav">
+          <div class="nav-group" data-group="overview">
+            <div class="nav-group-label">ÜBERSICHT</div>
+            <button class="nav-item active" data-tab="dashboard" data-keywords="dashboard start übersicht schnell setups gaming modus status">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span class="nav-label">Dashboard</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="desktop">
+            <div class="nav-group-label">DESKTOP &amp; OPTIK</div>
+            <button class="nav-item" data-tab="fences" data-keywords="desktop kacheln fences ordner portal icons">
+              <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+              <span class="nav-label">Desktop &amp; Kacheln</span>
+            </button>
+            <button class="nav-item" data-tab="wallpaper" data-keywords="live wallpaper verlauf history video shader motionbgs wallhaven visualizer audio diashow monitor">
+              <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m8 14 3-3 3 3 4-4 2 2"/><path d="M8 21h8"/></svg>
+              <span class="nav-label">Live-Wallpaper &amp; Verlauf</span>
+            </button>
+            <button class="nav-item" data-tab="dock" data-keywords="taskleiste start dock taskbar apps anpinnen">
+              <svg viewBox="0 0 24 24"><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 11h10"/></svg>
+              <span class="nav-label">Taskleiste &amp; Start</span>
+            </button>
+            <button class="nav-item" data-tab="widgets" data-keywords="desktop widgets uhr wetter kalender pomodoro system monitor">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+              <span class="nav-label">Desktop-Widgets</span>
+            </button>
+            <button class="nav-item" data-tab="design" data-keywords="design animationen themes akzentfarbe blur transparenz auto theme tag nacht">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 3"/></svg>
+              <span class="nav-label">Design &amp; Animationen</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="smart">
+            <div class="nav-group-label">SMART &amp; VERBINDUNG</div>
+            <button class="nav-item" data-tab="phone-sync" data-keywords="smartphone sync remote handy android apk qr wlan monect anydesk datei explorer task manager firewall">
+              <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+              <span class="nav-label">Smartphone-Sync &amp; Remote</span>
+            </button>
+            <button class="nav-item" data-tab="ai-assist" data-keywords="ki assistent stimme neural tts sprache voice gemini openai openrouter live call sortieren">
+              <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+              <span class="nav-label">KI-Assistent &amp; Stimme</span>
+            </button>
+            <button class="nav-item" data-tab="snap-shelf" data-keywords="snap zonen dynamic shelf portals ordner regeln auto sort screenshot nvidia clip">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+              <span class="nav-label">Snap, Shelf &amp; Portals</span>
+            </button>
+          </div>
+
+          <div class="nav-group" data-group="system">
+            <div class="nav-group-label">SYSTEM &amp; INFO</div>
+            <button class="nav-item" data-tab="backups" data-keywords="desktop backups snapshots sicherung wiederherstellen icons original">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span class="nav-label">Desktop-Backups</span>
+            </button>
+            <button class="nav-item" data-tab="system" data-keywords="einstellungen shortcuts system autostart kontextmenü hotkeys audio mixer gerät kill">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+              <span class="nav-label">Einstellungen &amp; Shortcuts</span>
+            </button>
+            <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
+              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span class="nav-label">Changelog</span>
+              <span class="nav-pill nav-pill-emerald">v2.4</span>
+            </button>
+            <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span class="nav-label">Info &amp; Updates</span>
+              <span class="nav-pill">v2.4</span>
+            </button>
+          </div>
+
+          <div id="sidebarEmptyHint" class="sidebar-empty-hint" style="display:none;">
+            Keine passenden Bereiche gefunden.
+          </div>
+        </nav>
 
         <div class="sidebar-footer">
           <div class="sidebar-footer-title">Schnelltasten</div>
-          <div class="shortcut-line"><span>Neue Kachel</span><kbd id="sideHkDraw">Alt+N</kbd></div>
-          <div class="shortcut-line"><span>Desktop Clean</span><kbd id="sideHkClean">Alt+D</kbd></div>
-          <div class="shortcut-line"><span>Kontrollfeld</span><kbd id="sideHkCc">Alt+C</kbd></div>
-          <div class="shortcut-line"><span>Spotlight</span><kbd id="sideHkSpotlight">Alt+Space</kbd></div>
-          <div class="shortcut-line"><span>Snap-Zonen</span><kbd id="sideHkSnap">Alt+Z</kbd></div>
-          <div class="shortcut-line"><span>Dynamic Shelf</span><kbd id="sideHkShelf">Alt+S</kbd></div>
+          <div class="sidebar-hk-grid">
+            <div class="shortcut-chip"><span>Kachel</span><kbd id="sideHkDraw">Alt+N</kbd></div>
+            <div class="shortcut-chip"><span>Clean</span><kbd id="sideHkClean">Alt+D</kbd></div>
+            <div class="shortcut-chip"><span>Kontrollf.</span><kbd id="sideHkCc">Alt+C</kbd></div>
+            <div class="shortcut-chip"><span>Spotlight</span><kbd id="sideHkSpotlight">Alt+Space</kbd></div>
+            <div class="shortcut-chip"><span>Snap</span><kbd id="sideHkSnap">Alt+Z</kbd></div>
+            <div class="shortcut-chip"><span>Shelf</span><kbd id="sideHkShelf">Alt+S</kbd></div>
+          </div>
         </div>
       </aside>
 
@@ -91,11 +142,11 @@
             </div>
           </div>
 
-          <div class="panel-box" style="border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08);">
+          <div class="panel-box panel-accent">
             <div class="control-row">
               <div class="control-label">
                 <strong id="masterModeTitle">DeskPulse-Modus: AKTIV</strong>
-                <span id="masterModeSub">Schaltet alle Kacheln, Taskleiste & Desktop-Icons mit einem Klick zwischen DeskPulse und deinem Original-Windows hin und her.</span>
+                <span id="masterModeSub">Schaltet alle Kacheln, Taskleiste &amp; Desktop-Icons mit einem Klick zwischen DeskPulse und deinem Original-Windows hin und her.</span>
               </div>
               <div class="btn-row">
                 <button class="btn btn-danger" id="btnToggleMasterMode">Alles ausschalten (Original Windows)</button>
@@ -127,7 +178,7 @@
         <section class="tab-panel" id="tab-fences">
           <div class="page-header">
             <div>
-              <h1>Desktop-Kacheln (wie Fences)</h1>
+              <h1>Desktop &amp; Kacheln (wie Fences)</h1>
               <p>Alle Kacheln bleiben fest auf der Desktop-Ebene hinter deinen offenen Programmen. Du kannst sie auch direkt per Rechtsklick auf den Desktop → <strong>DeskPulse Studio</strong> erstellen.</p>
             </div>
             <div class="btn-row">
@@ -140,154 +191,167 @@
           <div class="fence-list" id="fenceList"></div>
         </section>
 
-        <!-- DESKTOP WIDGETS -->
-        <section class="tab-panel" id="tab-widgets">
+        <!-- LIVE-WALLPAPER & VERLAUF -->
+        <section class="tab-panel" id="tab-wallpaper">
           <div class="page-header">
             <div>
-              <h1>Desktop-Widgets (14 Premium-Widgets)</h1>
-              <p>Aktiviere moderne Glas-Widgets direkt auf deinem Desktop – frei auf allen Monitoren verschiebbar, skalierbar, sperrbar und perfekt ans Theme angepasst.</p>
+              <h1>Live-Wallpaper &amp; Verlauf</h1>
+              <p>Multi-Monitor-Engine für 60fps Shader, HD-Video-Loops &amp; eigene Medien – mit immer sichtbarem Verlauf und 0% GPU-Last im Vollbild.</p>
+            </div>
+            <div class="btn-row" style="align-items:center;">
+              <label class="engine-toggle-pill" title="Live-Wallpaper-Engine an/aus">
+                <span>Engine</span>
+                <label class="switch">
+                  <input type="checkbox" id="chkWpEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
+              </label>
+              <button class="btn btn-primary" id="btnWpUpload">⬆️ Eigenes hochladen</button>
+              <button class="btn" id="btnWpClearCache">Cache leeren</button>
             </div>
           </div>
 
-          <div class="widgets-grid" id="widgetsList"></div>
-        </section>
+          <!-- Always-Visible Monitor Selector Strip -->
+          <div class="panel-box wp-monitor-panel">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🖥️ Monitor-Auswahl</strong>
+                <span>Klicke einen Monitor an, um ihm gezielt ein eigenes Wallpaper zuzuweisen, oder wende auf alle aktiven Monitore an</span>
+              </div>
+              <button class="btn" id="btnWpTargetAll">Alle aktiven Monitore</button>
+            </div>
+            <div class="wp-monitors-grid" id="wpMonitorsGrid"></div>
+          </div>
 
-        <!-- DESIGN & THEMES -->
-        <section class="tab-panel" id="tab-design">
-          <div class="page-header">
-            <div>
-              <h1>Design & Themes</h1>
-              <p>Alle Änderungen wirken sich sofort live auf deine Kacheln, das Floating Dock und das Kontrollfeld aus.</p>
+          <!-- Clean Segmented Sub-Tab Bar -->
+          <div class="wp-subtabs" id="wpSubTabs">
+            <button type="button" class="wp-subtab active" data-wptab="library">🎬 Bibliothek &amp; Verlauf</button>
+            <button type="button" class="wp-subtab" data-wptab="visualizer">🎵 Audio-Visualizer</button>
+            <button type="button" class="wp-subtab" data-wptab="engine">⚙️ Engine &amp; Diashow</button>
+          </div>
+
+          <!-- Sub-Panel 1: Library & Always-Visible History -->
+          <div class="wp-subpanel active" id="wpSubPanel-library">
+            <!-- ALWAYS-VISIBLE VISUAL WALLPAPER HISTORY STRIP -->
+            <div class="panel-box wp-history-panel" id="wpHistoryStripSection">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <div class="title-with-badge">
+                    <strong>🕒 Zuletzt genutzte Wallpaper (Verlauf)</strong>
+                    <span class="badge" id="wpHistoryCount">0</span>
+                  </div>
+                  <span>Sofortiger 1-Klick-Zugriff auf deine zuletzt verwendeten Live-Wallpaper inkl. Monitor-Zuordnung &amp; Videovorschau</span>
+                </div>
+                <div class="btn-row">
+                  <button class="btn" id="btnWpShowAllHistory">Alle im Verlauf</button>
+                  <button class="btn btn-danger" id="btnWpClearHistory">Verlauf leeren</button>
+                </div>
+              </div>
+              <div class="wp-history-rail" id="wpHistoryStrip"></div>
+            </div>
+
+            <!-- Online & Local Library Browser -->
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>Online- &amp; Lokale Bibliothek</strong>
+                  <span>MotionBGs · Wallhaven 4K · Kuratierte HD-Loops · 60fps Shader · Eigene Uploads</span>
+                </div>
+              </div>
+              <div id="wpDownloadStatus" class="wp-download-banner" style="display:none;"></div>
+              <div class="wp-source-bar" id="wpSourceBar">
+                <button class="wp-cat-pill active" data-source="motionbgs">🔥 MotionBGs (Animierte Videos)</button>
+                <button class="wp-cat-pill" data-source="history">🕒 Verlauf (Zuletzt genutzt)</button>
+                <button class="wp-cat-pill" data-source="wallhaven">🖼️ Wallhaven (4K Bibliothek)</button>
+                <button class="wp-cat-pill" data-source="curated">🎬 Kuratierte HD-Loops</button>
+                <button class="wp-cat-pill" data-source="shaders">⚡ 60fps Shader (16)</button>
+                <button class="wp-cat-pill" data-source="custom">📁 Eigene Uploads</button>
+              </div>
+              <div class="wp-search-row" id="wpSearchRow">
+                <input class="text-input" id="inpWpSearch" placeholder="Online suchen (z. B. anime, cyberpunk, cars, gaming, space, rain, nature)…" style="flex:1; min-width:220px;" />
+                <button class="btn btn-primary" id="btnWpSearch">🔍 Suchen</button>
+              </div>
+              <div class="wp-cat-bar" id="wpCatBar"></div>
+              <div class="wp-grid" id="wpGalleryGrid"></div>
+              <div id="wpPaginationRow" style="display:none; justify-content:center; align-items:center; gap:12px; margin-top:6px;">
+                <span id="wpPageInfo" style="font-size:12px; color:#94a3b8;">Seite 1</span>
+                <button class="btn btn-primary" id="btnWpLoadMore">➕ Mehr Live-Wallpaper laden</button>
+              </div>
             </div>
           </div>
 
-          <div class="cards-grid-3" id="themesGrid"></div>
-
-          <div class="panel-box">
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Akzentfarbe</strong>
-                <span>Leuchtfarbe für Titelpunkte, Ränder und aktive Schalter</span>
+          <!-- Sub-Panel 2: Audio Visualizer -->
+          <div class="wp-subpanel" id="wpSubPanel-visualizer">
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>🎵 Echtzeit-Audio-Visualizer (WASAPI System-Audio)</strong>
+                  <span>Reagiert live auf echte PC-Musik &amp; Spiele (Spotify, Opera GX, YouTube, Discord, FxSound, Voicemeeter)</span>
+                </div>
               </div>
-              <div class="swatches" id="accentSwatches">
-                <input type="color" id="accentPicker" value="#38bdf8" />
+              <div class="control-row">
+                <div class="control-label">
+                  <strong>Audio-Visualizer aktivieren</strong>
+                  <span>Blendet ein reaktives Klangspektrum direkt über dein Live-Wallpaper ein</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkVizEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
               </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Transparenz / Deckkraft</strong>
-                <span>Wie stark dein Desktop-Hintergrund durchscheint</span>
-              </div>
-              <div class="slider-wrap">
-                <input type="range" id="slOpacity" min="35" max="98" value="72" />
-                <span class="slider-val" id="valOpacity">72%</span>
-              </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Eckenradius</strong>
-                <span>Von kantig-modern bis weich abgerundet</span>
-              </div>
-              <div class="slider-wrap">
-                <input type="range" id="slRadius" min="6" max="28" value="16" />
-                <span class="slider-val" id="valRadius">16px</span>
-              </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Glas-Weichzeichner (Blur)</strong>
-                <span>Stärke des Milchglas-Effekts</span>
-              </div>
-              <div class="slider-wrap">
-                <input type="range" id="slBlur" min="0" max="30" value="18" />
-                <span class="slider-val" id="valBlur">18px</span>
+              <div class="control-row">
+                <div class="control-label">
+                  <strong>Visualizer-Stil &amp; Deckkraft</strong>
+                  <span>Wähle zwischen Balken, Welle, Ring oder Spiegel-Spektrum</span>
+                </div>
+                <div class="btn-row" style="align-items:center;">
+                  <select id="selVizStyle">
+                    <option value="bars">Frequenz-Balken</option>
+                    <option value="wave">Neon-Welle</option>
+                    <option value="ring">Puls-Ring</option>
+                    <option value="mirror">Spiegel-Spektrum</option>
+                  </select>
+                  <div class="slider-wrap" style="min-width:170px;">
+                    <input type="range" id="slVizOpacity" min="15" max="100" value="78" />
+                    <span class="slider-val" id="valVizOpacity">78%</span>
+                  </div>
+                </div>
               </div>
             </div>
+          </div>
 
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Icon-Größe in Kacheln</strong>
-                <span>Größe der Programm- und Ordner-Symbole</span>
+          <!-- Sub-Panel 3: Engine & Slideshow -->
+          <div class="wp-subpanel" id="wpSubPanel-engine">
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>⚙️ Performance-Schutz &amp; Auto-Diashow</strong>
+                  <span>Automatische GPU-Entlastung beim Gaming und zeitgesteuerter Hintergrundwechsel</span>
+                </div>
               </div>
-              <div class="slider-wrap">
-                <input type="range" id="slIconSize" min="28" max="56" value="40" />
-                <span class="slider-val" id="valIconSize">40px</span>
+              <div class="control-row">
+                <div class="control-label">
+                  <strong>Bei Spielen &amp; Vollbild automatisch pausieren</strong>
+                  <span>Stoppt Render-Loop &amp; Video sofort bei Vollbild-Apps (0% GPU/CPU-Last)</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkWpPauseFs" />
+                  <span class="switch-slider"></span>
+                </label>
               </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Animations-Stil</strong>
-                <span>Steuert Hover-Physik, Übergänge, Einblendungen & Effekte überall</span>
-              </div>
-              <div class="btn-row" style="align-items:center;">
-                <select id="selAnimStyle">
-                  <option value="fluid">Fluid & Smooth (Standard)</option>
-                  <option value="spring-glide">Spring Glide (iOS / macOS Feder)</option>
-                  <option value="bouncy">Elastic Bounce (Federnd)</option>
-                  <option value="liquid-morph">Liquid Morph (Dynamic Island)</option>
-                  <option value="glass-bloom">Glass Bloom (Licht-Aufblühen)</option>
-                  <option value="gravity-drop">Gravity Drop (Dynamischer Fall)</option>
-                  <option value="flip-3d">3D Perspective Flip (Kino-3D)</option>
-                  <option value="vortex-spin">Vortex Scale (Dreh-Zoom)</option>
-                  <option value="silk-reveal">Silk Reveal (Seiden-Clip)</option>
-                  <option value="hologram-glitch">Hologram Glitch (Sci-Fi Scan)</option>
-                  <option value="aurora-wave">Aurora Shimmer (Leucht-Welle)</option>
-                  <option value="zoom-pop">Zoom-Pop (Dynamisch)</option>
-                  <option value="slide-glide">Sanftes Gleiten (Elegant)</option>
-                  <option value="cyber">Cyber Pulse (Neon-Glow)</option>
-                  <option value="minimal">Dezent / Minimal</option>
-                  <option value="off">Aus (Keine Animationen)</option>
+              <div class="control-row">
+                <div class="control-label">
+                  <strong>🎞️ Live-Wallpaper Auto-Diashow</strong>
+                  <span>Wechselt automatisch zwischen deinen lokalen Live-Wallpapern &amp; 60fps Shadern</span>
+                </div>
+                <select id="selWpSlideshow">
+                  <option value="0">Aus (Fester Hintergrund)</option>
+                  <option value="5">Alle 5 Minuten</option>
+                  <option value="15">Alle 15 Minuten</option>
+                  <option value="30">Alle 30 Minuten</option>
+                  <option value="60">Jede Stunde</option>
                 </select>
-                <button class="btn" id="btnTestAnim" title="Animation sofort live testen">✨ Testen</button>
               </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Animations-Geschwindigkeit</strong>
-                <span>Von entspannt-geschmeidig bis ultra-schnell</span>
-              </div>
-              <div class="slider-wrap">
-                <input type="range" id="slAnimSpeed" min="60" max="160" value="100" />
-                <span class="slider-val" id="valAnimSpeed">1.0x</span>
-              </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Fenster-Öffnungs-Animationen</strong>
-                <span>Sanftes Einblenden für Startmenü, Kontrollfeld, Spotlight, Kacheln & Widgets</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkAnimOpen" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Hover- & Icon-Physik</strong>
-                <span>Geschmeidiges Anheben & Federn von Taskleisten-Icons, Kacheln & Buttons</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkAnimHover" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Gestaffelte Element-Animationen (Stagger)</strong>
-                <span>Lässt Icons, Karten & Einträge in Menüs und Kacheln nacheinander sanft einfliegen</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkAnimStagger" />
-                <span class="switch-slider"></span>
-              </label>
             </div>
           </div>
         </section>
@@ -296,8 +360,8 @@
         <section class="tab-panel" id="tab-dock">
           <div class="page-header">
             <div>
-              <h1>Moderne Taskleiste & Floating Dock</h1>
-              <p>Ersetze oder ergänze deine Windows-Taskleiste mit einem schwebenden Dock samt integriertem Kontrollfeld.</p>
+              <h1>Taskleiste &amp; Startmenü</h1>
+              <p>Ersetze oder ergänze deine Windows-Taskleiste mit einer modernen Glas-Leiste samt Startmenü, Mediensteuerung &amp; Kontrollfeld.</p>
             </div>
             <div class="btn-row">
               <button class="btn" id="btnImportWinPins">Windows-Taskleiste importieren</button>
@@ -307,10 +371,17 @@
           </div>
 
           <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>Taskleisten-Verhalten &amp; Darstellung</strong>
+                <span>Stil, Position, Startmenü-Ausrichtung und Vollbild-Schutz</span>
+              </div>
+            </div>
+
             <div class="control-row">
               <div class="control-label">
                 <strong>DeskPulse Taskleiste aktivieren</strong>
-                <span>Moderne Glas-Taskleiste mit Apps, Mediensteuerung, CPU/RAM, Uhr & Kontrollfeld</span>
+                <span>Moderne Glas-Taskleiste mit Apps, Mediensteuerung, CPU/RAM, Uhr &amp; Kontrollfeld</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkDockEnabled" />
@@ -320,7 +391,7 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Echte Windows-Taskleiste ausblenden & ersetzen</strong>
+                <strong>Echte Windows-Taskleiste ausblenden &amp; ersetzen</strong>
                 <span>Versteckt automatisch die Standard-Taskleiste von Windows und stellt sie beim Beenden sauber wieder her</span>
               </div>
               <label class="switch">
@@ -381,13 +452,13 @@
               <select id="selDockSize">
                 <option value="compact">Kompakt (46 px)</option>
                 <option value="normal">Normal (52 px)</option>
-                <option value="large">Groß & Übersichtlich (60 px)</option>
+                <option value="large">Groß &amp; Übersichtlich (60 px)</option>
               </select>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Live CPU & RAM Anzeige</strong>
+                <strong>Live CPU &amp; RAM Anzeige</strong>
                 <span>Zeigt aktuelle System-Auslastung direkt in der Taskleiste an</span>
               </div>
               <label class="switch">
@@ -399,7 +470,7 @@
             <div class="control-row">
               <div class="control-label">
                 <strong>✨ KI Computer-Assist Button in der Taskleiste</strong>
-                <span>Zeigt den integrierten KI-Assistenten (mit Stimme & PC-Befehlen) direkt in der Taskleiste (Alt+A)</span>
+                <span>Zeigt den integrierten KI-Assistenten (mit Neural-Stimme &amp; PC-Befehlen) direkt in der Taskleiste (Alt+A)</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkDockAiAssist" />
@@ -420,7 +491,7 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Bei Vollbild-Spielen & Videos automatisch ausblenden</strong>
+                <strong>Bei Vollbild-Spielen &amp; Videos automatisch ausblenden</strong>
                 <span>Blendet die Taskleiste im Vollbild- oder rahmenlosen Vollbild-Modus automatisch aus</span>
               </div>
               <label class="switch">
@@ -434,102 +505,181 @@
           <div class="dock-pinned-list" id="dockPinnedList"></div>
         </section>
 
-        <!-- LIVE-WALLPAPER, AUDIO-VISUALIZER & AUTO-THEMES -->
-        <section class="tab-panel" id="tab-wallpaper">
+        <!-- DESKTOP WIDGETS -->
+        <section class="tab-panel" id="tab-widgets">
           <div class="page-header">
             <div>
-              <h1>Animierte Live-Wallpaper & Audio-Visualizer</h1>
-              <p>Wähle aus 26+ animierten Shadern & Online-HD-Loops oder lade eigene Videos/Bilder hoch. Im Vollbild & Gaming-Modus automatisch pausiert (0% GPU).</p>
+              <h1>Desktop-Widgets (14 Premium-Widgets)</h1>
+              <p>Aktiviere moderne Glas-Widgets direkt auf deinem Desktop – frei auf allen Monitoren verschiebbar, skalierbar, sperrbar und perfekt ans Theme angepasst.</p>
             </div>
-            <div class="btn-row">
-              <button class="btn btn-primary" id="btnWpUpload">⬆️ Eigenes hochladen</button>
-              <button class="btn" id="btnWpClearCache">Cache leeren</button>
+            <div class="widget-filter-bar" id="widgetFilterBar">
+              <button type="button" class="wp-cat-pill active" data-wfilter="all" id="btnWidgetFilterAll">Alle</button>
+              <button type="button" class="wp-cat-pill" data-wfilter="active" id="btnWidgetFilterActive">Aktiv</button>
+              <button type="button" class="wp-cat-pill" data-wfilter="inactive" id="btnWidgetFilterInactive">Inaktiv</button>
             </div>
           </div>
 
+          <div class="widgets-grid" id="widgetsList"></div>
+        </section>
+
+        <!-- DESIGN & ANIMATIONEN -->
+        <section class="tab-panel" id="tab-design">
+          <div class="page-header">
+            <div>
+              <h1>Design &amp; Animationen</h1>
+              <p>Alle Änderungen wirken sich sofort live auf deine Kacheln, das Floating Dock, Widgets und das Kontrollfeld aus.</p>
+            </div>
+          </div>
+
+          <div class="cards-grid-3" id="themesGrid"></div>
+
           <div class="panel-box">
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Live-Wallpaper-Engine aktivieren</strong>
-                <span>Zeigt animierte Shader, HD-Video-Loops oder eigene Medien direkt hinter deinen Desktop-Icons</span>
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🎨 Optik, Glas-Effekt &amp; Bewegungsphysik</strong>
+                <span>Feinabstimmung für Akzentfarbe, Deckkraft, Rundung und 16 Animations-Stile</span>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="chkWpEnabled" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div class="control-row" style="flex-direction:column; align-items:stretch; gap:8px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-                <div class="control-label">
-                  <strong>🖥️ Gezielte Monitorauswahl (Pro Monitor einzeln steuerbar)</strong>
-                  <span>Aktiviere Live-Wallpaper pro Monitor per Schalter und klicke einen Monitor an, um ihm ein eigenes Wallpaper zuzuweisen</span>
-                </div>
-                <button class="btn" id="btnWpTargetAll" style="font-size:11.5px; padding:6px 11px;">Alle aktiven Monitore</button>
-              </div>
-              <div class="wp-monitors-grid" id="wpMonitorsGrid"></div>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Bei Spielen & Vollbild automatisch pausieren</strong>
-                <span>Stoppt Render-Loop & Video sofort bei Vollbild-Apps (0% GPU/CPU-Last)</span>
+                <strong>Akzentfarbe</strong>
+                <span>Leuchtfarbe für Titelpunkte, Ränder und aktive Schalter</span>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="chkWpPauseFs" />
-                <span class="switch-slider"></span>
-              </label>
+              <div class="swatches" id="accentSwatches">
+                <input type="color" id="accentPicker" value="#38bdf8" />
+              </div>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>🎞️ Live-Wallpaper Auto-Diashow</strong>
-                <span>Wechselt automatisch zwischen deinen lokalen Live-Wallpapern & 60fps Shadern</span>
+                <strong>Transparenz / Deckkraft</strong>
+                <span>Wie stark dein Desktop-Hintergrund durchscheint</span>
               </div>
-              <select id="selWpSlideshow">
-                <option value="0">Aus (Fester Hintergrund)</option>
-                <option value="5">Alle 5 Minuten</option>
-                <option value="15">Alle 15 Minuten</option>
-                <option value="30">Alle 30 Minuten</option>
-                <option value="60">Jede Stunde</option>
-              </select>
+              <div class="slider-wrap">
+                <input type="range" id="slOpacity" min="35" max="98" value="72" />
+                <span class="slider-val" id="valOpacity">72%</span>
+              </div>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Reaktiver Echtzeit-Audio-Visualizer (WASAPI System-Audio)</strong>
-                <span>Reagiert live auf echte PC-Musik & Spiele (Spotify, Opera GX, YouTube, Discord, FxSound, Voicemeeter)</span>
+                <strong>Eckenradius</strong>
+                <span>Von kantig-modern bis weich abgerundet</span>
               </div>
-              <label class="switch">
-                <input type="checkbox" id="chkVizEnabled" />
-                <span class="switch-slider"></span>
-              </label>
+              <div class="slider-wrap">
+                <input type="range" id="slRadius" min="6" max="28" value="16" />
+                <span class="slider-val" id="valRadius">16px</span>
+              </div>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Visualizer-Stil & Deckkraft</strong>
-                <span>Wähle zwischen Balken, Welle, Ring oder Spiegel-Spektrum</span>
+                <strong>Glas-Weichzeichner (Blur)</strong>
+                <span>Stärke des Milchglas-Effekts</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slBlur" min="0" max="30" value="18" />
+                <span class="slider-val" id="valBlur">18px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Icon-Größe in Kacheln</strong>
+                <span>Größe der Programm- und Ordner-Symbole</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slIconSize" min="28" max="56" value="40" />
+                <span class="slider-val" id="valIconSize">40px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Animations-Stil</strong>
+                <span>Steuert Hover-Physik, Übergänge, Einblendungen &amp; Effekte überall</span>
               </div>
               <div class="btn-row" style="align-items:center;">
-                <select id="selVizStyle">
-                  <option value="bars">Frequenz-Balken</option>
-                  <option value="wave">Neon-Welle</option>
-                  <option value="ring">Puls-Ring</option>
-                  <option value="mirror">Spiegel-Spektrum</option>
+                <select id="selAnimStyle">
+                  <option value="fluid">Fluid &amp; Smooth (Standard)</option>
+                  <option value="spring-glide">Spring Glide (iOS / macOS Feder)</option>
+                  <option value="bouncy">Elastic Bounce (Federnd)</option>
+                  <option value="liquid-morph">Liquid Morph (Dynamic Island)</option>
+                  <option value="glass-bloom">Glass Bloom (Licht-Aufblühen)</option>
+                  <option value="gravity-drop">Gravity Drop (Dynamischer Fall)</option>
+                  <option value="flip-3d">3D Perspective Flip (Kino-3D)</option>
+                  <option value="vortex-spin">Vortex Scale (Dreh-Zoom)</option>
+                  <option value="silk-reveal">Silk Reveal (Seiden-Clip)</option>
+                  <option value="hologram-glitch">Hologram Glitch (Sci-Fi Scan)</option>
+                  <option value="aurora-wave">Aurora Shimmer (Leucht-Welle)</option>
+                  <option value="zoom-pop">Zoom-Pop (Dynamisch)</option>
+                  <option value="slide-glide">Sanftes Gleiten (Elegant)</option>
+                  <option value="cyber">Cyber Pulse (Neon-Glow)</option>
+                  <option value="minimal">Dezent / Minimal</option>
+                  <option value="off">Aus (Keine Animationen)</option>
                 </select>
-                <div class="slider-wrap" style="min-width:160px;">
-                  <input type="range" id="slVizOpacity" min="15" max="100" value="78" />
-                  <span class="slider-val" id="valVizOpacity">78%</span>
-                </div>
+                <button class="btn" id="btnTestAnim" title="Animation sofort live testen">✨ Testen</button>
               </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Animations-Geschwindigkeit</strong>
+                <span>Von entspannt-geschmeidig bis ultra-schnell</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slAnimSpeed" min="60" max="160" value="100" />
+                <span class="slider-val" id="valAnimSpeed">1.0x</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fenster-Öffnungs-Animationen</strong>
+                <span>Sanftes Einblenden für Startmenü, Kontrollfeld, Spotlight, Kacheln &amp; Widgets</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimOpen" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Hover- &amp; Icon-Physik</strong>
+                <span>Geschmeidiges Anheben &amp; Federn von Taskleisten-Icons, Kacheln &amp; Buttons</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimHover" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Gestaffelte Element-Animationen (Stagger)</strong>
+                <span>Lässt Icons, Karten &amp; Einträge in Menüs und Kacheln nacheinander sanft einfliegen</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimStagger" />
+                <span class="switch-slider"></span>
+              </label>
             </div>
           </div>
 
+          <!-- Relocated Auto-Themes Card -->
           <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🌗 Dynamische Auto-Themes &amp; Tag-/Nacht-Zeitplan</strong>
+                <span>Passt Akzentfarben automatisch ans Wallpaper an oder wechselt nach Uhrzeit zwischen Hell &amp; Dunkel</span>
+              </div>
+            </div>
+
             <div class="control-row">
               <div class="control-label">
-                <strong>🎨 Dynamische Auto-Themes: Wallpaper-Farb-Sync</strong>
+                <strong>🎨 Wallpaper-Farb-Sync</strong>
                 <span>Extrahiert automatisch die passende Akzentfarbe aus deinem Windows- oder Live-Wallpaper</span>
               </div>
               <div class="btn-row" style="align-items:center;">
@@ -554,7 +704,7 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Tag- & Nacht-Themes + Uhrzeiten</strong>
+                <strong>Tag- &amp; Nacht-Themes + Uhrzeiten</strong>
                 <span>Frei konfigurierbar für morgens und abends</span>
               </div>
               <div class="btn-row" style="align-items:center;">
@@ -567,26 +717,210 @@
               </div>
             </div>
           </div>
+        </section>
 
-          <div class="section-title">Online-Live-Wallpaper-Bibliothek (MotionBGs · Wallhaven 4K · Kuratiert · Shader)</div>
-          <div id="wpDownloadStatus" style="font-size:12px; color:#7dd3fc; display:none;"></div>
-          <div class="wp-source-bar" id="wpSourceBar">
-            <button class="wp-cat-pill active" data-source="motionbgs">🔥 MotionBGs (Animierte Videos)</button>
-            <button class="wp-cat-pill" data-source="history">🕒 Verlauf (Zuletzt genutzt)</button>
-            <button class="wp-cat-pill" data-source="wallhaven">🖼️ Wallhaven (4K Bibliothek)</button>
-            <button class="wp-cat-pill" data-source="curated">🎬 Kuratierte HD-Loops</button>
-            <button class="wp-cat-pill" data-source="shaders">⚡ 60fps Shader (16)</button>
-            <button class="wp-cat-pill" data-source="custom">📁 Eigene Uploads</button>
+        <!-- SMARTPHONE-SYNC & REMOTE -->
+        <section class="tab-panel" id="tab-phone-sync">
+          <div class="page-header">
+            <div>
+              <h1>Smartphone-Sync &amp; Remote PC Deck</h1>
+              <p>Verbinde dein Smartphone lokal im WLAN per QR-Code oder automatischer LAN-Erkennung – für Remote Desktop, Datei-Explorer, Task-Manager &amp; Zwischenablage.</p>
+            </div>
+            <div class="btn-row" style="align-items:center;">
+              <span class="badge badge-original">📡 LAN Auto-Discovery (UDP :47822)</span>
+            </div>
           </div>
-          <div class="wp-search-row" id="wpSearchRow">
-            <input class="text-input" id="inpWpSearch" placeholder="Online suchen (z. B. anime, cyberpunk, cars, gaming, space, rain, nature)..." style="flex:1; min-width:220px;" />
-            <button class="btn btn-primary" id="btnWpSearch">🔍 Suchen</button>
+
+          <div class="panel-box">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>📱 Smartphone-Sync im lokalen WLAN (inkl. Android-App .apk Download)</strong>
+                <span>QR-Code scannen öffnet die Web- &amp; Remote-Oberfläche mit direktem 1-Klick-Download für die DeskPulse Android-APK</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkPhoneSyncEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div id="phoneSyncLiveBox" class="qr-panel" style="display:none;">
+              <div class="qr-svg-wrap" id="phoneQrBox"></div>
+              <div class="qr-info">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="badge badge-original" id="phoneStatusBadge">Aktiv im WLAN</span>
+                  <span style="font-size:12px; color:#cbd5e1;" id="phoneDevicesLabel">0 Geräte verbunden</span>
+                  <span style="font-size:12px; color:#7dd3fc;" id="phoneBatteryLabel"></span>
+                </div>
+                <div class="qr-url-code" id="phoneSyncUrl"></div>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btnPhoneRing">🔔 Handy anklingeln</button>
+                  <button class="btn" id="btnPhoneShareFile">📤 Datei ans Handy</button>
+                  <button class="btn" id="btnPhoneCopyUrl">Link kopieren</button>
+                  <button class="btn" id="btnPhoneRegenCode">Neuer Code</button>
+                  <button class="btn" id="btnPhoneFirewall" title="Gibt Port 47821/47822 in der Windows-Firewall frei, falls das Handy nicht verbinden kann">🛡️ Firewall freigeben</button>
+                </div>
+                <div id="phoneEventsLog" style="font-size:11.5px; color:#94a3b8;"></div>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Sync-Funktionen einzeln steuern</strong>
+                <span>Zwischenablage, Datei-Drop, PC-Fernbedienung &amp; Zielordner</span>
+              </div>
+              <div class="btn-row" style="align-items:center; gap:12px;">
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsClip" /> Ablage</label>
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsDrop" /> Datei-Drop</label>
+                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsRemote" /> Fernbedienung</label>
+                <select id="selPsDropTarget" title="Ziel für empfangene Dateien">
+                  <option value="desktop">Ziel: Desktop</option>
+                  <option value="downloads">Ziel: Downloads</option>
+                  <option value="fence">Ziel: Kachel „Smartphone-Drop“</option>
+                </select>
+              </div>
+            </div>
           </div>
-          <div class="wp-cat-bar" id="wpCatBar"></div>
-          <div class="wp-grid" id="wpGalleryGrid"></div>
-          <div id="wpPaginationRow" style="display:none; justify-content:center; align-items:center; gap:12px; margin-top:12px;">
-            <span id="wpPageInfo" style="font-size:12px; color:#94a3b8;">Seite 1</span>
-            <button class="btn btn-primary" id="btnWpLoadMore">➕ Mehr Live-Wallpaper laden</button>
+
+          <!-- Monect / AnyDesk Remote Features Overview Bento -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
+                <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
+              </div>
+              <span class="badge">v2.4 Remote Suite</span>
+            </div>
+            <div class="feature-bento-grid">
+              <div class="feature-bento-tile">
+                <div class="feature-bento-ico">🖥️</div>
+                <strong>Live Remote Desktop</strong>
+                <span>Echtzeit-Bildschirmübertragung mit Touch-Maus, Rechtsklick, Scrollen, Monitor-Wechsel &amp; Tastatureingabe</span>
+              </div>
+              <div class="feature-bento-tile">
+                <div class="feature-bento-ico">📂</div>
+                <strong>PC Datei-Explorer</strong>
+                <span>Durchsuche Laufwerke, Desktop &amp; Downloads direkt vom Handy, lade Dateien herunter oder sende sie an den PC</span>
+              </div>
+              <div class="feature-bento-tile">
+                <div class="feature-bento-ico">📊</div>
+                <strong>Live Task-Manager</strong>
+                <span>Überwache CPU, GPU &amp; RAM-Auslastung in Echtzeit, wechsle offene Fenster oder beende hängende Prozesse</span>
+              </div>
+              <div class="feature-bento-tile">
+                <div class="feature-bento-ico">🛋️</div>
+                <strong>Couch &amp; Media Remote</strong>
+                <span>Per-App-Audiomixer, Lautstärke, Play/Pause, Gaming-Modus, Sleep-Timer, Live-Wallpaper &amp; Power-Aktionen</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- KI-ASSISTENT & STIMME -->
+        <section class="tab-panel" id="tab-ai-assist">
+          <div class="page-header">
+            <div>
+              <h1>KI-Assistent &amp; Neural-Stimme</h1>
+              <p>Intelligenter Desktop-Assistent mit natürlicher deutscher Neural-Stimme, Live-Call-Modus, Screen-Vision &amp; automatischer Icon-Sortierung.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnAiOpenAssist" title="Öffnet den Live-Call & Screen-Vision KI-Assistenten (Alt+A)">📞 Live-Call / Assist</button>
+            </div>
+          </div>
+
+          <!-- KI-Engine & API-Key -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🤖 KI-Engine &amp; Anbieter</strong>
+                <span>Funktioniert 100% lokal (offline) – optional mit eigenem Gemini-, OpenAI- oder OpenRouter-API-Key erweiterbar</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAiEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>KI-Modus &amp; Optionaler API-Key</strong>
+                <span>Ohne Key läuft alles komplett lokal und blitzschnell auf deinem PC</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <select id="selAiProvider">
+                  <option value="local">Lokal (Offline, gratis)</option>
+                  <option value="gemini">Google Gemini API</option>
+                  <option value="openai">OpenAI / Kompatibel</option>
+                  <option value="openrouter">OpenRouter (Alle Modelle)</option>
+                </select>
+                <input class="text-input" id="inpAiKey" type="password" placeholder="Optionaler API-Key…" style="width:200px;" />
+                <button class="btn btn-primary" id="btnAiSaveKey">Speichern</button>
+                <button class="btn" id="btnAiTestKey">✓ Key testen</button>
+              </div>
+            </div>
+            <div id="aiKeyTestStatus" style="display:none; font-size:12px; padding:7px 10px; border-radius:9px;"></div>
+            <div id="aiKeyHelpBox" class="ai-key-help-box"></div>
+          </div>
+
+          <!-- NEW Neural-Stimme Card -->
+          <div class="panel-box panel-neural">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <div class="title-with-badge">
+                  <strong>🗣️ Neural-Stimme (Deutsch · Edge Neural TTS)</strong>
+                  <span class="badge badge-original">Natürlich &amp; Klar</span>
+                </div>
+                <span>Wähle deine bevorzugte deutsche KI-Stimme und Sprechgeschwindigkeit für Live-Call &amp; Sprachausgabe</span>
+              </div>
+              <button class="btn btn-primary" id="btnAiTestVoice">🔊 Stimme testen</button>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Stimme auswählen</strong>
+                <span>Hochwertige Neural-Stimmen (Katja, Conrad, Amala, Killian, Seraphina, Florian u. a.)</span>
+              </div>
+              <select id="selAiTtsVoice" style="min-width:250px;"></select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Sprechgeschwindigkeit</strong>
+                <span>Von ruhig &amp; deutlich (0.80x) bis zügig &amp; dynamisch (1.35x)</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slAiTtsRate" min="0.8" max="1.35" step="0.05" value="1.05" />
+                <span class="slider-val" id="valAiTtsRate">1.05x</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desktop Sorter & Quick Ask -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>✨ Desktop-Sortierer &amp; Schnell-Test</strong>
+                <span>Sortiert unsortierte Desktop-Icons intelligent in passende Kacheln oder beantwortet Direktfragen</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>KI-Desktop-Sortier-Assistent</strong>
+                <span>Analysiert alle noch unsortierten Desktop-Icons und schlägt passende Kacheln vor</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btnAiScanDesktop">✨ Desktop analysieren</button>
+                <button class="btn" id="btnAiApplyPlan" style="display:none;">Plan anwenden</button>
+                <button class="btn" id="btnAiUndoSort" style="display:none;">↩️ Rückgängig</button>
+              </div>
+            </div>
+            <div id="aiSortPreview" class="ai-output-box" style="display:none;"></div>
+
+            <div class="control-row">
+              <input class="text-input" id="inpAiQuickPrompt" placeholder="KI testen (z. B. 240 EUR in USD, 50 GB in MB, oder Frage stellen)…" style="flex:1;" />
+              <button class="btn btn-primary" id="btnAiQuickAsk">Fragen</button>
+            </div>
+            <div id="aiQuickAnswer" class="ai-output-box" style="display:none;"></div>
           </div>
         </section>
 
@@ -594,7 +928,7 @@
         <section class="tab-panel" id="tab-snap-shelf">
           <div class="page-header">
             <div>
-              <h1>Snap-Zonen, Dynamic Shelf & Ordner-Portals</h1>
+              <h1>Snap, Shelf &amp; Ordner-Portals</h1>
               <p>Produktivitäts-Werkzeuge für Multi-Monitor-Fenster, schnelle Datei-Ablage, Live-Ordner-Spiegelung und Screenshot-Hub.</p>
             </div>
             <div class="btn-row">
@@ -684,8 +1018,8 @@
           <div class="panel-box">
             <div class="control-row">
               <div class="control-label">
-                <strong>📸 Screenshot- & NVIDIA-Clip-Hub</strong>
-                <span>Überwacht Windows-Screenshots & NVIDIA ShadowPlay-Ordner für das Screenshot-Hub-Widget</span>
+                <strong>📸 Screenshot- &amp; NVIDIA-Clip-Hub</strong>
+                <span>Überwacht Windows-Screenshots &amp; NVIDIA ShadowPlay-Ordner für das Screenshot-Hub-Widget</span>
               </div>
               <div class="btn-row" style="align-items:center;">
                 <button class="btn" id="btnScrAddDir">+ Ordner</button>
@@ -700,162 +1034,37 @@
           </div>
         </section>
 
-        <!-- SMARTPHONE-SYNC, KI-ASSISTENT & AUDIO-MIXER -->
-        <section class="tab-panel" id="tab-smart-sync">
-          <div class="page-header">
-            <div>
-              <h1>Smartphone-Sync, KI-Assistent & Audio-Mixer</h1>
-              <p>Verbinde dein Handy lokal im WLAN per QR-Code, nutze den modularen KI-Assistenten und steuere den Per-App-Audiomixer.</p>
-            </div>
-          </div>
-
-          <!-- 1. Smartphone-Sync -->
-          <div class="panel-box">
-            <div class="control-row">
-              <div class="control-label">
-                <strong>📱 Smartphone-Sync (Lokales WLAN – inkl. Android-App .apk Download)</strong>
-                <span>QR-Code scannen öffnet die Sync-Seite mit direktem 1-Klick-Download für die DeskPulse Android-APK, Zwischenablage, Datei-Drop & Handy anklingeln</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkPhoneSyncEnabled" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div id="phoneSyncLiveBox" class="qr-panel" style="display:none;">
-              <div class="qr-svg-wrap" id="phoneQrBox"></div>
-              <div class="qr-info">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span class="badge badge-original" id="phoneStatusBadge">Aktiv im WLAN</span>
-                  <span style="font-size:12px; color:#cbd5e1;" id="phoneDevicesLabel">0 Geräte verbunden</span>
-                  <span style="font-size:12px; color:#7dd3fc;" id="phoneBatteryLabel"></span>
-                </div>
-                <div class="qr-url-code" id="phoneSyncUrl"></div>
-                <div class="btn-row">
-                  <button class="btn btn-primary" id="btnPhoneRing">🔔 Handy anklingeln</button>
-                  <button class="btn" id="btnPhoneShareFile">📤 Datei ans Handy</button>
-                  <button class="btn" id="btnPhoneCopyUrl">Link kopieren</button>
-                  <button class="btn" id="btnPhoneRegenCode">Neuer Code</button>
-                  <button class="btn" id="btnPhoneFirewall" title="Gibt Port 47821/47822 in der Windows-Firewall frei, falls das Handy nicht verbinden kann">🛡️ Firewall freigeben</button>
-                </div>
-                <div id="phoneEventsLog" style="font-size:11.5px; color:#94a3b8;"></div>
-              </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Sync-Funktionen einzeln steuern</strong>
-                <span>Zwischenablage, Datei-Drop, PC-Fernbedienung & Benachrichtigungen</span>
-              </div>
-              <div class="btn-row" style="align-items:center; gap:12px;">
-                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsClip" /> Ablage</label>
-                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsDrop" /> Datei-Drop</label>
-                <label style="font-size:12px; display:flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="chkPsRemote" /> Fernbedienung</label>
-                <select id="selPsDropTarget" title="Ziel für empfangene Dateien">
-                  <option value="desktop">Ziel: Desktop</option>
-                  <option value="downloads">Ziel: Downloads</option>
-                  <option value="fence">Ziel: Kachel „Smartphone-Drop“</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <!-- 2. KI-Assistent & Desktop-Sortierer -->
-          <div class="panel-box">
-            <div class="control-row">
-              <div class="control-label">
-                <strong>🤖 Smarte KI-Widgets & Desktop-Sortier-Assistent</strong>
-                <span>Funktioniert 100% lokal (offline) – optional mit eigenem Gemini- oder OpenAI-API-Key erweiterbar</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkAiEnabled" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>KI-Modus & Optionaler API-Key</strong>
-                <span>Ohne Key läuft alles komplett lokal und blitzschnell auf deinem PC</span>
-              </div>
-              <div class="btn-row" style="align-items:center;">
-                <select id="selAiProvider">
-                  <option value="local">Lokal (Offline, gratis)</option>
-                  <option value="gemini">Google Gemini API</option>
-                  <option value="openai">OpenAI / Kompatibel</option>
-                  <option value="openrouter">OpenRouter (Alle Modelle)</option>
-                </select>
-                <input class="text-input" id="inpAiKey" type="password" placeholder="Optionaler API-Key..." style="width:190px;" />
-                <button class="btn btn-primary" id="btnAiSaveKey">Speichern</button>
-                <button class="btn" id="btnAiTestKey">✓ Key testen</button>
-                <button class="btn" id="btnAiOpenAssist" title="Öffnet den Live-Call & Screen-Vision KI-Assistenten (Alt+A)">📞 Live-Call / Assist</button>
-              </div>
-            </div>
-            <div id="aiKeyTestStatus" style="display:none; font-size:12px; padding:7px 10px; border-radius:9px;"></div>
-            <div id="aiKeyHelpBox" style="padding:10px 12px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.24); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:12px; color:#cbd5e1;"></div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>KI-Desktop-Sortier-Assistent</strong>
-                <span>Analysiert alle noch unsortierten Desktop-Icons und schlägt passende Kacheln vor</span>
-              </div>
-              <div class="btn-row">
-                <button class="btn btn-primary" id="btnAiScanDesktop">✨ Desktop analysieren</button>
-                <button class="btn" id="btnAiApplyPlan" style="display:none;">Plan anwenden</button>
-                <button class="btn" id="btnAiUndoSort" style="display:none;">↩️ Rückgängig</button>
-              </div>
-            </div>
-            <div id="aiSortPreview" class="ai-output-box" style="display:none;"></div>
-
-            <div class="control-row">
-              <input class="text-input" id="inpAiQuickPrompt" placeholder="KI testen (z. B. 240 EUR in USD, 50 GB in MB, oder Frage stellen)..." style="flex:1;" />
-              <button class="btn btn-primary" id="btnAiQuickAsk">Fragen</button>
-            </div>
-            <div id="aiQuickAnswer" class="ai-output-box" style="display:none;"></div>
-          </div>
-
-          <!-- 3. Per-App Audio Mixer & Device Switcher -->
-          <div class="panel-box">
-            <div class="control-row">
-              <div class="control-label">
-                <strong>🎚 Per-App-Lautstärkemixer im Kontrollfeld</strong>
-                <span>Steuere Discord, Spotify, Browser & Spiele getrennt direkt im Kontrollfeld (Alt+C)</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkPerAppMixer" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-            <div class="control-row">
-              <div class="control-label">
-                <strong>🔊 1-Klick-Audio-Ausgabegerät-Wechsel</strong>
-                <span>Wechsle blitzschnell zwischen Headset, FxSound, Voicemeeter & Lautsprechern</span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="chkAudioDeviceSwitch" />
-                <span class="switch-slider"></span>
-              </label>
-            </div>
-          </div>
-        </section>
-
         <!-- BACKUPS -->
         <section class="tab-panel" id="tab-backups">
           <div class="page-header">
             <div>
-              <h1>Desktop-Backups & Snapshots</h1>
-              <p>Erstelle jederzeit manuelle Abbilder deines aktuellen Desktops (inkl. Windows-Icon-Positionen, Kacheln, Taskleiste & Design) und lege fest, welches Backup beim Wechsel in den <strong>Original-Windows-Modus</strong> automatisch wiederhergestellt wird.</p>
+              <h1>Desktop-Backups &amp; Snapshots</h1>
+              <p>Erstelle jederzeit manuelle Abbilder deines aktuellen Desktops (inkl. Windows-Icon-Positionen, Kacheln, Taskleiste &amp; Design) und lege fest, welches Backup beim Wechsel in den <strong>Original-Windows-Modus</strong> automatisch wiederhergestellt wird.</p>
+            </div>
+          </div>
+
+          <!-- Quick Windows Icon-Layout Backup (integrated cleanly here) -->
+          <div class="panel-box panel-accent">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🛡️ Schnell-Backup: Windows Desktop-Icon-Positionen</strong>
+                <span id="backupStampText">Speichert deine Windows-Desktop-Icon-Positionen für den Wechsel zurück in den Original-Modus</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btnBackupNow">Jetzt sichern</button>
+                <button class="btn" id="btnRestoreBackup">Backup laden</button>
+              </div>
             </div>
           </div>
 
           <div class="panel-box">
             <div class="control-row">
               <div class="control-label">
-                <strong>Neues Desktop-Backup erstellen</strong>
+                <strong>Neues benanntes Desktop-Backup erstellen</strong>
                 <span>Gib einen Namen ein (z. B. „Gaming-Layout“, „Arbeit“ oder „Vor Aufräumen“)</span>
               </div>
               <div class="btn-row">
-                <input class="text-input" id="backupNameInput" placeholder="Name des Backups..." style="width: 220px;" />
+                <input class="text-input" id="backupNameInput" placeholder="Name des Backups…" style="width: 220px;" />
                 <button class="btn btn-primary" id="btnCreateNamedBackup">+ Backup erstellen</button>
               </div>
             </div>
@@ -865,20 +1074,27 @@
           <div class="dock-pinned-list" id="backupsList"></div>
         </section>
 
-        <!-- SYSTEM & SHORTCUTS -->
+        <!-- EINSTELLUNGEN & SHORTCUTS -->
         <section class="tab-panel" id="tab-system">
           <div class="page-header">
             <div>
-              <h1>System & Shortcuts</h1>
-              <p>Autostart, Kachel-Sperre und globale Tastenkombinationen für schnellen Zugriff.</p>
+              <h1>Einstellungen &amp; Shortcuts</h1>
+              <p>Windows-Integration, Kachel-Verhalten, Per-App-Audiomixer, Autostart und globale Tastenkombinationen.</p>
             </div>
           </div>
 
           <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🪟 Windows-Integration, Kacheln &amp; Autostart</strong>
+                <span>Kontextmenü, Einrasten, Kachel-Sperre und Systemstart-Verhalten</span>
+              </div>
+            </div>
+
             <div class="control-row">
               <div class="control-label">
                 <strong>Desktop-Rechtsklick-Menü („DeskPulse Studio“)</strong>
-                <span>Fügt im Windows-Desktop-Kontextmenü ein Untermenü für Neue Kachel, Clean Desktop & Studio hinzu</span>
+                <span>Fügt im Windows-Desktop-Kontextmenü ein Untermenü für Neue Kachel, Clean Desktop &amp; Studio hinzu</span>
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkDesktopMenu" />
@@ -899,17 +1115,6 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Desktop-Abbild-Backup (Icon-Positionen)</strong>
-                <span id="backupStampText">Speichert deine Windows-Desktop-Icon-Positionen für den Wechsel zurück in den Original-Modus</span>
-              </div>
-              <div class="btn-row">
-                <button class="btn" id="btnBackupNow">Jetzt sichern</button>
-                <button class="btn" id="btnRestoreBackup">Backup laden</button>
-              </div>
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
                 <strong>Raster-Einrasten (16 px Grid)</strong>
                 <span>Rastet Kacheln beim Verschieben und Skalieren sauber im Raster ein</span>
               </div>
@@ -921,7 +1126,7 @@
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Magnetisches Kachel-Andocken & Ausrichten</strong>
+                <strong>Magnetisches Kachel-Andocken &amp; Ausrichten</strong>
                 <span>Dockt Kacheln bündig aneinander an (mit 🔗-Symbol jederzeit wieder lösbar)</span>
               </div>
               <label class="switch">
@@ -962,97 +1167,321 @@
                 <span class="switch-slider"></span>
               </label>
             </div>
+          </div>
 
+          <!-- Per-App Audio Mixer (moved cleanly into System) -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🎚 Audio-Mixer &amp; Ausgabegeräte</strong>
+                <span>Steuere App-Lautstärken &amp; Ausgabegeräte direkt im Kontrollfeld (Alt+C)</span>
+              </div>
+            </div>
             <div class="control-row">
               <div class="control-label">
-                <strong>Shortcut: Desktop Clean (Alle Kacheln aus-/einblenden)</strong>
-                <span>Standard: Alt+D</span>
+                <strong>🎚 Per-App-Lautstärkemixer im Kontrollfeld</strong>
+                <span>Steuere Discord, Spotify, Browser &amp; Spiele getrennt direkt im Kontrollfeld (Alt+C)</span>
               </div>
-              <input class="text-input" id="hkClean" style="width: 140px;" />
+              <label class="switch">
+                <input type="checkbox" id="chkPerAppMixer" />
+                <span class="switch-slider"></span>
+              </label>
             </div>
-
             <div class="control-row">
               <div class="control-label">
-                <strong>Shortcut: Neue Kachel auf Desktop aufziehen</strong>
-                <span>Standard: Alt+N</span>
+                <strong>🔊 1-Klick-Audio-Ausgabegerät-Wechsel</strong>
+                <span>Wechsle blitzschnell zwischen Headset, FxSound, Voicemeeter &amp; Lautsprechern</span>
               </div>
-              <input class="text-input" id="hkDraw" style="width: 140px;" />
+              <label class="switch">
+                <input type="checkbox" id="chkAudioDeviceSwitch" />
+                <span class="switch-slider"></span>
+              </label>
             </div>
+          </div>
 
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Shortcut: Kontrollfeld öffnen</strong>
-                <span>Standard: Alt+C</span>
+          <!-- Global Shortcuts -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>⌨️ Globale Tastenkürzel</strong>
+                <span>Systemweit gültige Shortcuts für sofortigen Zugriff</span>
               </div>
-              <input class="text-input" id="hkCc" style="width: 140px;" />
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Shortcut: Spotlight Schnellsuche öffnen</strong>
-                <span>Standard: Alt+Space</span>
-              </div>
-              <input class="text-input" id="hkSpotlight" style="width: 140px;" />
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Shortcut: Multi-Monitor Fenster-Snap-Zonen</strong>
-                <span>Standard: Alt+Z</span>
-              </div>
-              <input class="text-input" id="hkSnap" style="width: 140px;" />
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Shortcut: Dynamic Shelf (Datei-Ablage)</strong>
-                <span>Standard: Alt+S</span>
-              </div>
-              <input class="text-input" id="hkShelf" style="width: 140px;" />
-            </div>
-
-            <div class="control-row">
-              <div class="control-label">
-                <strong>Shortcut: ✨ KI Computer-Assistent (Taskleiste)</strong>
-                <span>Standard: Alt+A</span>
-              </div>
-              <input class="text-input" id="hkAiAssist" style="width: 140px;" />
-            </div>
-
-            <div class="btn-row" style="justify-content: flex-end;">
               <button class="btn btn-primary" id="btnSaveHotkeys">Shortcuts speichern</button>
             </div>
-          </div>
 
-          <div class="panel-box" style="border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.06);">
             <div class="control-row">
               <div class="control-label">
-                <strong>🔄 Automatische Updates (Desktop-App & Android-App)</strong>
-                <span id="updaterStatusText">Aktuelle Version wird geladen… · Prüft GitHub-Releases & installiert direkt ohne Browser</span>
+                <strong>Desktop Clean (Alle Kacheln aus-/einblenden)</strong>
+                <span>Standard: Alt+D</span>
               </div>
-              <div class="btn-row" style="align-items:center;">
-                <button class="btn" id="btnCheckUpdates">Nach Updates suchen</button>
-                <button class="btn btn-primary" id="btnInstallUpdate" style="display:none;">⬇️ Jetzt updaten & neu starten</button>
-              </div>
+              <input class="text-input" id="hkClean" style="width: 150px;" />
             </div>
-            <div id="updaterProgressWrap" style="display:none; margin-top:6px;">
-              <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7dd3fc; margin-bottom:4px;">
-                <span id="updaterProgressLabel">Lade Update herunter…</span>
-                <span id="updaterProgressPct">0%</span>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Neue Kachel auf Desktop aufziehen</strong>
+                <span>Standard: Alt+N</span>
               </div>
-              <div style="height:6px; border-radius:999px; background:rgba(255,255,255,0.1); overflow:hidden;">
-                <div id="updaterProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, #38bdf8, #818cf8); transition:width .15s;"></div>
+              <input class="text-input" id="hkDraw" style="width: 150px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Kontrollfeld öffnen</strong>
+                <span>Standard: Alt+C</span>
               </div>
+              <input class="text-input" id="hkCc" style="width: 150px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Spotlight Schnellsuche öffnen</strong>
+                <span>Standard: Alt+Space</span>
+              </div>
+              <input class="text-input" id="hkSpotlight" style="width: 150px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Multi-Monitor Fenster-Snap-Zonen</strong>
+                <span>Standard: Alt+Z</span>
+              </div>
+              <input class="text-input" id="hkSnap" style="width: 150px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Dynamic Shelf (Datei-Ablage)</strong>
+                <span>Standard: Alt+S</span>
+              </div>
+              <input class="text-input" id="hkShelf" style="width: 150px;" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>✨ KI Computer-Assistent (Taskleiste)</strong>
+                <span>Standard: Alt+A</span>
+              </div>
+              <input class="text-input" id="hkAiAssist" style="width: 150px;" />
             </div>
           </div>
 
-          <div class="panel-box" style="border-color: rgba(244, 63, 94, 0.35); background: rgba(244, 63, 94, 0.06);">
+          <div class="panel-box panel-danger">
             <div class="control-row">
               <div class="control-label">
                 <strong>DeskPulse Studio vollständig beenden (Kill-Button)</strong>
                 <span>Schließen (✕) minimiert DeskPulse nur sicher in den System-Tray. Nur dieser Kill-Button beendet das Programm komplett und stellt deine Windows-Taskleiste wieder her.</span>
               </div>
               <button class="btn btn-danger" id="btnKillAppSys">☠ DeskPulse komplett beenden</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- CHANGELOG -->
+        <section class="tab-panel" id="tab-changelog">
+          <div class="page-header">
+            <div>
+              <h1>Changelog &amp; Versionsverlauf</h1>
+              <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
+            </div>
+            <span class="badge badge-original">Aktuell: v2.4.0</span>
+          </div>
+
+          <div class="changelog-stack">
+            <article class="changelog-release-card highlight-release">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge emerald">v2.4.0</span>
+                  <strong>Neural-Stimme, Studio-Redesign, Wallpaper-Verlauf &amp; Remote PC Suite</strong>
+                </div>
+                <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🗣️ Deutsche Neural-Stimme (Edge Neural TTS):</strong> Natürliche, menschlich klingende deutsche Stimmen (Katja, Conrad, Amala, Killian u. a.) mit wählbarer Geschwindigkeit und 1-Klick-Stimmtest direkt im KI-Assistenten.</li>
+                <li><strong>✨ StreamPulse-inspiriertes Studio-Redesign:</strong> Aufgeräumte, durchsuchbare Sidebar mit 4 klaren Sektionen, moderne Bento-Karten, Widget-Filter sowie eigene Changelog- und Info-&amp;-Updates-Bereiche.</li>
+                <li><strong>🕒 Immer sichtbarer Live-Wallpaper-Verlauf:</strong> Visuelle 16:9-Vorschauleiste („Zuletzt genutzt“) mit Monitor-Badges, Hover-Videovorschau, Zeitstempel &amp; 1-Klick-Aktivierung – inklusive Fix für den Verlaufs-Crash.</li>
+                <li><strong>🖥️ Monect / AnyDesk Remote-PC-Deck:</strong> Live Remote Desktop mit Touch-Maus &amp; Tastatur, PC Datei-Explorer, Live Task-Manager sowie Couch- &amp; Media-Fernbedienung im lokalen WLAN.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v2.3.0</span>
+                  <strong>KI Live-Call &amp; Screen-Vision, Multi-Monitor Wallpaper &amp; Auto-Updater</strong>
+                </div>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>📞 KI Live-Call &amp; Screen-Vision (Alt+A):</strong> Sprachgesteuerter PC-Assistent mit Live-Bildschirmerkennung und direktem Taskleisten-Button.</li>
+                <li><strong>🖥️ Multi-Monitor Live-Wallpaper &amp; Online-Browser:</strong> Eigene Wallpaper pro Monitor zuweisbar, inklusive MotionBGs HD-Video-Suche und Wallhaven 4K-Bibliothek.</li>
+                <li><strong>🔄 In-App Auto-Updater:</strong> Prüft GitHub-Releases direkt im Studio und installiert Desktop-Updates ohne Browser (Android-APK aktualisiert sich automatisch im WLAN).</li>
+                <li><strong>🛡️ 1-Klick Windows-Firewall-Freigabe:</strong> Automatische Freischaltung der WLAN-Ports 47821 &amp; 47822 für Smartphone-Sync.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v2.2.0</span>
+                  <strong>Animations-Engine, WASAPI Audio-Visualizer &amp; Auto-Themes</strong>
+                </div>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>✨ 16 Animations-Stile:</strong> Spring Glide, Liquid Morph, Glass Bloom, 3D Flip, Cyber Pulse u. v. m. mit einstellbarer Geschwindigkeit und Stagger-Effekten.</li>
+                <li><strong>🎵 Echtzeit WASAPI Audio-Visualizer:</strong> Reagiert live auf System-Audio (Spotify, YouTube, Discord, Spiele) in 4 Stilen direkt auf dem Wallpaper.</li>
+                <li><strong>🌗 Dynamische Auto-Themes &amp; Diashow:</strong> Automatische Akzentfarben-Extraktion aus dem Hintergrund sowie Tag-/Nacht-Theme-Zeitplan.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v2.1.0</span>
+                  <strong>Ordner-Portals, Snap-Zonen, Dynamic Shelf &amp; Audio-Mixer</strong>
+                </div>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>📂 Live-Ordner-Portals &amp; Auto-Sort-Regeln:</strong> Echte Windows-Ordner direkt als Desktop-Kachel spiegeln und neue Dateien automatisch einsortieren (inkl. Rückgängig).</li>
+                <li><strong>🪟 Multi-Monitor Snap-Zonen (Alt+Z) &amp; Dynamic Shelf (Alt+S):</strong> Fenster pixelgenau einrasten und Dateien temporär am Bildschirmrand parken.</li>
+                <li><strong>📸 Screenshot- &amp; NVIDIA-Clip-Hub + Per-App-Audiomixer:</strong> Zentrale Medienübersicht und getrennte App-Lautstärken direkt im Kontrollfeld.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v2.0.0</span>
+                  <strong>14 Premium-Widgets, Smartphone-Sync &amp; Moderne Taskleiste</strong>
+                </div>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🧩 14 Desktop-Widgets:</strong> Uhr, System-Monitor, Wetter, Kalender, Pomodoro, Mediensteuerung, Zwischenablage, Speicher, Ping, Notizen u. v. m.</li>
+                <li><strong>📱 Smartphone-Sync (Lokales WLAN):</strong> QR-Code-Kopplung für Zwischenablage, Datei-Drop und Fernbedienung.</li>
+                <li><strong>🚀 Windows-11-Taskleiste, Kontrollfeld &amp; Desktop-Backups:</strong> Vollständige Shell-Anpassung mit 1-Klick-Rückkehr zum Original-Windows.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- INFO & UPDATES -->
+        <section class="tab-panel" id="tab-info">
+          <div class="info-hero-banner">
+            <div class="info-hero-main">
+              <div class="info-hero-logo"><span></span><span></span><span></span><span></span></div>
+              <div>
+                <div class="title-with-badge">
+                  <h1>DeskPulse Studio</h1>
+                  <span class="version-gradient-badge">v2.4.0</span>
+                </div>
+                <p>Die moderne All-in-One Windows-11-Desktop-Suite für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
+              </div>
+            </div>
+            <div class="capability-pills">
+              <span class="cap-pill">🪟 Win11 Shell</span>
+              <span class="cap-pill">🗣️ Neural Voice</span>
+              <span class="cap-pill">🎬 Multi-Monitor Live-Wallpaper</span>
+              <span class="cap-pill">📱 Remote PC Deck</span>
+              <span class="cap-pill">🔒 100% Lokal</span>
+            </div>
+          </div>
+
+          <!-- 4-Tile Live System-Status Card -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>📊 Live System-Status</strong>
+                <span>Aktueller Zustand aller aktiven DeskPulse-Module auf diesem PC</span>
+              </div>
+            </div>
+            <div class="info-status-grid">
+              <div class="info-status-tile">
+                <span class="info-status-label">Desktop-Kacheln</span>
+                <strong id="infoStatFences">0 aktiv</strong>
+                <small id="infoStatFencesSub">Desktop-Ebene bereit</small>
+              </div>
+              <div class="info-status-tile">
+                <span class="info-status-label">Desktop-Widgets</span>
+                <strong id="infoStatWidgets">0 / 14 aktiv</strong>
+                <small>Frei positionierbar</small>
+              </div>
+              <div class="info-status-tile">
+                <span class="info-status-label">Live-Wallpaper Engine</span>
+                <strong id="infoStatWallpaper">Inaktiv</strong>
+                <small id="infoStatWallpaperSub">Multi-Monitor bereit</small>
+              </div>
+              <div class="info-status-tile">
+                <span class="info-status-label">Smart &amp; Verbindung</span>
+                <strong id="infoStatSmart">Bereit</strong>
+                <small id="infoStatSmartSub">Phone-Sync &amp; KI-Engine</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Step Update Launchpad Card -->
+          <div class="panel-box update-launchpad-card">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>🚀 Update-Launchpad (Desktop-App &amp; Android-APK)</strong>
+                <span id="updaterStatusText">Aktuelle Version wird geladen… · Prüft GitHub-Releases &amp; installiert direkt ohne Browser</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnInfoGitHubReleases">GitHub Releases ↗</button>
+                <button class="btn" id="btnCheckUpdates">Nach Updates suchen</button>
+                <button class="btn btn-primary" id="btnInstallUpdate" style="display:none;">⬇️ Jetzt updaten &amp; neu starten</button>
+              </div>
+            </div>
+
+            <div class="update-steps-grid">
+              <div class="update-step">
+                <span class="update-step-num">1</span>
+                <div>
+                  <strong>Release prüfen</strong>
+                  <span>Fragt automatisch das neueste GitHub-Release für Windows &amp; Android ab</span>
+                </div>
+              </div>
+              <div class="update-step">
+                <span class="update-step-num">2</span>
+                <div>
+                  <strong>Direkt herunterladen</strong>
+                  <span>Lädt den verifizierten Installer im Hintergrund ohne Browser-Umweg</span>
+                </div>
+              </div>
+              <div class="update-step">
+                <span class="update-step-num">3</span>
+                <div>
+                  <strong>Nahtlos installieren</strong>
+                  <span>Startet das Update und behält alle deine Kacheln, Themes &amp; Backups</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="updaterProgressWrap" style="display:none; margin-top:4px;">
+              <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7dd3fc; margin-bottom:5px;">
+                <span id="updaterProgressLabel">Lade Update herunter…</span>
+                <span id="updaterProgressPct">0%</span>
+              </div>
+              <div style="height:7px; border-radius:999px; background:rgba(255,255,255,0.1); overflow:hidden;">
+                <div id="updaterProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, #38bdf8, #818cf8); transition:width .15s;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Shortcuts Overview -->
+          <div class="panel-box">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <strong>⌨️ Tastenkürzel-Übersicht</strong>
+                <span>Anpassbar unter „Einstellungen &amp; Shortcuts“</span>
+              </div>
+            </div>
+            <div class="info-shortcuts-grid">
+              <div class="info-hk-row"><span>Neue Desktop-Kachel aufziehen</span><kbd id="infoHkDraw">Alt+N</kbd></div>
+              <div class="info-hk-row"><span>Desktop Clean (Kacheln ein-/ausblenden)</span><kbd id="infoHkClean">Alt+D</kbd></div>
+              <div class="info-hk-row"><span>Kontrollfeld &amp; Audio-Mixer</span><kbd id="infoHkCc">Alt+C</kbd></div>
+              <div class="info-hk-row"><span>Spotlight Schnellsuche</span><kbd id="infoHkSpotlight">Alt+Space</kbd></div>
+              <div class="info-hk-row"><span>Multi-Monitor Snap-Zonen</span><kbd id="infoHkSnap">Alt+Z</kbd></div>
+              <div class="info-hk-row"><span>Dynamic Shelf Datei-Ablage</span><kbd id="infoHkShelf">Alt+S</kbd></div>
+              <div class="info-hk-row"><span>✨ KI Live-Call &amp; Computer-Assist</span><kbd id="infoHkAiAssist">Alt+A</kbd></div>
             </div>
           </div>
         </section>

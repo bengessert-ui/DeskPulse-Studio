@@ -1,7 +1,9 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { PhoneSyncServer } = require('./phone-sync');
+const { NEURAL_VOICES, synthesizeSpeech } = require('./tts-engine');
 const {
   WALLPAPER_CATEGORIES,
   getWallpaperCatalog,
@@ -301,8 +303,43 @@ function createModulesManager(ctx) {
         }
         return { ok: false };
       },
+      onGetMonitors: () => {
+        return {
+          monitors: getSortedDisplays().map((d) => {
+            const phys = screen.dipToScreenRect(null, d.bounds);
+            return {
+              id: String(d.id),
+              index: d.index,
+              label: d.label,
+              posLabel: d.posLabel,
+              isPrimary: d.isPrimary,
+              width: d.bounds.width,
+              height: d.bounds.height,
+              physWidth: Math.round(phys.width),
+              physHeight: Math.round(phys.height),
+              scaleFactor: d.scaleFactor || 1
+            };
+          })
+        };
+      },
       onMouseInput: (payload) => {
         const p = payload || {};
+        const resolveDisplay = (dispId) => {
+          const sorted = getSortedDisplays();
+          if (dispId) {
+            const match = sorted.find((d) => String(d.id) === String(dispId) || String(d.index) === String(dispId));
+            if (match) return match;
+          }
+          return sorted.find((d) => d.isPrimary) || sorted[0] || screen.getPrimaryDisplay();
+        };
+        const toAbs = (xr, yr, dispId) => {
+          const target = resolveDisplay(dispId);
+          const phys = screen.dipToScreenRect(null, target.bounds);
+          return {
+            ax: Math.round(phys.x + Math.max(0, Math.min(1, Number(xr) || 0)) * phys.width),
+            ay: Math.round(phys.y + Math.max(0, Math.min(1, Number(yr) || 0)) * phys.height)
+          };
+        };
         if (p.action === 'move') {
           const dx = Math.max(-400, Math.min(400, Math.round(Number(p.dx) || 0)));
           const dy = Math.max(-400, Math.min(400, Math.round(Number(p.dy) || 0)));
@@ -310,18 +347,30 @@ function createModulesManager(ctx) {
         } else if (p.action === 'click') {
           const btn = ['left', 'right', 'middle', 'double'].includes(p.button) ? p.button : 'left';
           sendRemoteInputLine(`CLICK ${btn}`);
+        } else if (p.action === 'down' || p.action === 'up') {
+          const btn = ['left', 'right', 'middle'].includes(p.button) ? p.button : 'left';
+          sendRemoteInputLine(`${p.action === 'down' ? 'MOUSEDOWN' : 'MOUSEUP'} ${btn}`);
         } else if (p.action === 'abs-click') {
-          const xr = Math.max(0, Math.min(1, Number(p.xRatio) || 0));
-          const yr = Math.max(0, Math.min(1, Number(p.yRatio) || 0));
-          const btn = ['left', 'right', 'double'].includes(p.button) ? p.button : 'left';
-          const prim = screen.getPrimaryDisplay();
-          const phys = screen.dipToScreenRect(null, prim.bounds);
-          const ax = Math.round(phys.x + xr * phys.width);
-          const ay = Math.round(phys.y + yr * phys.height);
+          const { ax, ay } = toAbs(p.xRatio, p.yRatio, p.displayId);
+          const btn = ['left', 'right', 'middle', 'double'].includes(p.button) ? p.button : 'left';
           sendRemoteInputLine(`ABSCLICK ${ax} ${ay} ${btn}`);
+        } else if (p.action === 'abs-move') {
+          const { ax, ay } = toAbs(p.xRatio, p.yRatio, p.displayId);
+          sendRemoteInputLine(`ABSMOVE ${ax} ${ay}`);
+        } else if (p.action === 'abs-down' || p.action === 'abs-up') {
+          const { ax, ay } = toAbs(p.xRatio, p.yRatio, p.displayId);
+          const btn = ['left', 'right', 'middle'].includes(p.button) ? p.button : 'left';
+          sendRemoteInputLine(`${p.action === 'abs-down' ? 'ABSDOWN' : 'ABSUP'} ${ax} ${ay} ${btn}`);
+        } else if (p.action === 'abs-scroll') {
+          const { ax, ay } = toAbs(p.xRatio, p.yRatio, p.displayId);
+          const delta = Math.max(-1200, Math.min(1200, Math.round(Number(p.delta) || 0)));
+          if (delta !== 0) sendRemoteInputLine(`ABSSCROLL ${ax} ${ay} ${delta}`);
         } else if (p.action === 'scroll') {
           const delta = Math.max(-1200, Math.min(1200, Math.round(Number(p.delta) || 0)));
           if (delta !== 0) sendRemoteInputLine(`SCROLL ${delta}`);
+        } else if (p.action === 'hscroll') {
+          const delta = Math.max(-1200, Math.min(1200, Math.round(Number(p.delta) || 0)));
+          if (delta !== 0) sendRemoteInputLine(`HSCROLL ${delta}`);
         }
       },
       onKeyboardInput: (payload) => {
@@ -330,25 +379,260 @@ function createModulesManager(ctx) {
           const b64 = Buffer.from(p.text.slice(0, 400), 'utf8').toString('base64');
           sendRemoteInputLine(`TEXTB64 ${b64}`);
         } else if (typeof p.key === 'string' && p.key.trim()) {
-          const safeKey = p.key.trim().toLowerCase().replace(/[^a-z0-9+_]/g, '');
+          const safeKey = p.key.trim().toLowerCase().replace(/[^a-z0-9+._-]/g, '');
           if (safeKey) sendRemoteInputLine(`KEY ${safeKey}`);
         }
       },
-      onScreenPreview: async () => {
+      onScreenPreview: async (opts = {}) => {
         if (!desktopCapturer) return null;
         try {
+          const sorted = getSortedDisplays();
+          const dispId = opts && opts.displayId ? String(opts.displayId) : '';
+          const target = (dispId && sorted.find((d) => String(d.id) === dispId || String(d.index) === dispId))
+            || sorted.find((d) => d.isPrimary)
+            || sorted[0]
+            || screen.getPrimaryDisplay();
+          const width = Math.max(640, Math.min(1920, Math.round(Number(opts && opts.width) || 960)));
+          const quality = Math.max(35, Math.min(90, Math.round(Number(opts && opts.quality) || 65)));
+          const aspect = (target && target.bounds && target.bounds.width > 0)
+            ? (target.bounds.height / target.bounds.width)
+            : (9 / 16);
+          const height = Math.max(360, Math.min(1440, Math.round(width * aspect)));
           const sources = await desktopCapturer.getSources({
             types: ['screen'],
-            thumbnailSize: { width: 854, height: 480 }
+            thumbnailSize: { width, height }
           });
           if (!sources || !sources.length) return null;
-          const primaryId = String(screen.getPrimaryDisplay().id);
-          const src = sources.find((s) => String(s.display_id) === primaryId) || sources[0];
+          const targetId = String(target.id);
+          const src = sources.find((s) => String(s.display_id) === targetId)
+            || sources[Math.max(0, (target.index || 1) - 1)]
+            || sources[0];
           if (!src || !src.thumbnail || src.thumbnail.isEmpty()) return null;
-          return src.thumbnail.toJPEG(68);
+          return src.thumbnail.toJPEG(quality);
         } catch {
           return null;
         }
+      },
+      onFsRoots: () => {
+        const quickDefs = [
+          { id: 'desktop', label: 'Desktop', icon: '🖥️', key: 'desktop' },
+          { id: 'downloads', label: 'Downloads', icon: '⬇️', key: 'downloads' },
+          { id: 'documents', label: 'Dokumente', icon: '📄', key: 'documents' },
+          { id: 'pictures', label: 'Bilder', icon: '🖼️', key: 'pictures' },
+          { id: 'videos', label: 'Videos', icon: '🎬', key: 'videos' },
+          { id: 'music', label: 'Musik', icon: '🎵', key: 'music' },
+          { id: 'home', label: 'Benutzer', icon: '🏠', key: 'home' }
+        ];
+        const quick = [];
+        for (const q of quickDefs) {
+          try {
+            const p = app.getPath(q.key);
+            if (p && fs.existsSync(p)) quick.push({ id: q.id, label: q.label, icon: q.icon, path: p });
+          } catch {}
+        }
+        const drives = [];
+        for (let c = 65; c <= 90; c++) {
+          const letter = String.fromCharCode(c);
+          const rootPath = `${letter}:\\`;
+          try {
+            if (!fs.existsSync(rootPath)) continue;
+            let freeGb = 0;
+            let totalGb = 0;
+            let usedPercent = 0;
+            if (typeof fs.statfsSync === 'function') {
+              const st = fs.statfsSync(rootPath);
+              const bsize = Number(st.bsize || 4096);
+              const total = Number(st.blocks || 0) * bsize;
+              const free = Number(st.bavail || st.bfree || 0) * bsize;
+              totalGb = Math.round((total / (1024 ** 3)) * 10) / 10;
+              freeGb = Math.round((free / (1024 ** 3)) * 10) / 10;
+              usedPercent = total > 0 ? Math.round(((total - free) / total) * 100) : 0;
+            }
+            drives.push({ drive: `${letter}:`, path: rootPath, freeGb, totalGb, usedPercent });
+          } catch {}
+        }
+        return { quick, drives };
+      },
+      onFsList: async (dirPath, opts = {}) => {
+        const resolved = path.resolve(String(dirPath || app.getPath('home')));
+        const stat = fs.statSync(resolved);
+        if (!stat.isDirectory()) throw new Error('Kein Ordner.');
+        const showHidden = Boolean(opts && opts.showHidden);
+        const q = String((opts && opts.q) || '').trim().toLowerCase();
+        const sortBy = String((opts && opts.sort) || 'name').toLowerCase();
+
+        const categorize = (isDir, ext) => {
+          if (isDir) return 'folder';
+          if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg'].includes(ext)) return 'image';
+          if (['.mp4', '.mkv', '.webm', '.mov', '.avi'].includes(ext)) return 'video';
+          if (['.mp3', '.wav', '.flac', '.ogg', '.m4a'].includes(ext)) return 'audio';
+          if (ext === '.pdf') return 'pdf';
+          if (['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.md', '.rtf'].includes(ext)) return 'doc';
+          if (['.zip', '.7z', '.rar', '.tar', '.gz'].includes(ext)) return 'archive';
+          if (['.js', '.ts', '.py', '.json', '.html', '.css', '.ps1', '.java', '.cpp', '.c', '.cs'].includes(ext)) return 'code';
+          if (['.exe', '.msi', '.lnk', '.bat', '.cmd', '.apk'].includes(ext)) return 'app';
+          return 'file';
+        };
+
+        const dirents = await fs.promises.readdir(resolved, { withFileTypes: true });
+        const entries = [];
+        for (const d of dirents) {
+          const name = d.name;
+          if (!showHidden && (name.startsWith('.') || name.startsWith('$') || name === 'System Volume Information' || name === 'desktop.ini' || name === 'Thumbs.db')) {
+            continue;
+          }
+          if (q && !name.toLowerCase().includes(q)) continue;
+          const full = path.join(resolved, name);
+          let isDir = d.isDirectory();
+          let size = 0;
+          let mtimeMs = 0;
+          try {
+            const st = fs.statSync(full);
+            isDir = st.isDirectory();
+            size = isDir ? 0 : st.size;
+            mtimeMs = st.mtimeMs || 0;
+          } catch {
+            continue;
+          }
+          const ext = isDir ? '' : path.extname(name).toLowerCase();
+          entries.push({ name, path: full, isDir, size, mtimeMs, ext, category: categorize(isDir, ext) });
+        }
+
+        entries.sort((a, b) => {
+          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+          if (sortBy === 'date') return (b.mtimeMs || 0) - (a.mtimeMs || 0);
+          if (sortBy === 'size') return (b.size || 0) - (a.size || 0);
+          return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+        });
+
+        const parsed = path.parse(resolved);
+        const parentPath = parsed.root && parsed.root.toLowerCase() === resolved.toLowerCase() ? null : path.dirname(resolved);
+        const breadcrumbs = [];
+        if (parsed.root) {
+          breadcrumbs.push({ name: parsed.root.replace(/\\$/, ''), path: parsed.root });
+          const rest = resolved.slice(parsed.root.length).split(/[\\/]+/).filter(Boolean);
+          let acc = parsed.root;
+          for (const seg of rest) {
+            acc = path.join(acc, seg);
+            breadcrumbs.push({ name: seg, path: acc });
+          }
+        }
+        const totalCount = entries.length;
+        return {
+          path: resolved,
+          parentPath,
+          breadcrumbs,
+          totalCount,
+          truncated: totalCount > 450,
+          items: entries.slice(0, 450)
+        };
+      },
+      onFsResolveFile: (filePath) => {
+        const resolved = path.resolve(String(filePath || ''));
+        if (!fs.existsSync(resolved)) return { ok: false, error: 'Datei nicht gefunden.' };
+        const st = fs.statSync(resolved);
+        if (!st.isFile()) return { ok: false, error: 'Nur reguläre Dateien können geladen werden.' };
+        return { ok: true, filePath: resolved, name: path.basename(resolved), size: st.size };
+      },
+      onFsOpenOnPc: async (filePath, opts = {}) => {
+        const resolved = path.resolve(String(filePath || ''));
+        if (!fs.existsSync(resolved)) return { ok: false, error: 'Pfad nicht gefunden.' };
+        if (opts && opts.reveal) {
+          shell.showItemInFolder(resolved);
+          return { ok: true };
+        }
+        const err = await shell.openPath(resolved);
+        return { ok: !err, error: err || '' };
+      },
+      onGetTasks: async (opts = {}) => {
+        const sortBy = String((opts && opts.sort) || 'cpu').toLowerCase();
+        const limit = Math.max(10, Math.min(120, Number(opts && opts.limit) || 50));
+        const q = String((opts && opts.q) || '').trim().toLowerCase();
+        const cpuCores = Math.max(1, os.cpus().length || 4);
+        const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));
+        const usedMemMb = Math.round((os.totalmem() - os.freemem()) / (1024 * 1024));
+        const protectedSet = new Set(['system', 'idle', 'registry', 'smss', 'csrss', 'wininit', 'services', 'lsass', 'winlogon', 'dwm', 'svchost', 'memory compression', 'fontdrvhost']);
+        if (!global.__dpPrevProcCpu) global.__dpPrevProcCpu = new Map();
+        const prevMap = global.__dpPrevProcCpu;
+
+        const psCmd = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Process | ForEach-Object { [PSCustomObject]@{ pid=$_.Id; name=$_.ProcessName; ram=[math]::Round($_.WorkingSet64/1MB,1); cpu=if($null -ne $_.CPU){[math]::Round($_.CPU,3)}else{0}; hwnd=[int64]$_.MainWindowHandle; title=$_.MainWindowTitle } } | ConvertTo-Json -Compress";
+        const rawList = await new Promise((resolve) => {
+          execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd], { windowsHide: true, timeout: 7000, maxBuffer: 6 * 1024 * 1024 }, (err, stdout) => {
+            if (err || !stdout) return resolve([]);
+            try {
+              const parsed = JSON.parse(String(stdout).trim());
+              resolve(Array.isArray(parsed) ? parsed : [parsed]);
+            } catch {
+              resolve([]);
+            }
+          });
+        });
+
+        const now = Date.now();
+        const nextMap = new Map();
+        const procs = [];
+        for (const p of rawList) {
+          const pid = Number(p.pid) || 0;
+          const name = String(p.name || '');
+          const title = String(p.title || '');
+          const ramMb = Number(p.ram) || 0;
+          const cpuSec = Number(p.cpu) || 0;
+          const hwnd = Number(p.hwnd) || 0;
+          let cpuPercent = 0;
+          const prev = prevMap.get(pid);
+          if (prev && now > prev.ts && cpuSec >= prev.cpuSec) {
+            const dtSec = (now - prev.ts) / 1000;
+            cpuPercent = Math.round(Math.max(0, Math.min(100, ((cpuSec - prev.cpuSec) / (dtSec * cpuCores)) * 100)) * 10) / 10;
+          }
+          nextMap.set(pid, { cpuSec, ts: now });
+          if (q && !name.toLowerCase().includes(q) && !title.toLowerCase().includes(q)) continue;
+          const isProtected = pid <= 4 || pid === process.pid || protectedSet.has(name.toLowerCase());
+          procs.push({ pid, name, title, hwnd, ramMb, cpuPercent, hasWindow: hwnd > 0, isProtected });
+        }
+        global.__dpPrevProcCpu = nextMap;
+
+        procs.sort((a, b) => {
+          if (sortBy === 'ram') return (b.ramMb - a.ramMb) || (b.cpuPercent - a.cpuPercent);
+          if (sortBy === 'name') return a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });
+          return (b.cpuPercent - a.cpuPercent) || (b.ramMb - a.ramMb);
+        });
+        return { cpuCores, totalMemMb, usedMemMb, processes: procs.slice(0, limit) };
+      },
+      onKillTask: async (pid, opts = {}) => {
+        const n = Math.round(Number(pid) || 0);
+        if (n <= 4 || n === process.pid) return { ok: false, error: 'Systemprozess geschützt.' };
+        const args = ['/PID', String(n), '/T'];
+        if (opts && opts.force !== false) args.push('/F');
+        return new Promise((resolve) => {
+          execFile('taskkill.exe', args, { windowsHide: true, timeout: 6000 }, (err) => {
+            if (!err) return resolve({ ok: true });
+            try { process.kill(n); resolve({ ok: true }); } catch (e) { resolve({ ok: false, error: e.message || err.message }); }
+          });
+        });
+      },
+      onFocusTask: async ({ pid, hwnd } = {}) => {
+        const h = Number(hwnd) || 0;
+        if (h > 0) {
+          const reqId = nextAppBarReqId();
+          const rpc = await sendAppBarRpc(`FOCUS ${reqId} ${h}`, reqId, 1200);
+          if (rpc && rpc.ok) return { ok: true };
+          if (typeof focusAppWindow === 'function') {
+            await focusAppWindow(h).catch(() => {});
+            return { ok: true };
+          }
+        }
+        const n = Math.round(Number(pid) || 0);
+        if (n > 4) {
+          sendRemoteInputLine(`FOCUSPID ${n}`);
+          return { ok: true };
+        }
+        return { ok: false };
+      },
+      onOpenUrl: async (url) => {
+        const clean = String(url || '').trim().slice(0, 2048);
+        if (!/^https?:\/\//i.test(clean)) return { ok: false, error: 'Nur http/https URLs erlaubt.' };
+        await shell.openExternal(clean);
+        return { ok: true };
       },
       onPowerAction: async (action) => {
         if (action === 'lock') return runSystemAction('lock').catch(() => {});
@@ -1645,6 +1929,15 @@ function createModulesManager(ctx) {
       return testAiConnection(merged);
     });
 
+    ipcMain.handle('ai:tts-voices', () => NEURAL_VOICES);
+
+    ipcMain.handle('ai:tts-speak', async (_e, text, opts = {}) => {
+      const s = store.state.settings || {};
+      const voiceId = (opts && opts.voiceId) || s.aiTtsVoice || 'auto';
+      const rate = typeof (opts && opts.rate) === 'number' ? opts.rate : (typeof s.aiTtsRate === 'number' ? s.aiTtsRate : 1.04);
+      return synthesizeSpeech({ text, voiceId, rate, settings: s });
+    });
+
     ipcMain.handle('ai:voice-listen', (_e, timeoutSec = 9) => {
       return new Promise((resolve) => {
         if (voiceProc) {
@@ -1774,8 +2067,8 @@ function createModulesManager(ctx) {
     // 2C. Seamless In-App Auto-Updater (Desktop & Android)
     ipcMain.handle('updater:version', () => ({
       version: app.getVersion(),
-      androidApkVersion: '2.3.0',
-      androidVersionCode: 4
+      androidApkVersion: '2.4.0',
+      androidVersionCode: 5
     }));
     ipcMain.handle('updater:check', async () => {
       return checkForUpdates(app.getVersion());

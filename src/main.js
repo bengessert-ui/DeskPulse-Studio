@@ -2854,7 +2854,7 @@ function setupIpc() {
       'snapToGrid', 'snapToFences', 'gridSize', 'dockAlign', 'startMenuAlign',
       'phoneSyncEnabled', 'phoneSyncPort', 'phoneSyncToken', 'phoneSyncClipboard',
       'phoneSyncFileDrop', 'phoneSyncRemoteControl', 'phoneSyncNotifications', 'phoneSyncDropTarget',
-      'aiEnabled', 'aiProvider', 'aiApiKey', 'aiEndpoint', 'aiModel', 'aiContextSuggestions', 'aiScreenVisionDefault',
+      'aiEnabled', 'aiProvider', 'aiApiKey', 'aiEndpoint', 'aiModel', 'aiContextSuggestions', 'aiScreenVisionDefault', 'aiTtsVoice', 'aiTtsRate',
       'liveWallpaperEnabled', 'liveWallpaperId', 'liveWallpaperMonitor', 'liveWallpaperSelectedMonitors',
       'liveWallpaperPerMonitorMap', 'liveWallpaperPerIndexMap', 'liveWallpaperPauseFullscreen',
       'liveWallpaperDim', 'audioVisualizerEnabled', 'audioVisualizerStyle', 'audioVisualizerOpacity',

@@ -120,10 +120,12 @@ contextBridge.exposeInMainWorld('deskpulse', {
   phoneSyncPushClipboard: (text) => ipcRenderer.invoke('phone-sync:push-clipboard', text),
   phoneSyncAllowFirewall: () => ipcRenderer.invoke('phone-sync:allow-firewall'),
 
-  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Sprachsteuerung, Vision & Live-Call)
+  // 2. Smarte KI-Widgets & Sortier-Assistent (inkl. Neural-Stimme, Vision & Live-Call)
   aiAsk: (prompt, extraContext) => ipcRenderer.invoke('ai:ask', prompt, extraContext),
   aiTestConnection: (overrideSettings) => ipcRenderer.invoke('ai:test-connection', overrideSettings),
   aiVoiceListen: (timeoutSec) => ipcRenderer.invoke('ai:voice-listen', timeoutSec),
+  aiTtsVoices: () => ipcRenderer.invoke('ai:tts-voices'),
+  aiTtsSpeak: (text, opts) => ipcRenderer.invoke('ai:tts-speak', text, opts),
   aiClassifyDesktop: () => ipcRenderer.invoke('ai:classify-desktop'),
   aiApplySortPlan: (assignments) => ipcRenderer.invoke('ai:apply-sort-plan', assignments),
   aiCanUndoSort: () => ipcRenderer.invoke('ai:can-undo-sort'),

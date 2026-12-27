@@ -1347,6 +1347,8 @@
     let aiVoiceError = '';
     let aiTtsEnabled = false;
     let aiSpeaking = false;
+    let aiTtsAudio = null;
+    let aiTtsToken = 0;
     let aiLastAnswer = null;
     let aiSortPlan = null;
     let aiSortAppliedCount = null;
@@ -2684,6 +2686,16 @@
     }
 
     function stopAiSpeech() {
+      aiTtsToken += 1;
+      if (aiTtsAudio) {
+        try {
+          aiTtsAudio.onended = null;
+          aiTtsAudio.onerror = null;
+          aiTtsAudio.pause();
+          aiTtsAudio.src = '';
+        } catch {}
+        aiTtsAudio = null;
+      }
       try {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
       } catch {}
@@ -2691,35 +2703,96 @@
       updateAiVoiceControls();
     }
 
-    function speakAiAnswer(rawText) {
-      if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+    async function speakAiAnswer(rawText) {
       const clean = stripMarkdownForSpeech(rawText);
       if (!clean) return;
+
+      stopAiSpeech();
+      const myToken = ++aiTtsToken;
+      aiSpeaking = true;
+      updateAiVoiceControls();
+
+      const ttsRate = (currentState && currentState.settings && Number.isFinite(Number(currentState.settings.aiTtsRate)))
+        ? Math.max(0.7, Math.min(1.5, Number(currentState.settings.aiTtsRate)))
+        : 1.0;
+
+      // Primary: Neural TTS (Gemini HD / Microsoft Edge Neural)
+      if (window.deskpulse && typeof window.deskpulse.aiTtsSpeak === 'function') {
+        try {
+          const res = await window.deskpulse.aiTtsSpeak(clean);
+          if (myToken !== aiTtsToken) return;
+
+          if (res && res.ok && res.audioBase64 && res.mimeType) {
+            const audio = new Audio(`data:${res.mimeType};base64,${res.audioBase64}`);
+            if (res.engine === 'gemini' && Math.abs(ttsRate - 1.0) > 0.01) {
+              audio.playbackRate = ttsRate;
+            }
+            aiTtsAudio = audio;
+
+            const finish = () => {
+              if (aiTtsAudio === audio) {
+                try {
+                  audio.onended = null;
+                  audio.onerror = null;
+                  audio.pause();
+                  audio.src = '';
+                } catch {}
+                aiTtsAudio = null;
+              }
+              if (myToken === aiTtsToken) {
+                aiSpeaking = false;
+                updateAiVoiceControls();
+              }
+            };
+
+            audio.onended = finish;
+            audio.onerror = finish;
+
+            const playPromise = audio.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+              playPromise.catch(finish);
+            }
+            return;
+          }
+        } catch {}
+      }
+
+      // Offline fallback ONLY if Neural TTS failed
+      if (myToken !== aiTtsToken) return;
+      if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+        aiSpeaking = false;
+        updateAiVoiceControls();
+        return;
+      }
+
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(clean);
         utter.lang = 'de-DE';
-        utter.rate = 1.04;
+        utter.rate = ttsRate || 1.04;
         const deVoice = pickGermanVoice();
         if (deVoice) utter.voice = deVoice;
         utter.onstart = () => {
+          if (myToken !== aiTtsToken) return;
           aiSpeaking = true;
           updateAiVoiceControls();
         };
         utter.onend = () => {
+          if (myToken !== aiTtsToken) return;
           aiSpeaking = false;
           updateAiVoiceControls();
         };
         utter.onerror = () => {
+          if (myToken !== aiTtsToken) return;
           aiSpeaking = false;
           updateAiVoiceControls();
         };
-        aiSpeaking = true;
-        updateAiVoiceControls();
         window.speechSynthesis.speak(utter);
       } catch {
-        aiSpeaking = false;
-        updateAiVoiceControls();
+        if (myToken === aiTtsToken) {
+          aiSpeaking = false;
+          updateAiVoiceControls();
+        }
       }
     }
 

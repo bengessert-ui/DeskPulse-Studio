@@ -11,21 +11,84 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
 }
 
-// Navigation
+// Navigation & Tab Aliases
+const TAB_ALIASES = {
+  'smart-sync': 'phone-sync',
+  ai: 'ai-assist',
+  updates: 'info'
+};
+
 function switchTab(tabId) {
+  const resolved = TAB_ALIASES[tabId] || tabId || 'dashboard';
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tabId);
+    btn.classList.toggle('active', btn.dataset.tab === resolved);
   });
   document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('active', panel.id === `tab-${tabId}`);
+    panel.classList.toggle('active', panel.id === `tab-${resolved}`);
   });
-  if (tabId === 'wallpaper') loadWallpaperCatalog();
-  if (tabId === 'snap-shelf') loadSnapAndPortalData();
-  if (tabId === 'smart-sync') loadPhoneSyncStatus();
+  if (resolved === 'wallpaper') loadWallpaperCatalog();
+  if (resolved === 'snap-shelf') loadSnapAndPortalData();
+  if (resolved === 'phone-sync') loadPhoneSyncStatus();
+  if (resolved === 'ai-assist') {
+    loadAiTtsVoices();
+    refreshUndoSortButtons();
+  }
+  if (resolved === 'info') {
+    initUpdaterInfo();
+    if (appState) updateInfoPanelStatus(appState);
+  }
 }
 
 document.querySelectorAll('.nav-item').forEach((btn) => {
   btn.onclick = () => switchTab(btn.dataset.tab);
+});
+
+// Sticky Sidebar Live Search
+const sidebarFindInput = document.getElementById('sidebarFindInput');
+const btnSidebarSearchClear = document.getElementById('btnSidebarSearchClear');
+const sidebarEmptyHint = document.getElementById('sidebarEmptyHint');
+
+function filterSidebarNav(rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (btnSidebarSearchClear) {
+    btnSidebarSearchClear.style.display = q ? 'flex' : 'none';
+  }
+  let totalVisible = 0;
+  document.querySelectorAll('.sidebar-nav .nav-group').forEach((group) => {
+    let groupVisible = 0;
+    group.querySelectorAll('.nav-item').forEach((item) => {
+      const text = (item.textContent || '').toLowerCase();
+      const kw = (item.dataset.keywords || '').toLowerCase();
+      const match = !q || text.includes(q) || kw.includes(q);
+      item.style.display = match ? 'flex' : 'none';
+      if (match) groupVisible += 1;
+    });
+    group.style.display = groupVisible > 0 ? 'flex' : 'none';
+    totalVisible += groupVisible;
+  });
+  if (sidebarEmptyHint) {
+    sidebarEmptyHint.style.display = totalVisible === 0 ? 'block' : 'none';
+  }
+}
+
+sidebarFindInput?.addEventListener('input', (e) => filterSidebarNav(e.target.value));
+sidebarFindInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    sidebarFindInput.value = '';
+    filterSidebarNav('');
+  } else if (e.key === 'Enter') {
+    const firstMatch = document.querySelector('.sidebar-nav .nav-item:not([style*="display: none"])');
+    if (firstMatch && firstMatch.dataset.tab) {
+      switchTab(firstMatch.dataset.tab);
+    }
+  }
+});
+btnSidebarSearchClear?.addEventListener('click', () => {
+  if (sidebarFindInput) {
+    sidebarFindInput.value = '';
+    sidebarFindInput.focus();
+  }
+  filterSidebarNav('');
 });
 
 // Window controls (Close ALWAYS minimizes to System Tray; only explicit Kill button exits app)
@@ -582,6 +645,18 @@ const WIDGET_ICONS = {
   'screenshot-hub': '📸'
 };
 
+let widgetFilterMode = 'all'; // 'all' | 'active' | 'inactive'
+
+document.querySelectorAll('#widgetFilterBar .wp-cat-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    widgetFilterMode = btn.dataset.wfilter || 'all';
+    document.querySelectorAll('#widgetFilterBar .wp-cat-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wfilter === widgetFilterMode);
+    });
+    if (appState) renderWidgetsList(appState);
+  });
+});
+
 function renderWidgetsList(state) {
   const list = document.getElementById('widgetsList');
   if (!list) return;
@@ -589,10 +664,38 @@ function renderWidgetsList(state) {
   if (document.activeElement && list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
     return;
   }
+
+  const allWidgets = state.widgets || [];
+  const activeCount = allWidgets.filter((w) => w.enabled).length;
+  const inactiveCount = allWidgets.length - activeCount;
+
+  const btnAll = document.getElementById('btnWidgetFilterAll');
+  const btnAct = document.getElementById('btnWidgetFilterActive');
+  const btnInact = document.getElementById('btnWidgetFilterInactive');
+  if (btnAll) btnAll.textContent = `Alle (${allWidgets.length})`;
+  if (btnAct) btnAct.textContent = `Aktiv (${activeCount})`;
+  if (btnInact) btnInact.textContent = `Inaktiv (${inactiveCount})`;
+
+  const filtered = allWidgets.filter((w) => {
+    if (widgetFilterMode === 'active') return !!w.enabled;
+    if (widgetFilterMode === 'inactive') return !w.enabled;
+    return true;
+  });
+
   list.innerHTML = '';
 
+  if (!filtered.length) {
+    list.innerHTML = `
+      <div class="panel-box" style="grid-column:1/-1; align-items:center; text-align:center; padding:26px;">
+        <strong>${widgetFilterMode === 'active' ? 'Aktuell keine Desktop-Widgets aktiv' : 'Alle Desktop-Widgets sind bereits aktiv'}</strong>
+        <span style="color:#94a3b8; font-size:12.5px;">Wechsle oben auf „Alle“, um alle 14 Premium-Widgets anzuzeigen und einzuschalten.</span>
+      </div>
+    `;
+    return;
+  }
+
   const catalogMap = new Map((state.widgetCatalog || []).map((c) => [c.type, c]));
-  for (const w of state.widgets || []) {
+  for (const w of filtered) {
     const meta = catalogMap.get(w.type) || {};
     const card = document.createElement('div');
     card.className = 'widget-card' + (w.enabled ? ' active' : '');
@@ -863,6 +966,57 @@ function renderState(state) {
   renderDockList(state);
   renderBackupsList();
   syncV2ModulesUi(state);
+  updateInfoPanelStatus(state);
+}
+
+function updateInfoPanelStatus(state) {
+  const s = state.settings || {};
+  const fences = state.fences || [];
+  const widgets = state.widgets || [];
+  const activeWidgets = widgets.filter((w) => w.enabled).length;
+
+  const elFences = document.getElementById('infoStatFences');
+  const elFencesSub = document.getElementById('infoStatFencesSub');
+  if (elFences) elFences.textContent = `${fences.length} Kachel${fences.length === 1 ? '' : 'n'}`;
+  if (elFencesSub) elFencesSub.textContent = s.fencesVisible === false ? 'Clean Desktop aktiv' : 'Auf Desktop sichtbar';
+
+  const elWidgets = document.getElementById('infoStatWidgets');
+  if (elWidgets) elWidgets.textContent = `${activeWidgets} / ${widgets.length || 14} aktiv`;
+
+  const elWp = document.getElementById('infoStatWallpaper');
+  const elWpSub = document.getElementById('infoStatWallpaperSub');
+  if (elWp) elWp.textContent = s.liveWallpaperEnabled ? 'Aktiv' : 'Pausiert / Aus';
+  if (elWpSub) {
+    elWpSub.textContent = s.liveWallpaperEnabled
+      ? (s.audioVisualizerEnabled ? 'Engine + Audio-Visualizer an' : 'Multi-Monitor Engine aktiv')
+      : 'Im Tab Live-Wallpaper aktivierbar';
+  }
+
+  const elSmart = document.getElementById('infoStatSmart');
+  const elSmartSub = document.getElementById('infoStatSmartSub');
+  if (elSmart) {
+    elSmart.textContent = s.phoneSyncEnabled ? 'WLAN-Sync AN' : (s.aiEnabled !== false ? 'KI Bereit' : 'Offline');
+  }
+  if (elSmartSub) {
+    const prov = s.aiProvider || 'local';
+    const provLabel = prov === 'local' ? 'KI Lokal' : `KI: ${prov.toUpperCase()}`;
+    elSmartSub.textContent = `${s.phoneSyncEnabled ? 'Remote-Deck aktiv' : 'Phone-Sync aus'} · ${provLabel}`;
+  }
+
+  // Sync Info shortcut overview badges
+  const hkMap = {
+    infoHkDraw: s.hotkeyDrawFence || 'Alt+N',
+    infoHkClean: s.hotkeyToggleFences || 'Alt+D',
+    infoHkCc: s.hotkeyControlCenter || 'Alt+C',
+    infoHkSpotlight: s.hotkeySpotlight || 'Alt+Space',
+    infoHkSnap: s.hotkeySnap || 'Alt+Z',
+    infoHkShelf: s.hotkeyShelf || 'Alt+S',
+    infoHkAiAssist: s.hotkeyAiAssist || 'Alt+A'
+  };
+  for (const [id, val] of Object.entries(hkMap)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
 }
 
 // =========================================================================
@@ -971,10 +1125,19 @@ function syncV2ModulesUi(state) {
   setElVal('selAiProvider', s.aiProvider || 'local');
   setElVal('inpAiKey', s.aiApiKey || '');
   renderAiKeyHelp(s.aiProvider || 'local');
+  populateAiTtsVoiceSelect(s.aiTtsVoice || 'de-DE-KatjaNeural');
+  const ttsRate = Number(s.aiTtsRate || 1.05);
+  setElVal('slAiTtsRate', ttsRate);
+  const valTtsRate = document.getElementById('valAiTtsRate');
+  if (valTtsRate) valTtsRate.textContent = `${ttsRate.toFixed(2)}x`;
   refreshUndoSortButtons();
   setElChecked('chkPerAppMixer', s.perAppMixerEnabled !== false);
   setElChecked('chkAudioDeviceSwitch', s.audioDeviceSwitcherEnabled !== false);
 
+  if (!wpHistoryItems.length && Array.isArray(state.wallpaperHistory) && state.wallpaperHistory.length) {
+    wpHistoryItems = state.wallpaperHistory;
+  }
+  renderWallpaperHistoryStrip();
   renderWallpaperGallery();
   renderSnapLayoutsGrid();
   renderFenceRulesList(state);
@@ -1031,10 +1194,245 @@ function renderWallpaperMonitors() {
     card.onclick = () => {
       wpTargetMonitorId = wpTargetMonitorId === mon.id ? 'all' : mon.id;
       renderWallpaperMonitors();
+      renderWallpaperHistoryStrip();
       renderWallpaperGallery();
     };
     card.append(head, sub);
     grid.appendChild(card);
+  }
+}
+
+// Wallpaper Sub-Tabs (Bibliothek & Verlauf | Audio-Visualizer | Engine & Diashow)
+document.querySelectorAll('#wpSubTabs .wp-subtab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.wptab || 'library';
+    document.querySelectorAll('#wpSubTabs .wp-subtab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wptab === target);
+    });
+    document.querySelectorAll('#tab-wallpaper .wp-subpanel').forEach((p) => {
+      p.classList.toggle('active', p.id === `wpSubPanel-${target}`);
+    });
+  });
+});
+
+function formatRelativeTime(ts) {
+  const num = Number(ts);
+  if (!num || Number.isNaN(num)) return '';
+  const diffMs = Date.now() - num;
+  if (diffMs < 60 * 1000) return 'gerade eben';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `vor ${mins} Min`;
+  const hrs = Math.floor(mins / 60);
+  const d = new Date(num);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return hrs < 6 ? `vor ${hrs} Std` : `Heute ${hh}:${mm}`;
+  }
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  if (d.toDateString() === yest.toDateString()) {
+    return `Gestern ${hh}:${mm}`;
+  }
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}. ${hh}:${mm}`;
+}
+
+function getWallpaperThumbSrc(item) {
+  if (!item) return '';
+  if (item.thumbnailUrl) return item.thumbnailUrl;
+  if (item.type === 'custom-image' && item.filePath) {
+    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+  }
+  return '';
+}
+
+function getWallpaperHoverVidSrc(item) {
+  if (!item) return '';
+  if (item.previewVideoUrl) return item.previewVideoUrl;
+  if (item.type === 'custom-video' && item.filePath) {
+    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+  }
+  if (item.cached && item.filePath && item.type === 'online-video') {
+    return 'file:///' + encodeURI(item.filePath.replace(/\\/g, '/'));
+  }
+  return '';
+}
+
+function attachHoverVideoPreview(cardEl, prevEl, item) {
+  const hoverVidSrc = getWallpaperHoverVidSrc(item);
+  if (!hoverVidSrc) return;
+  let vidEl = null;
+  cardEl.addEventListener('mouseenter', () => {
+    if (!vidEl) {
+      vidEl = document.createElement('video');
+      vidEl.className = 'wp-hover-vid';
+      vidEl.muted = true;
+      vidEl.loop = true;
+      vidEl.playsInline = true;
+      vidEl.preload = 'none';
+      vidEl.src = hoverVidSrc;
+      prevEl.appendChild(vidEl);
+    }
+    vidEl.play().then(() => vidEl && vidEl.classList.add('playing')).catch(() => {});
+  });
+  cardEl.addEventListener('mouseleave', () => {
+    if (vidEl) {
+      vidEl.pause();
+      vidEl.classList.remove('playing');
+    }
+  });
+}
+
+function getWallpaperShortTypeLabel(item) {
+  if (item.type === 'shader') return '⚡ Shader';
+  if (item.type === 'online-video') return item.cached ? '🎬 Video ✓' : '🎬 Video';
+  if (item.type === 'online-image') return '🖼️ 4K';
+  return '📁 Lokal';
+}
+
+async function applyWallpaperAndRefresh(item, targetId, btnEl) {
+  const targetMon = targetId !== 'all' ? (wpMonitorsList || []).find((m) => m.id === targetId) : null;
+  const targetLabel = targetMon ? targetMon.label : 'Alle aktiven Monitore';
+  const prevText = btnEl ? btnEl.textContent : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = (item.type === 'online-video' || item.type === 'online-image') && !item.cached ? 'Lädt HD…' : 'Startet…';
+  }
+  try {
+    const res = await window.deskpulse.wallpaperSelect(item, targetId);
+    await loadWallpaperMonitors();
+    if (window.deskpulse.wallpaperGetCatalog) {
+      wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
+    }
+    if (window.deskpulse.wallpaperGetHistory) {
+      wpHistoryItems = (await window.deskpulse.wallpaperGetHistory()) || [];
+    }
+    renderWallpaperHistoryStrip();
+    renderWallpaperGallery();
+    showToast(res && res.fallback ? 'Offline-Fallback: Shader gestartet' : `„${item.name}“ auf ${targetLabel} aktiv!`);
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      if (btnEl.textContent === 'Lädt HD…' || btnEl.textContent === 'Startet…') {
+        btnEl.textContent = prevText;
+      }
+    }
+  }
+}
+
+function renderWallpaperHistoryStrip() {
+  const strip = document.getElementById('wpHistoryStrip');
+  const countBadge = document.getElementById('wpHistoryCount');
+  const clearBtn = document.getElementById('btnWpClearHistory');
+  const allBtn = document.getElementById('btnWpShowAllHistory');
+  if (!strip) return;
+
+  const list = Array.isArray(wpHistoryItems) ? wpHistoryItems : [];
+  if (countBadge) countBadge.textContent = String(list.length);
+  if (clearBtn) clearBtn.disabled = list.length === 0;
+  if (allBtn) allBtn.style.display = list.length > 0 ? 'inline-flex' : 'none';
+
+  strip.innerHTML = '';
+  if (!list.length) {
+    strip.innerHTML = '<div class="wp-hist-empty">Noch kein Verlauf vorhanden – jedes Live-Wallpaper, das du aktivierst oder hochlädst, erscheint sofort hier als 1-Klick-Vorschau.</div>';
+    return;
+  }
+
+  const targetMonObj = wpTargetMonitorId !== 'all' ? (wpMonitorsList || []).find((m) => m.id === wpTargetMonitorId) : null;
+  const activeId = targetMonObj ? targetMonObj.wallpaperId : (appState?.settings?.liveWallpaperId || '');
+
+  for (const item of list.slice(0, 16)) {
+    const isCurrent = item.id === activeId && appState?.settings?.liveWallpaperEnabled;
+    const card = document.createElement('div');
+    card.className = 'wp-hist-card' + (isCurrent ? ' active' : '');
+
+    const prev = document.createElement('div');
+    prev.className = 'wp-hist-preview';
+    prev.style.background = item.previewGradient || `linear-gradient(135deg, #0f172a, ${item.accentHint || '#38bdf8'})`;
+
+    const thumbSrc = getWallpaperThumbSrc(item);
+    if (thumbSrc) {
+      const img = document.createElement('img');
+      img.className = 'wp-thumb-img';
+      img.src = thumbSrc;
+      img.loading = 'lazy';
+      img.alt = item.name || '';
+      img.onerror = () => img.remove();
+      prev.appendChild(img);
+    }
+    attachHoverVideoPreview(card, prev, item);
+
+    const topRow = document.createElement('div');
+    topRow.className = 'wp-hist-badges-top';
+    const typePill = document.createElement('span');
+    typePill.className = 'wp-pill-badge';
+    typePill.textContent = getWallpaperShortTypeLabel(item);
+    topRow.appendChild(typePill);
+    if (item.monitorLabel) {
+      const monPill = document.createElement('span');
+      monPill.className = 'wp-mon-pill';
+      monPill.title = `Zuletzt genutzt auf: ${item.monitorLabel}`;
+      monPill.textContent = `🖥️ ${item.monitorLabel}`;
+      topRow.appendChild(monPill);
+    }
+
+    const botRow = document.createElement('div');
+    botRow.className = 'wp-hist-badges-bot';
+    const relTime = formatRelativeTime(item.usedAt);
+    if (relTime) {
+      const timePill = document.createElement('span');
+      timePill.className = 'wp-pill-badge';
+      timePill.textContent = `🕒 ${relTime}`;
+      botRow.appendChild(timePill);
+    }
+    if (isCurrent) {
+      const actPill = document.createElement('span');
+      actPill.className = 'wp-mon-pill';
+      actPill.textContent = '✓ Aktiv';
+      botRow.appendChild(actPill);
+    }
+
+    prev.append(topRow, botRow);
+
+    const meta = document.createElement('div');
+    meta.className = 'wp-hist-meta';
+    const st = document.createElement('strong');
+    st.textContent = item.name || item.id;
+    st.title = item.name || item.id;
+    const sp = document.createElement('span');
+    sp.textContent = `${item.source || item.category || 'Live'}${item.resolution ? ' · ' + item.resolution : ''}`;
+    meta.append(st, sp);
+
+    const acts = document.createElement('div');
+    acts.className = 'wp-hist-actions';
+
+    const useBtn = document.createElement('button');
+    useBtn.className = (isCurrent ? 'btn btn-primary' : 'btn') + ' btn-apply-main';
+    useBtn.textContent = isCurrent
+      ? '✓ Aktiv'
+      : (targetMonObj ? `▶ ${targetMonObj.posLabel || targetMonObj.label}` : '▶ Aktivieren');
+    useBtn.onclick = (e) => {
+      e.stopPropagation();
+      applyWallpaperAndRefresh(item, wpTargetMonitorId, useBtn);
+    };
+    acts.appendChild(useBtn);
+
+    if (targetMonObj) {
+      const allMonBtn = document.createElement('button');
+      allMonBtn.className = 'btn';
+      allMonBtn.textContent = 'Alle';
+      allMonBtn.title = 'Auf alle aktiven Monitore anwenden';
+      allMonBtn.onclick = (e) => {
+        e.stopPropagation();
+        applyWallpaperAndRefresh(item, 'all', allMonBtn);
+      };
+      acts.appendChild(allMonBtn);
+    }
+
+    card.onclick = () => useBtn.click();
+    card.append(prev, meta, acts);
+    strip.appendChild(card);
   }
 }
 
@@ -1082,6 +1480,7 @@ async function loadWallpaperCatalog() {
   if (window.deskpulse.wallpaperGetHistory) {
     wpHistoryItems = (await window.deskpulse.wallpaperGetHistory()) || [];
   }
+  renderWallpaperHistoryStrip();
   if ((wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') && !wpOnlineItems.length && !wpOnlineLoading) {
     await fetchOnlineWallpapers();
   } else {
@@ -1094,6 +1493,8 @@ function renderWallpaperGallery() {
   const searchRow = document.getElementById('wpSearchRow');
   const catBar = document.getElementById('wpCatBar');
   const grid = document.getElementById('wpGalleryGrid');
+  const pagRow = document.getElementById('wpPaginationRow');
+  const pageInfo = document.getElementById('wpPageInfo');
   if (!catBar || !grid) return;
 
   if (srcBar) {
@@ -1121,9 +1522,6 @@ function renderWallpaperGallery() {
       };
       catBar.appendChild(pill);
     }
-  } else if (wpActiveSource === 'history') {
-    if (pagRow) pagRow.style.display = 'none';
-    items = wpHistoryItems || [];
   } else if (wpActiveSource === 'curated') {
     const cats = ['Alle', 'Cyberpunk', 'Anime', 'Gaming', 'Neon', 'Aurora', 'Weltraum', 'Natur', 'Lo-Fi', 'Abstract'];
     for (const cat of cats) {
@@ -1137,8 +1535,6 @@ function renderWallpaperGallery() {
 
   // Determine items to render
   let items = [];
-  const pagRow = document.getElementById('wpPaginationRow');
-  const pageInfo = document.getElementById('wpPageInfo');
   if (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') {
     if (wpOnlineLoading && !wpOnlineItems.length) {
       grid.innerHTML = '<div style="grid-column:1/-1; color:#7dd3fc; font-size:13px; padding:20px; text-align:center;">⏳ Lade Live-Wallpaper aus der Online-Bibliothek…</div>';
@@ -1188,8 +1584,7 @@ function renderWallpaperGallery() {
     prev.className = 'wp-preview';
     prev.style.background = item.previewGradient || `linear-gradient(135deg, #0f172a, ${item.accentHint || '#38bdf8'})`;
 
-    // Real thumbnail image for online & custom wallpapers
-    const thumbSrc = item.thumbnailUrl || (item.type === 'custom-image' && item.filePath ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '');
+    const thumbSrc = getWallpaperThumbSrc(item);
     if (thumbSrc) {
       const img = document.createElement('img');
       img.className = 'wp-thumb-img';
@@ -1199,30 +1594,22 @@ function renderWallpaperGallery() {
       img.onerror = () => img.remove();
       prev.appendChild(img);
     }
+    attachHoverVideoPreview(card, prev, item);
 
-    // Hover live-video preview for animated videos!
-    const hoverVidSrc = item.previewVideoUrl || (item.type === 'custom-video' && item.filePath ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '') || (item.cached && item.filePath && item.type === 'online-video' ? ('file:///' + encodeURI(item.filePath.replace(/\\/g, '/'))) : '');
-    if (hoverVidSrc) {
-      let vidEl = null;
-      card.addEventListener('mouseenter', () => {
-        if (!vidEl) {
-          vidEl = document.createElement('video');
-          vidEl.className = 'wp-hover-vid';
-          vidEl.muted = true;
-          vidEl.loop = true;
-          vidEl.playsInline = true;
-          vidEl.preload = 'none';
-          vidEl.src = hoverVidSrc;
-          prev.appendChild(vidEl);
-        }
-        vidEl.play().then(() => vidEl && vidEl.classList.add('playing')).catch(() => {});
-      });
-      card.addEventListener('mouseleave', () => {
-        if (vidEl) {
-          vidEl.pause();
-          vidEl.classList.remove('playing');
-        }
-      });
+    const topBadges = document.createElement('div');
+    topBadges.className = 'wp-hist-badges-top';
+    if (item.monitorLabel) {
+      const monPill = document.createElement('span');
+      monPill.className = 'wp-mon-pill';
+      monPill.textContent = `🖥️ ${item.monitorLabel}`;
+      topBadges.appendChild(monPill);
+    }
+    const relTime = wpActiveSource === 'history' ? formatRelativeTime(item.usedAt) : '';
+    if (relTime) {
+      const tPill = document.createElement('span');
+      tPill.className = 'wp-pill-badge';
+      tPill.textContent = `🕒 ${relTime}`;
+      topBadges.appendChild(tPill);
     }
 
     const typeLabel = item.type === 'shader'
@@ -1232,13 +1619,16 @@ function renderWallpaperGallery() {
         : item.type === 'online-image'
           ? `🖼️ ${item.resolution || '4K Bild'}`
           : '📁 Eigenes Medium';
+    const botBadges = document.createElement('div');
+    botBadges.className = 'wp-hist-badges-bot';
     const b1 = document.createElement('span');
     b1.className = 'wp-pill-badge';
     b1.textContent = typeLabel;
     const b2 = document.createElement('span');
     b2.className = 'wp-pill-badge';
     b2.textContent = item.source || item.category || 'Live';
-    prev.append(b1, b2);
+    botBadges.append(b1, b2);
+    prev.append(topBadges, botBadges);
 
     const meta = document.createElement('div');
     meta.className = 'wp-meta';
@@ -1252,27 +1642,24 @@ function renderWallpaperGallery() {
     acts.className = 'wp-actions';
     const useBtn = document.createElement('button');
     useBtn.className = isCurrent ? 'btn btn-primary' : 'btn';
-    useBtn.textContent = isCurrent ? '✓ Aktiv' : (targetMonObj ? `Auf ${targetMonObj.posLabel}` : 'Aktivieren');
-    useBtn.onclick = async (e) => {
+    useBtn.textContent = isCurrent ? '✓ Aktiv' : (targetMonObj ? `▶ ${targetMonObj.posLabel}` : '▶ Aktivieren');
+    useBtn.onclick = (e) => {
       e.stopPropagation();
-      useBtn.disabled = true;
-      useBtn.textContent = (item.type === 'online-video' || item.type === 'online-image') && !item.cached ? 'Lädt HD…' : 'Startet…';
-      try {
-        const res = await window.deskpulse.wallpaperSelect(item, wpTargetMonitorId);
-        await loadWallpaperMonitors();
-        if (window.deskpulse.wallpaperGetCatalog) {
-          wpCatalogData = await window.deskpulse.wallpaperGetCatalog();
-        }
-        if (window.deskpulse.wallpaperGetHistory) {
-          wpHistoryItems = (await window.deskpulse.wallpaperGetHistory()) || [];
-        }
-        renderWallpaperGallery();
-        showToast(res && res.fallback ? 'Offline-Fallback: Shader gestartet' : `„${item.name}“ auf ${targetHint} aktiv!`);
-      } finally {
-        useBtn.disabled = false;
-      }
+      applyWallpaperAndRefresh(item, wpTargetMonitorId, useBtn);
     };
     acts.appendChild(useBtn);
+
+    if (targetMonObj) {
+      const allMonBtn = document.createElement('button');
+      allMonBtn.className = 'btn';
+      allMonBtn.textContent = 'Alle';
+      allMonBtn.title = 'Auf alle aktiven Monitore anwenden';
+      allMonBtn.onclick = (e) => {
+        e.stopPropagation();
+        applyWallpaperAndRefresh(item, 'all', allMonBtn);
+      };
+      acts.appendChild(allMonBtn);
+    }
 
     if (item.type === 'custom-video' || item.type === 'custom-image') {
       const delBtn = document.createElement('button');
@@ -1297,7 +1684,24 @@ function renderWallpaperGallery() {
 document.getElementById('btnWpTargetAll')?.addEventListener('click', () => {
   wpTargetMonitorId = 'all';
   renderWallpaperMonitors();
+  renderWallpaperHistoryStrip();
   renderWallpaperGallery();
+});
+
+document.getElementById('btnWpShowAllHistory')?.addEventListener('click', () => {
+  wpActiveSource = 'history';
+  wpSearchQuery = '';
+  renderWallpaperGallery();
+  document.getElementById('wpGalleryGrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+document.getElementById('btnWpClearHistory')?.addEventListener('click', async () => {
+  if (!window.deskpulse.wallpaperClearHistory) return;
+  await window.deskpulse.wallpaperClearHistory();
+  wpHistoryItems = [];
+  renderWallpaperHistoryStrip();
+  renderWallpaperGallery();
+  showToast('Wallpaper-Verlauf geleert');
 });
 
 document.querySelectorAll('#wpSourceBar .wp-cat-pill').forEach((btn) => {
@@ -1828,6 +2232,131 @@ document.getElementById('inpAiQuickPrompt')?.addEventListener('keydown', (e) => 
 document.getElementById('chkPerAppMixer')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ perAppMixerEnabled: e.target.checked }));
 document.getElementById('chkAudioDeviceSwitch')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ audioDeviceSwitcherEnabled: e.target.checked }));
 
+// --- Neural-Stimme (Edge Neural TTS) ---
+const DEFAULT_TTS_VOICES = [
+  { id: 'de-DE-KatjaNeural', label: 'Katja (Neural · Deutsch, Warm & Natürlich)' },
+  { id: 'de-DE-ConradNeural', label: 'Conrad (Neural · Deutsch, Klar & Ruhig)' },
+  { id: 'de-DE-AmalaNeural', label: 'Amala (Neural · Deutsch, Freundlich)' },
+  { id: 'de-DE-KillianNeural', label: 'Killian (Neural · Deutsch, Modern)' },
+  { id: 'de-DE-SeraphinaMultilingualNeural', label: 'Seraphina (Multilingual · Premium)' },
+  { id: 'de-DE-FlorianMultilingualNeural', label: 'Florian (Multilingual · Premium)' },
+  { id: 'de-AT-IngridNeural', label: 'Ingrid (Österreich · Neural)' },
+  { id: 'de-CH-LeniNeural', label: 'Leni (Schweiz · Neural)' }
+];
+let cachedTtsVoices = DEFAULT_TTS_VOICES;
+let ttsTestAudioEl = null;
+
+function populateAiTtsVoiceSelect(selectedVoiceId) {
+  const sel = document.getElementById('selAiTtsVoice');
+  if (!sel) return;
+  const list = cachedTtsVoices && cachedTtsVoices.length ? cachedTtsVoices : DEFAULT_TTS_VOICES;
+  if (sel.options.length !== list.length) {
+    sel.innerHTML = '';
+    for (const v of list) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.label;
+      sel.appendChild(opt);
+    }
+  }
+  const target = selectedVoiceId || appState?.settings?.aiTtsVoice || list[0]?.id || 'de-DE-KatjaNeural';
+  if (document.activeElement !== sel) {
+    if (!Array.from(sel.options).some((o) => o.value === target) && target) {
+      const extra = document.createElement('option');
+      extra.value = target;
+      extra.textContent = target;
+      sel.appendChild(extra);
+    }
+    sel.value = target;
+  }
+}
+
+async function loadAiTtsVoices() {
+  try {
+    if (window.deskpulse.aiTtsVoices) {
+      const raw = await window.deskpulse.aiTtsVoices();
+      const arr = Array.isArray(raw) ? raw : (Array.isArray(raw?.voices) ? raw.voices : []);
+      if (arr.length) {
+        cachedTtsVoices = arr.map((v) => (
+          typeof v === 'string'
+            ? { id: v, label: v }
+            : {
+                id: v.id || v.shortName || v.ShortName || v.voice || '',
+                label: v.label || v.name || v.friendlyName || v.FriendlyName || v.id || ''
+              }
+        )).filter((v) => v.id);
+      }
+    }
+  } catch {
+    cachedTtsVoices = DEFAULT_TTS_VOICES;
+  }
+  populateAiTtsVoiceSelect(appState?.settings?.aiTtsVoice);
+}
+
+document.getElementById('selAiTtsVoice')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ aiTtsVoice: e.target.value });
+  showToast(`Neural-Stimme: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+});
+
+document.getElementById('slAiTtsRate')?.addEventListener('input', (e) => {
+  const rate = Number(e.target.value) || 1.05;
+  const lbl = document.getElementById('valAiTtsRate');
+  if (lbl) lbl.textContent = `${rate.toFixed(2)}x`;
+  queueSettingsUpdate({ aiTtsRate: rate });
+});
+
+document.getElementById('btnAiTestVoice')?.addEventListener('click', async () => {
+  const btn = document.getElementById('btnAiTestVoice');
+  const voice = document.getElementById('selAiTtsVoice')?.value || appState?.settings?.aiTtsVoice || 'de-DE-KatjaNeural';
+  const rate = Number(document.getElementById('slAiTtsRate')?.value || appState?.settings?.aiTtsRate || 1.05);
+  const sampleText = 'Hallo! Ich bin dein DeskPulse Assistent mit natürlicher Neural-Stimme.';
+
+  if (ttsTestAudioEl) {
+    try { ttsTestAudioEl.pause(); } catch {}
+    ttsTestAudioEl = null;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Spricht…';
+  }
+  try {
+    let played = false;
+    if (window.deskpulse.aiTtsSpeak) {
+      const res = await window.deskpulse.aiTtsSpeak(sampleText, { voice, rate });
+      const audioSrc = res?.audioDataUrl || res?.dataUrl
+        || (res?.audioBase64 ? `data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}` : '')
+        || (res?.filePath ? ('file:///' + encodeURI(res.filePath.replace(/\\/g, '/'))) : '');
+      if (audioSrc) {
+        ttsTestAudioEl = new Audio(audioSrc);
+        await ttsTestAudioEl.play();
+        played = true;
+      } else if (res && res.ok) {
+        played = true;
+      }
+    }
+    if (!played && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(sampleText);
+      u.lang = 'de-DE';
+      u.rate = rate;
+      window.speechSynthesis.speak(u);
+      played = true;
+    }
+    if (played) showToast('🔊 Neural-Stimme wird abgespielt');
+  } catch {
+    showToast('Stimmtest fehlgeschlagen');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔊 Stimme testen';
+    }
+  }
+});
+
+document.getElementById('btnInfoGitHubReleases')?.addEventListener('click', () => {
+  window.deskpulse.openExternalUrl('https://github.com/bengessert-ui/DeskPulse-Studio/releases');
+});
+
 // --- Seamless In-App Auto-Updater (Desktop & Android) ---
 async function initUpdaterInfo() {
   if (!window.deskpulse.updaterGetVersion) return;
@@ -1910,6 +2439,7 @@ window.deskpulse.onPanelOpen(() => {
 window.deskpulse.getState().then((st) => {
   renderState(st);
   initUpdaterInfo();
+  loadAiTtsVoices();
   if (st?.settings?.autoCheckUpdates !== false) {
     setTimeout(() => runUpdateCheck(false), 3500);
   }
