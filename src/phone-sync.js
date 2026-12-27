@@ -771,10 +771,10 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
 <meta name="theme-color" content="#0b1120">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Sync – ${safePc}</title>
+<title>DeskPulse Command Deck – ${safePc}</title>
 <style>
   :root{
-    --bg:#0b1120;--surface:rgba(15,23,42,.74);--surface-2:rgba(30,41,59,.68);
+    --bg:#0b1120;--surface:rgba(15,23,42,.78);--surface-2:rgba(30,41,59,.7);
     --border:rgba(255,255,255,.12);--accent:#38bdf8;--accent-2:#818cf8;
     --on-accent:#082f49;--text:#f8fafc;--muted:#94a3b8;
     --success:#4ade80;--warn:#fbbf24;--danger:#f87171;--radius:18px;
@@ -790,172 +790,241 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     padding-bottom:calc(82px + env(safe-area-inset-bottom,0px));
   }
   .topbar{
-    position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;
-    padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;
-    background:rgba(11,17,32,.78);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:calc(12px + env(safe-area-inset-top,0px)) 14px 12px;
+    background:rgba(11,17,32,.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
     border-bottom:1px solid var(--border);
   }
   .brand{display:flex;align-items:center;gap:10px;min-width:0}
-  .brand-icon{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 16px rgba(56,189,248,.28)}
-  .brand-title{font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .brand-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  .brand-icon{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 16px rgba(56,189,248,.28)}
+  .brand-title{font-size:14.5px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar-right{display:flex;align-items:center;gap:7px;flex-shrink:0}
   .native-switch-btn{
-    display:none;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;
+    display:none;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;
     border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:var(--accent);
-    font-size:11.5px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
+    font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
   }
   .native-switch-btn:active{transform:scale(.96)}
-  .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--border);flex-shrink:0}
-  .dot{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
+  .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--border);flex-shrink:0}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
   .conn-pill.ok .dot{background:var(--success);box-shadow:0 0 8px var(--success)}
   .conn-pill.err .dot{background:var(--danger);box-shadow:0 0 8px var(--danger)}
 
-  .container{max-width:600px;margin:0 auto;padding:16px}
+  .container{max-width:620px;margin:0 auto;padding:14px}
   .apk-banner{
     position:relative;margin-bottom:14px;padding:14px 16px;border-radius:var(--radius);
-    background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(129,140,248,.14)),var(--surface);
-    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-    border:1px solid rgba(56,189,248,.34);box-shadow:0 10px 28px rgba(0,0,0,.32);
+    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.15)),var(--surface);
+    border:1px solid rgba(56,189,248,.36);box-shadow:0 10px 28px rgba(0,0,0,.32);
   }
   .apk-banner-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
-  .apk-banner-title{font-size:15px;font-weight:700;color:var(--text);margin:0 0 3px}
-  .apk-banner-sub{font-size:12.5px;color:var(--muted);line-height:1.4;margin:0}
+  .apk-banner-title{font-size:14.5px;font-weight:700;color:var(--text);margin:0 0 3px}
+  .apk-banner-sub{font-size:12px;color:var(--muted);line-height:1.4;margin:0}
   .apk-dismiss{
     width:28px;height:28px;border-radius:999px;border:1px solid var(--border);
     background:rgba(255,255,255,.06);color:var(--muted);font-size:17px;line-height:1;
     display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
   }
-  .apk-dismiss:active{transform:scale(.94)}
-  .tab-panel{display:none;flex-direction:column;gap:14px;animation:fadeUp .22s ease}
+  .tab-panel{display:none;flex-direction:column;gap:12px;animation:fadeUp .2s ease}
   .tab-panel.active{display:flex}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 
   .card{
-    background:var(--surface);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-    border:1px solid var(--border);border-radius:var(--radius);padding:16px;
-    box-shadow:0 10px 30px rgba(0,0,0,.32);
+    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.3);
   }
-  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
-  .card-title{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;margin:0}
-  .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,.14);color:var(--accent);border:1px solid rgba(56,189,248,.28)}
-  .muted{color:var(--muted);font-size:13px}
-  .disabled-box{padding:26px 16px;text-align:center;color:var(--muted);font-size:14px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .card-title{font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:7px;margin:0}
+  .badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,.15);color:var(--accent);border:1px solid rgba(56,189,248,.28)}
+  .badge.ok{background:rgba(74,222,128,.15);color:var(--success);border-color:rgba(74,222,128,.32)}
+  .muted{color:var(--muted);font-size:12.5px}
+
+  .tel-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .tel-box{padding:10px 8px;border-radius:13px;background:rgba(0,0,0,.3);border:1px solid var(--border);text-align:center}
+  .tel-lbl{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .tel-val{font-size:16px;font-weight:800;margin-top:3px;color:var(--text)}
+  .tel-sub{font-size:10px;color:var(--accent);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .now-playing{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:10px 12px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid var(--border);margin-bottom:12px;
+  }
+  .np-meta{min-width:0;flex:1}
+  .np-title{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .np-artist{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+
+  .media-controls{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 14px}
+  .media-btn{
+    width:50px;height:50px;border-radius:50%;border:1px solid var(--border);
+    background:rgba(255,255,255,.07);color:var(--text);display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:transform .12s,background .15s;
+  }
+  .media-btn:active{transform:scale(.92)}
+  .media-btn.play{width:64px;height:64px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border:none;box-shadow:0 8px 22px rgba(56,189,248,.32)}
+
+  .vol-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid var(--border)}
+  input[type="range"]{flex:1;accent-color:var(--accent);height:6px;cursor:pointer}
+  .vol-val{min-width:40px;text-align:right;font-size:13px;font-weight:700;color:var(--accent)}
+
+  .deck-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .deck-tile{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    padding:12px 6px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.05);
+    color:var(--text);font-size:11px;font-weight:600;text-align:center;cursor:pointer;min-height:74px;
+    transition:transform .12s,background .15s,border-color .15s;
+  }
+  .deck-tile:active{transform:scale(.95)}
+  .deck-tile.on{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.55);color:#e0f2fe;box-shadow:0 0 18px rgba(56,189,248,.18)}
+  .deck-tile .ico{font-size:20px;line-height:1}
+
+  .chip-row{display:flex;gap:7px;flex-wrap:wrap}
+  .chip{
+    padding:7px 11px;border-radius:999px;border:1px solid var(--border);
+    background:rgba(255,255,255,.06);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;
+  }
+  .chip:active{transform:scale(.96)}
+  .chip.active{background:rgba(56,189,248,.22);border-color:var(--accent);color:var(--accent)}
+  .chip.danger{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.38);color:#fecaca}
+
+  .mixer-row{
+    display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:12px;
+    background:rgba(0,0,0,.24);border:1px solid rgba(255,255,255,.08);margin-bottom:7px;
+  }
+  .mixer-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
+
+  .screen-preview-box{
+    position:relative;border-radius:13px;overflow:hidden;background:#020617;border:1px solid var(--border);
+    aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;margin-bottom:10px;
+  }
+  .screen-preview-box img{width:100%;height:100%;object-fit:contain;display:block}
+  .touchpad{
+    position:relative;width:100%;height:210px;border-radius:16px;
+    background:linear-gradient(145deg,rgba(15,23,42,.92),rgba(30,41,59,.78));
+    border:1.5px solid rgba(56,189,248,.34);touch-action:none;user-select:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    box-shadow:inset 0 0 36px rgba(56,189,248,.08);
+  }
+  .touchpad.active{border-color:var(--accent);box-shadow:inset 0 0 42px rgba(56,189,248,.2)}
+  .tp-hint{font-size:12.5px;color:var(--muted);pointer-events:none;text-align:center;padding:0 16px}
+  .key-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}
+  .key-btn{
+    padding:10px 6px;border-radius:11px;border:1px solid var(--border);background:rgba(255,255,255,.07);
+    color:var(--text);font-size:12px;font-weight:700;cursor:pointer;text-align:center;
+  }
+  .key-btn:active{transform:scale(.95);background:rgba(56,189,248,.2)}
+
+  .app-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .app-tile{
+    display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:13px;
+    border:1px solid var(--border);background:rgba(255,255,255,.055);color:var(--text);
+    font-size:13px;font-weight:600;cursor:pointer;text-align:left;min-width:0;
+  }
+  .app-tile:active{transform:scale(.97);background:rgba(56,189,248,.16)}
+  .app-tile span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   .clip-box{
-    background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:12px;padding:12px;
-    min-height:76px;max-height:190px;overflow:auto;font-size:13.5px;line-height:1.45;
-    white-space:pre-wrap;word-break:break-word;color:var(--text);margin-bottom:12px;
+    background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:12px;padding:11px;
+    min-height:66px;max-height:160px;overflow:auto;font-size:13px;line-height:1.45;
+    white-space:pre-wrap;word-break:break-word;color:var(--text);margin-bottom:10px;
   }
   .clip-box.empty{color:var(--muted);font-style:italic}
 
   textarea,input[type="text"]{
     width:100%;background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:12px;
-    color:var(--text);padding:12px;font:inherit;font-size:14px;outline:none;resize:vertical;
+    color:var(--text);padding:11px 12px;font:inherit;font-size:14px;outline:none;resize:vertical;
   }
   textarea:focus,input[type="text"]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
 
-  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .btn{
-    flex:1;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
-    padding:10px 14px;border-radius:12px;border:1px solid var(--border);
-    background:rgba(255,255,255,.07);color:var(--text);font-size:14px;font-weight:600;
-    cursor:pointer;transition:transform .12s,background .15s,border-color .15s;text-decoration:none;
+    flex:1;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    padding:9px 12px;border-radius:12px;border:1px solid var(--border);
+    background:rgba(255,255,255,.07);color:var(--text);font-size:13.5px;font-weight:600;
+    cursor:pointer;transition:transform .12s,background .15s;text-decoration:none;
   }
   .btn:active{transform:scale(.97)}
-  .btn.primary{background:linear-gradient(135deg,var(--accent),#0ea5e9);color:var(--on-accent);border-color:transparent;box-shadow:0 6px 18px rgba(56,189,248,.26)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),#0ea5e9);color:var(--on-accent);border-color:transparent;box-shadow:0 6px 18px rgba(56,189,248,.24)}
   .btn.subtle{background:rgba(255,255,255,.05);color:var(--text)}
-  .btn.danger{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.35);color:#fecaca}
-  .btn:disabled{opacity:.45;pointer-events:none}
+  .btn.danger{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.38);color:#fecaca}
+  .btn.sm{min-height:34px;padding:6px 10px;font-size:12px}
 
   .drop-zone{
-    border:1.5px dashed rgba(56,189,248,.42);border-radius:14px;padding:22px 14px;text-align:center;
-    background:rgba(56,189,248,.05);transition:background .15s,border-color .15s;
+    border:1.5px dashed rgba(56,189,248,.42);border-radius:14px;padding:18px 12px;text-align:center;
+    background:rgba(56,189,248,.05);
   }
-  .drop-zone.dragover{background:rgba(56,189,248,.14);border-color:var(--accent)}
-  .progress-wrap{margin-top:12px;display:none}
+  .progress-wrap{margin-top:10px;display:none}
   .progress-wrap.show{display:block}
-  .progress-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:6px}
+  .progress-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:5px}
   .progress-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .12s linear}
 
-  .file-list{display:flex;flex-direction:column;gap:8px}
+  .file-list{display:flex;flex-direction:column;gap:7px}
   .file-item{
-    display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
   }
   .file-meta{min-width:0;flex:1}
-  .file-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .file-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .file-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .file-sub{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .btn-mini{
-    padding:8px 12px;border-radius:10px;border:1px solid rgba(56,189,248,.35);
-    background:rgba(56,189,248,.14);color:var(--accent);font-size:12.5px;font-weight:700;
-    text-decoration:none;flex-shrink:0;
+    padding:7px 10px;border-radius:9px;border:1px solid rgba(56,189,248,.35);
+    background:rgba(56,189,248,.14);color:var(--accent);font-size:12px;font-weight:700;
+    text-decoration:none;flex-shrink:0;cursor:pointer;
   }
+  .btn-mini.danger{border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.15);color:#fecaca}
 
-  .media-controls{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0 18px}
-  .media-btn{
-    width:56px;height:56px;border-radius:50%;border:1px solid var(--border);
-    background:rgba(255,255,255,.07);color:var(--text);display:flex;align-items:center;justify-content:center;
-    cursor:pointer;transition:transform .12s,background .15s;
+  .toggle-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.24);border:1px solid var(--border);margin-bottom:8px;
   }
-  .media-btn:active{transform:scale(.92)}
-  .media-btn.play{width:72px;height:72px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border:none;box-shadow:0 10px 26px rgba(56,189,248,.32)}
-
-  .vol-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.26);border:1px solid var(--border)}
-  input[type="range"]{flex:1;accent-color:var(--accent);height:6px;cursor:pointer}
-  .vol-val{min-width:42px;text-align:right;font-size:13.5px;font-weight:700;color:var(--accent)}
-
-  .quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  .quick-btn{
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
-    padding:16px 8px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.055);
-    color:var(--text);font-size:12.5px;font-weight:600;text-align:center;cursor:pointer;
+  .ai-log{
+    max-height:200px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;
   }
-  .quick-btn:active{transform:scale(.96);background:rgba(56,189,248,.16)}
-  .quick-btn svg{color:var(--accent)}
+  .ai-msg{padding:9px 11px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-wrap}
+  .ai-msg.user{background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.3);align-self:flex-end;max-width:88%}
+  .ai-msg.bot{background:rgba(255,255,255,.06);border:1px solid var(--border);align-self:flex-start;max-width:95%}
 
-  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-  .stat-box{padding:12px;border-radius:13px;background:rgba(0,0,0,.26);border:1px solid var(--border)}
-  .stat-label{font-size:11.5px;color:var(--muted);margin-bottom:4px}
-  .stat-value{font-size:18px;font-weight:700}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .stat-box{padding:10px;border-radius:12px;background:rgba(0,0,0,.26);border:1px solid var(--border)}
+  .stat-label{font-size:11px;color:var(--muted);margin-bottom:3px}
+  .stat-value{font-size:17px;font-weight:700}
 
   .bottom-nav{
     position:fixed;left:0;right:0;bottom:0;z-index:25;
-    display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
-    padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));
-    background:rgba(11,17,32,.86);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+    display:grid;grid-template-columns:repeat(5,1fr);gap:2px;
+    padding:7px 6px calc(7px + env(safe-area-inset-bottom,0px));
+    background:rgba(11,17,32,.9);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
     border-top:1px solid var(--border);
   }
   .nav-btn{
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-    padding:7px 4px;border-radius:12px;border:0;background:transparent;color:var(--muted);
-    font-size:11px;font-weight:600;cursor:pointer;transition:color .15s,background .15s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    padding:6px 2px;border-radius:11px;border:0;background:transparent;color:var(--muted);
+    font-size:10.5px;font-weight:600;cursor:pointer;
   }
-  .nav-btn.active{color:var(--accent);background:rgba(56,189,248,.12)}
+  .nav-btn.active{color:var(--accent);background:rgba(56,189,248,.13)}
 
   .toast{
-    position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);
-    z-index:50;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;
-    background:rgba(15,23,42,.95);border:1px solid rgba(56,189,248,.4);color:var(--text);
+    position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);
+    z-index:50;padding:9px 15px;border-radius:999px;font-size:12.5px;font-weight:600;
+    background:rgba(15,23,42,.96);border:1px solid rgba(56,189,248,.42);color:var(--text);
     box-shadow:0 12px 32px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
-    max-width:90vw;text-align:center;
+    max-width:92vw;text-align:center;
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.err{border-color:rgba(248,113,113,.55);color:#fecaca}
 
   .ring-overlay{
     position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
-    background:rgba(11,17,32,.9);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    background:rgba(11,17,32,.92);
   }
   .ring-overlay.show{display:flex}
   .ring-card{
-    width:100%;max-width:340px;text-align:center;padding:30px 22px;border-radius:24px;
-    background:linear-gradient(160deg,rgba(56,189,248,.22),rgba(15,23,42,.92));
+    width:100%;max-width:340px;text-align:center;padding:28px 20px;border-radius:24px;
+    background:linear-gradient(160deg,rgba(56,189,248,.22),rgba(15,23,42,.95));
     border:1px solid rgba(56,189,248,.5);box-shadow:0 0 50px rgba(56,189,248,.35);
     animation:pulseRing 1.1s infinite;
   }
   @keyframes pulseRing{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
-  .ring-icon{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+  .ring-icon{width:68px;height:68px;margin:0 auto 14px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
@@ -963,12 +1032,12 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Sync</div>
+        <div class="brand-title">DeskPulse Deck</div>
         <div class="brand-sub" id="pcNameLabel">${safePc}</div>
       </div>
     </div>
     <div class="topbar-right">
-      <button class="native-switch-btn" id="btnSwitchPc" type="button">📱 PC wechseln</button>
+      <button class="native-switch-btn" id="btnSwitchPc" type="button">📱 PC</button>
       <div class="conn-pill" id="connPill"><span class="dot"></span><span id="connText">Verbindet…</span></div>
     </div>
   </header>
@@ -977,8 +1046,8 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Android-App (.apk)</div>
-          <p class="apk-banner-sub">Einmal installieren für direkten Start vom Homescreen, native Datei-Auswahl &amp; Akku-Sync.</p>
+          <div class="apk-banner-title">DeskPulse Android-App v2.2 (.apk)</div>
+          <p class="apk-banner-sub">Touchpad, Lautstärketasten für PC-Volume, Share-Sheet-Drop &amp; Homescreen-Start.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
       </div>
@@ -988,173 +1057,309 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
       </div>
     </div>
 
-    <!-- TAB 1: ZWISCHENABLAGE -->
-    <section class="tab-panel active" id="tab-clipboard">
-      <div class="card" id="clipboardCard">
+    <!-- TAB 1: COMMAND DECK (TELEMETRY, MEDIA, AUDIO MIXER, STREAM-DECK, POWER) -->
+    <section class="tab-panel active" id="tab-deck">
+      <div class="card">
         <div class="card-head">
-          <h2 class="card-title">PC-Zwischenablage</h2>
-          <span class="badge" id="clipUpdated">Live</span>
+          <h2 class="card-title">📊 Live PC-Telemetrie</h2>
+          <span class="badge ok" id="telStatusBadge">Live</span>
         </div>
-        <div class="clip-box empty" id="pcClipBox">Noch kein Inhalt vom PC empfangen…</div>
-        <div class="btn-row">
-          <button class="btn primary" id="btnCopyPcClip">1-Tap Kopieren</button>
-          <button class="btn subtle" id="btnRefreshClip" style="flex:0 0 auto">Aktualisieren</button>
+        <div class="tel-grid">
+          <div class="tel-box"><div class="tel-lbl">CPU</div><div class="tel-val" id="telCpu">–%</div><div class="tel-sub" id="telCpuSub">Last</div></div>
+          <div class="tel-box"><div class="tel-lbl">GPU</div><div class="tel-val" id="telGpu">–%</div><div class="tel-sub" id="telGpuTemp">–°C</div></div>
+          <div class="tel-box"><div class="tel-lbl">RAM</div><div class="tel-val" id="telRam">–%</div><div class="tel-sub" id="telRamSub">– GB</div></div>
+          <div class="tel-box"><div class="tel-lbl">Netz</div><div class="tel-val" id="telNet">–</div><div class="tel-sub">Mbps</div></div>
         </div>
       </div>
 
-      <div class="card" id="clipboardSendCard">
-        <div class="card-head">
-          <h2 class="card-title">An PC senden</h2>
-          <span class="muted">Text oder Link</span>
-        </div>
-        <textarea id="phoneClipInput" rows="4" placeholder="Text, Notiz oder Link eingeben und direkt in die PC-Zwischenablage senden…"></textarea>
-        <div class="btn-row">
-          <button class="btn subtle" id="btnPastePhone">Einfügen</button>
-          <button class="btn primary" id="btnSendClip">An PC senden</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: DATEI- & FOTO-DROP -->
-    <section class="tab-panel" id="tab-files">
-      <div class="card" id="fileDropCard">
-        <div class="card-head">
-          <h2 class="card-title">Datei- &amp; Foto-Drop</h2>
-          <span class="badge">bis 50 MB</span>
-        </div>
-        <div class="drop-zone" id="dropZone">
-          <div style="font-size:14.5px;font-weight:700;margin-bottom:4px">Fotos &amp; Dateien an PC senden</div>
-          <div class="muted" style="margin-bottom:14px">Landet direkt im DeskPulse Zielordner</div>
-          <div class="btn-row" style="margin-top:0">
-            <button class="btn primary" id="btnPickFiles">Dateien wählen</button>
-            <button class="btn subtle" id="btnTakePhoto">Foto aufnehmen</button>
-          </div>
-          <input type="file" id="inputFiles" multiple hidden>
-          <input type="file" id="inputCamera" accept="image/*" capture="environment" hidden>
-        </div>
-        <div class="progress-wrap" id="uploadProgressWrap">
-          <div style="display:flex;justify-content:space-between;font-size:12.5px">
-            <span id="uploadProgressLabel">Sende…</span>
-            <span id="uploadProgressPct">0%</span>
-          </div>
-          <div class="progress-bar"><div class="progress-fill" id="uploadProgressFill"></div></div>
-        </div>
-        <div class="file-list" id="uploadedList" style="margin-top:12px"></div>
-      </div>
-
-      <div class="card" id="pcFilesCard">
-        <div class="card-head">
-          <h2 class="card-title">Vom PC geteilt</h2>
-          <button class="btn subtle" id="btnRefreshFiles" style="flex:0;min-height:32px;padding:4px 10px;font-size:12px">Neu laden</button>
-        </div>
-        <div class="file-list" id="pcFilesList">
-          <div class="muted" style="text-align:center;padding:12px 0">Keine Dateien vom PC freigegeben.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: PC-FERNBEDIENUNG -->
-    <section class="tab-panel" id="tab-remote">
       <div class="card" id="remoteMediaCard">
         <div class="card-head">
-          <h2 class="card-title">Medien &amp; Lautstärke</h2>
-          <span class="badge">Fernbedienung</span>
+          <h2 class="card-title">🎵 Medien &amp; Master-Audio</h2>
+          <span class="badge" id="npBadge">Bereit</span>
+        </div>
+        <div class="now-playing">
+          <div class="np-meta">
+            <div class="np-title" id="npTitle">Keine aktive Medienwiedergabe</div>
+            <div class="np-artist" id="npArtist">Spotify, YouTube oder Browser-Audio</div>
+          </div>
         </div>
         <div class="media-controls">
-          <button class="media-btn" data-media="prev" aria-label="Vorheriger Titel">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-          </button>
-          <button class="media-btn play" data-media="play-pause" aria-label="Play / Pause">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5l9 7-9 7V5zm10 0h2v14h-2z"/></svg>
-          </button>
-          <button class="media-btn" data-media="next" aria-label="Nächster Titel">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-          </button>
+          <button class="media-btn" data-media="prev" aria-label="Zurück"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+          <button class="media-btn play" data-media="play-pause" aria-label="Play/Pause"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5l9 7-9 7V5zm10 0h2v14h-2z"/></svg></button>
+          <button class="media-btn" data-media="next" aria-label="Weiter"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
         </div>
         <div class="vol-row">
-          <button class="media-btn" data-media="mute" aria-label="Stumm" style="width:40px;height:40px;flex-shrink:0">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-          </button>
+          <button class="media-btn" data-media="mute" aria-label="Stumm" style="width:38px;height:38px;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></button>
           <input type="range" id="volSlider" min="0" max="100" value="50">
           <span class="vol-val" id="volValue">50%</span>
         </div>
       </div>
 
-      <div class="card" id="remoteQuickCard">
+      <div class="card" id="remoteDeckCard">
         <div class="card-head">
-          <h2 class="card-title">Schnellaktionen</h2>
+          <h2 class="card-title">⚡ DeskPulse Stream-Deck</h2>
+          <span class="badge">1-Tap</span>
         </div>
-        <div class="quick-grid">
-          <button class="quick-btn" data-action="lock">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>PC sperren</span>
-          </button>
-          <button class="quick-btn" data-action="clean-desktop">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-            <span>Desktop aufräumen</span>
-          </button>
-          <button class="quick-btn" data-action="screenshot">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span>Screenshot</span>
-          </button>
+        <div class="deck-grid">
+          <button class="deck-tile" data-dp-toggle="clean" id="dt-clean"><span class="ico">🧹</span><span>Clean Mode</span></button>
+          <button class="deck-tile" data-dp-toggle="gaming" id="dt-gaming"><span class="ico">🎮</span><span>Gaming</span></button>
+          <button class="deck-tile" data-dp-toggle="wallpaper" id="dt-wallpaper"><span class="ico">🌌</span><span>Wallpaper</span></button>
+          <button class="deck-tile" data-dp-toggle="visualizer" id="dt-visualizer"><span class="ico">🎵</span><span>Visualizer</span></button>
+          <button class="deck-tile" data-dp-toggle="snap"><span class="ico">📐</span><span>Snap-Zonen</span></button>
+          <button class="deck-tile" data-dp-toggle="shelf"><span class="ico">📂</span><span>Shelf</span></button>
+          <button class="deck-tile" data-dp-toggle="screenshot"><span class="ico">📸</span><span>Screenshot</span></button>
+          <button class="deck-tile" data-power="lock"><span class="ico">🔒</span><span>Sperren</span></button>
+        </div>
+      </div>
+
+      <div class="card" id="remoteMixerCard">
+        <div class="card-head">
+          <h2 class="card-title">🎛️ Audio-Geräte &amp; App-Mixer</h2>
+          <button class="btn subtle sm" id="btnRefreshMixer" style="flex:0">Laden</button>
+        </div>
+        <div class="chip-row" id="audioDeviceChips" style="margin-bottom:10px">
+          <span class="muted">Tippe „Laden“ für alle Ausgabegeräte &amp; App-Regler.</span>
+        </div>
+        <div id="audioSessionList"></div>
+      </div>
+
+      <div class="card" id="remotePowerCard">
+        <div class="card-head">
+          <h2 class="card-title">🌙 PC Power &amp; Sleep-Timer</h2>
+          <span class="badge" id="sleepTimerBadge">Aus</span>
+        </div>
+        <div class="chip-row" style="margin-bottom:10px">
+          <button class="chip" data-sleep-min="15">⏱️ 15 Min</button>
+          <button class="chip" data-sleep-min="30">⏱️ 30 Min</button>
+          <button class="chip" data-sleep-min="60">⏱️ 60 Min</button>
+          <button class="chip" data-sleep-min="120">⏱️ 2 Std</button>
+          <button class="chip danger" data-sleep-min="0">✕ Timer aus</button>
+        </div>
+        <div class="btn-row" style="margin-top:0">
+          <button class="btn subtle sm" data-power-confirm="sleep">💤 Standby</button>
+          <button class="btn subtle sm" data-power-confirm="restart">🔄 Neustart</button>
+          <button class="btn danger sm" data-power-confirm="shutdown">⏻ Aus</button>
         </div>
       </div>
     </section>
 
-    <!-- TAB 4: STATUS & PING -->
-    <section class="tab-panel" id="tab-status">
-      <div class="card">
+    <!-- TAB 2: WIRELESS TOUCHPAD, SCREEN PREVIEW & KEYBOARD -->
+    <section class="tab-panel" id="tab-mouse">
+      <div class="card" id="mouseCard">
         <div class="card-head">
-          <h2 class="card-title">Gerätestatus &amp; Akku</h2>
-          <span class="badge" id="audioReadyBadge">Audio bereit</span>
-        </div>
-        <div class="stat-grid">
-          <div class="stat-box">
-            <div class="stat-label">Handy-Akku</div>
-            <div class="stat-value" id="batteryValue">–</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-label">Ladestatus</div>
-            <div class="stat-value" id="chargingValue">–</div>
+          <h2 class="card-title">🖥️ Live PC-Screen &amp; Touchpad</h2>
+          <div style="display:flex;gap:6px">
+            <button class="btn subtle sm" id="btnScreenSnap" style="flex:0">📷 Foto</button>
+            <button class="btn subtle sm" id="btnScreenLive" style="flex:0">▶ Live</button>
           </div>
         </div>
-        <label class="muted" for="deviceNameInput" style="display:block;margin-bottom:6px">Gerätename (sichtbar am PC)</label>
-        <input type="text" id="deviceNameInput" maxlength="40" placeholder="z. B. Bens Smartphone">
+        <div class="screen-preview-box" id="screenPreviewWrap" style="display:none">
+          <img id="screenPreviewImg" alt="PC Bildschirmvorschau">
+        </div>
+        <div class="touchpad" id="touchpad">
+          <div style="font-size:26px;opacity:.55;pointer-events:none">🖱️</div>
+          <div class="tp-hint">1 Finger: Bewegen / Tippen = Linksklick<br>2 Finger: Tippen = Rechtsklick · Ziehen = Scrollen</div>
+        </div>
         <div class="btn-row">
-          <button class="btn primary" id="btnSaveStatus">Status senden</button>
-          <button class="btn subtle" id="btnTestRing">Klingelton testen</button>
+          <button class="btn subtle sm" data-click="left">Links</button>
+          <button class="btn subtle sm" data-click="double">Doppel</button>
+          <button class="btn subtle sm" data-click="right">Rechts</button>
+          <button class="btn subtle sm" data-scroll="360">▲</button>
+          <button class="btn subtle sm" data-scroll="-360">▼</button>
+        </div>
+        <div class="vol-row" style="margin-top:10px">
+          <span class="muted" style="font-size:11.5px;white-space:nowrap">Tempo</span>
+          <input type="range" id="tpSens" min="8" max="32" value="17">
+          <span class="vol-val" id="tpSensVal">1.7×</span>
+        </div>
+      </div>
+
+      <div class="card" id="keyboardCard">
+        <div class="card-head">
+          <h2 class="card-title">⌨️ Funk-Tastatur &amp; Hotkeys</h2>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="kbTextInput" placeholder="Text direkt am PC tippen…" autocomplete="off">
+          <button class="btn primary" id="btnKbSend" style="flex:0 0 auto;min-width:86px">Tippen</button>
+        </div>
+        <div class="key-grid">
+          <button class="key-btn" data-key="enter">↵ Enter</button>
+          <button class="key-btn" data-key="backspace">⌫ Back</button>
+          <button class="key-btn" data-key="space">␣ Space</button>
+          <button class="key-btn" data-key="esc">Esc</button>
+          <button class="key-btn" data-key="alt+tab">Alt+Tab</button>
+          <button class="key-btn" data-key="win+d">Win+D</button>
+          <button class="key-btn" data-key="f11">F11 Voll</button>
+          <button class="key-btn" data-key="alt+f4" style="color:#fecaca">Alt+F4</button>
+          <button class="key-btn" data-key="ctrl+c">Strg+C</button>
+          <button class="key-btn" data-key="ctrl+v">Strg+V</button>
+          <button class="key-btn" data-key="ctrl+z">Strg+Z</button>
+          <button class="key-btn" data-key="tab">Tab ⇥</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PC APP LAUNCHER & WINDOW MANAGER -->
+    <section class="tab-panel" id="tab-apps">
+      <div class="card" id="appsPinnedCard">
+        <div class="card-head">
+          <h2 class="card-title">🚀 PC-Apps starten</h2>
+          <button class="btn subtle sm" id="btnRefreshApps" style="flex:0">Aktualisieren</button>
+        </div>
+        <div class="app-grid" id="pinnedAppsGrid">
+          <div class="muted" style="grid-column:1/-1;text-align:center;padding:12px 0">Lade angeheftete Apps…</div>
+        </div>
+      </div>
+
+      <div class="card" id="appsWindowsCard">
+        <div class="card-head">
+          <h2 class="card-title">🪟 Geöffnete PC-Fenster</h2>
+          <span class="badge" id="winCountBadge">0</span>
+        </div>
+        <div class="file-list" id="runningWinList">
+          <div class="muted" style="text-align:center;padding:12px 0">Noch keine Fenster geladen.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CLIPBOARD & FILE DROP -->
+    <section class="tab-panel" id="tab-files">
+      <div class="card" id="clipboardCard">
+        <div class="card-head">
+          <h2 class="card-title">📋 PC-Zwischenablage</h2>
+          <span class="badge" id="clipUpdated">Live</span>
+        </div>
+        <div class="clip-box empty" id="pcClipBox">Noch kein Inhalt vom PC empfangen…</div>
+        <div class="btn-row">
+          <button class="btn primary sm" id="btnCopyPcClip">1-Tap Kopieren</button>
+          <button class="btn subtle sm" id="btnRefreshClip" style="flex:0 0 auto">Neu</button>
+        </div>
+        <textarea id="phoneClipInput" rows="2" placeholder="Text oder Link an PC-Zwischenablage senden…" style="margin-top:10px"></textarea>
+        <div class="btn-row">
+          <button class="btn subtle sm" id="btnPastePhone">Einfügen</button>
+          <button class="btn primary sm" id="btnSendClip">An PC senden</button>
+        </div>
+      </div>
+
+      <div class="card" id="fileDropCard">
+        <div class="card-head">
+          <h2 class="card-title">📤 Datei- &amp; Foto-Drop</h2>
+          <span class="badge">bis 50 MB</span>
+        </div>
+        <div class="drop-zone" id="dropZone">
+          <div style="font-size:14px;font-weight:700;margin-bottom:4px">Fotos &amp; Dateien kabellos an PC</div>
+          <div class="muted" style="margin-bottom:12px">Tipp: In Android-App auch direkt über „Teilen → DeskPulse“!</div>
+          <div class="btn-row" style="margin-top:0">
+            <button class="btn primary sm" id="btnPickFiles">Dateien wählen</button>
+            <button class="btn subtle sm" id="btnTakePhoto">Foto aufnehmen</button>
+          </div>
+          <input type="file" id="inputFiles" multiple hidden>
+          <input type="file" id="inputCamera" accept="image/*" capture="environment" hidden>
+        </div>
+        <div class="progress-wrap" id="uploadProgressWrap">
+          <div style="display:flex;justify-content:space-between;font-size:12px">
+            <span id="uploadProgressLabel">Sende…</span>
+            <span id="uploadProgressPct">0%</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="uploadProgressFill"></div></div>
+        </div>
+        <div class="file-list" id="uploadedList" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card" id="pcFilesCard">
+        <div class="card-head">
+          <h2 class="card-title">📥 Vom PC geteilt</h2>
+          <button class="btn subtle sm" id="btnRefreshFiles" style="flex:0">Neu</button>
+        </div>
+        <div class="file-list" id="pcFilesList">
+          <div class="muted" style="text-align:center;padding:10px 0">Keine Dateien vom PC freigegeben.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MOBILE AI, NOTIFY & NATIVE APP SETTINGS -->
+    <section class="tab-panel" id="tab-more">
+      <div class="card" id="aiMobileCard">
+        <div class="card-head">
+          <h2 class="card-title">🤖 DeskPulse KI-Assistent</h2>
+          <span class="badge">PC-Kontext</span>
+        </div>
+        <div class="ai-log" id="aiLog">
+          <div class="ai-msg bot">Frag mich etwas oder steuere deinen PC (z. B. „Desktop aufräumen“, „Wie viele Kacheln?“, „19% von 350“).</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="aiPromptInput" placeholder="Frage oder PC-Befehl…">
+          <button class="btn primary" id="btnAiSend" style="flex:0 0 auto;min-width:78px">Senden</button>
         </div>
       </div>
 
       <div class="card" id="notifyCard">
         <div class="card-head">
-          <h2 class="card-title">Benachrichtigung an PC</h2>
+          <h2 class="card-title">💬 Nachricht an PC-Desktop</h2>
         </div>
-        <input type="text" id="notifyTitle" maxlength="80" placeholder="Titel (optional, z. B. Erinnerung)" style="margin-bottom:10px">
-        <textarea id="notifyMessage" rows="3" placeholder="Nachricht direkt auf dem PC-Desktop anzeigen…"></textarea>
+        <input type="text" id="notifyTitle" maxlength="80" placeholder="Titel (optional)" style="margin-bottom:8px">
+        <textarea id="notifyMessage" rows="2" placeholder="Nachricht auf dem PC-Monitor anzeigen…"></textarea>
         <div class="btn-row">
-          <button class="btn primary" id="btnSendNotify">Nachricht senden</button>
+          <button class="btn primary sm" id="btnSendNotify">Nachricht senden</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📱 Gerät &amp; App-Optionen</h2>
+          <span class="badge" id="audioReadyBadge">Audio bereit</span>
+        </div>
+        <div id="nativeOptsWrap" style="display:none">
+          <div id="androidUpdateBanner" class="toggle-row" style="display:none;border-color:rgba(74,222,128,.5);background:rgba(74,222,128,.12)">
+            <div><div style="font-size:13px;font-weight:700;color:#bbf7d0" id="androidUpdateTitle">⬆️ App-Update verfügbar</div><div class="muted" style="font-size:11px">Direkt in der App installieren – ohne Browser</div></div>
+            <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
+          </div>
+          <div class="toggle-row">
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.2.0 · UI lädt immer live vom PC</div></div>
+            <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
+          </div>
+          <div class="toggle-row">
+            <div><div style="font-size:13px;font-weight:700">🔊 Lautstärketasten → PC</div><div class="muted" style="font-size:11px">Handy-Tasten regeln PC-Master-Volume</div></div>
+            <button class="chip" id="btnToggleVolRocker" type="button">Aus</button>
+          </div>
+          <div class="toggle-row">
+            <div><div style="font-size:13px;font-weight:700">💡 Bildschirm aktiv halten</div><div class="muted" style="font-size:11px">Ideal als permanentes Stream-Deck</div></div>
+            <button class="chip" id="btnToggleKeepAwake" type="button">Aus</button>
+          </div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-label">Handy-Akku</div><div class="stat-value" id="batteryValue">–</div></div>
+          <div class="stat-box"><div class="stat-label">Ladestatus</div><div class="stat-value" id="chargingValue">–</div></div>
+        </div>
+        <input type="text" id="deviceNameInput" maxlength="40" placeholder="Gerätename (sichtbar am PC)">
+        <div class="btn-row">
+          <button class="btn primary sm" id="btnSaveStatus">Speichern</button>
+          <button class="btn subtle sm" id="btnTestRing">🔔 Test-Ping</button>
         </div>
       </div>
     </section>
   </main>
 
   <nav class="bottom-nav">
-    <button class="nav-btn active" data-tab="clipboard">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-      <span>Ablage</span>
+    <button class="nav-btn active" data-tab="deck">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Deck</span>
+    </button>
+    <button class="nav-btn" data-tab="mouse">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="6"/><line x1="12" y1="6" x2="12" y2="10"/></svg>
+      <span>Maus</span>
+    </button>
+    <button class="nav-btn" data-tab="apps">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>Apps</span>
     </button>
     <button class="nav-btn" data-tab="files">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <span>Dateien</span>
     </button>
-    <button class="nav-btn" data-tab="remote">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-      <span>Steuerung</span>
-    </button>
-    <button class="nav-btn" data-tab="status">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-      <span>Status</span>
+    <button class="nav-btn" data-tab="more">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      <span>KI &amp; App</span>
     </button>
   </nav>
 
@@ -1163,10 +1368,10 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   <div class="ring-overlay" id="ringOverlay">
     <div class="ring-card">
       <div class="ring-icon">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       </div>
-      <h2 style="margin:0 0 8px;font-size:21px">Handy wird angeklingelt!</h2>
-      <p id="ringMessage" style="margin:0 0 22px;color:#cbd5e1;font-size:14px">DeskPulse Studio ruft dein Gerät an.</p>
+      <h2 style="margin:0 0 8px;font-size:20px">Handy wird angeklingelt!</h2>
+      <p id="ringMessage" style="margin:0 0 20px;color:#cbd5e1;font-size:13.5px">DeskPulse Studio ruft dein Gerät an.</p>
       <button class="btn primary" id="btnStopRing" style="width:100%">Stumm schalten</button>
     </div>
   </div>
@@ -1181,6 +1386,11 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   let ringInterval = null;
   let ringTimeout = null;
   let batteryObj = null;
+  let activeTab = 'deck';
+  let screenLiveTimer = null;
+  let sleepEndsAt = null;
+  let pendingPower = null;
+  let pendingPowerTimer = null;
 
   const deviceId = (() => {
     let id = localStorage.getItem('dp_sync_device_id');
@@ -1204,14 +1414,13 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   const deviceNameInput = document.getElementById('deviceNameInput');
   deviceNameInput.value = localStorage.getItem('dp_sync_device_name') || defaultDeviceName();
 
-  // Toast helper
   let toastTimer = null;
   function showToast(msg, isErr) {
     const el = document.getElementById('toast');
     el.textContent = msg;
     el.className = 'toast show' + (isErr ? ' err' : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
   }
 
   function vibrate(pattern) {
@@ -1224,39 +1433,92 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     } catch {}
   }
 
-  // Native Android Companion App Banner & Bridge setup
   const isNativeAndroidApp = (() => {
-    try {
-      return Boolean(window.DeskPulseAndroid && typeof window.DeskPulseAndroid.isNativeApp === 'function' && window.DeskPulseAndroid.isNativeApp());
-    } catch { return false; }
+    try { return Boolean(window.DeskPulseAndroid && typeof window.DeskPulseAndroid.isNativeApp === 'function' && window.DeskPulseAndroid.isNativeApp()); }
+    catch { return false; }
   })();
 
   const apkBanner = document.getElementById('apkBanner');
   const openInAppLink = document.getElementById('openInAppLink');
   const btnDismissApkBanner = document.getElementById('btnDismissApkBanner');
   const btnSwitchPc = document.getElementById('btnSwitchPc');
+  const nativeOptsWrap = document.getElementById('nativeOptsWrap');
 
-  if (openInAppLink) {
-    openInAppLink.href = 'deskpulse://connect?url=' + encodeURIComponent(location.href);
-  }
+  if (openInAppLink) openInAppLink.href = 'deskpulse://connect?url=' + encodeURIComponent(location.href);
+
   if (isNativeAndroidApp) {
     if (apkBanner) apkBanner.style.display = 'none';
     if (btnSwitchPc) {
       btnSwitchPc.style.display = 'inline-flex';
       btnSwitchPc.addEventListener('click', () => {
-        try {
-          if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.openServerSettings === 'function') {
-            window.DeskPulseAndroid.openServerSettings();
-          }
-        } catch {}
+        try { window.DeskPulseAndroid.openServerSettings(); } catch {}
       });
     }
-  } else {
-    try {
-      if (apkBanner && localStorage.getItem('dp_sync_apk_banner_dismissed') === '1') {
-        apkBanner.style.display = 'none';
+    if (nativeOptsWrap) {
+      nativeOptsWrap.style.display = 'block';
+      const btnVol = document.getElementById('btnToggleVolRocker');
+      const btnAwake = document.getElementById('btnToggleKeepAwake');
+      const syncNativeBtns = () => {
+        try {
+          const v = window.DeskPulseAndroid.getVolumeRockerPc && window.DeskPulseAndroid.getVolumeRockerPc();
+          btnVol.textContent = v ? 'Aktiv' : 'Aus';
+          btnVol.classList.toggle('active', !!v);
+        } catch {}
+        try {
+          const a = window.DeskPulseAndroid.getKeepAwake && window.DeskPulseAndroid.getKeepAwake();
+          btnAwake.textContent = a ? 'Aktiv' : 'Aus';
+          btnAwake.classList.toggle('active', !!a);
+        } catch {}
+      };
+      syncNativeBtns();
+      btnVol.addEventListener('click', () => {
+        try {
+          const next = !window.DeskPulseAndroid.getVolumeRockerPc();
+          window.DeskPulseAndroid.setVolumeRockerPc(next);
+          syncNativeBtns();
+          showToast(next ? 'Handy-Tasten regeln jetzt PC-Lautstärke' : 'Standard-Handylautstärke wiederhergestellt');
+        } catch {}
+      });
+      btnAwake.addEventListener('click', () => {
+        try {
+          const next = !window.DeskPulseAndroid.getKeepAwake();
+          window.DeskPulseAndroid.setKeepAwake(next);
+          syncNativeBtns();
+          showToast(next ? 'Bildschirm bleibt aktiv' : 'Normaler Bildschirm-Timeout');
+        } catch {}
+      });
+      let pendingApkUrl = '/download/deskpulse-mobile.apk';
+      async function checkAndroidAppUpdate(manual) {
+        try {
+          const v = await api('/api/app-version');
+          const curCode = (window.DeskPulseAndroid.getVersionCode && window.DeskPulseAndroid.getVersionCode()) || 0;
+          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '2.0.0';
+          const infoEl = document.getElementById('androidVerInfo');
+          const ban = document.getElementById('androidUpdateBanner');
+          if (infoEl) infoEl.textContent = 'Installiert: v' + curName + ' · PC-Server: v' + (v.versionName || curName);
+          if (v && v.versionCode > curCode) {
+            pendingApkUrl = v.apkUrl || '/download/deskpulse-mobile.apk';
+            document.getElementById('androidUpdateTitle').textContent = '⬆️ Update v' + v.versionName + ' verfügbar';
+            if (ban) ban.style.display = 'flex';
+            if (manual) showToast('Update v' + v.versionName + ' bereit zum Installieren!');
+          } else {
+            if (ban) ban.style.display = 'none';
+            if (manual) showToast('✓ Android-App ist aktuell (v' + curName + ')');
+          }
+        } catch {
+          if (manual) showToast('Update-Prüfung fehlgeschlagen', true);
+        }
       }
-    } catch {}
+      document.getElementById('btnCheckAndroidUpdate').addEventListener('click', () => checkAndroidAppUpdate(true));
+      document.getElementById('btnAndroidInstallUpdate').addEventListener('click', () => {
+        try {
+          if (window.DeskPulseAndroid.installApkUpdate) window.DeskPulseAndroid.installApkUpdate(pendingApkUrl);
+        } catch { showToast('Bitte APK manuell laden', true); }
+      });
+      setTimeout(() => checkAndroidAppUpdate(false), 1800);
+    }
+  } else {
+    try { if (apkBanner && localStorage.getItem('dp_sync_apk_banner_dismissed') === '1') apkBanner.style.display = 'none'; } catch {}
     if (btnDismissApkBanner && apkBanner) {
       btnDismissApkBanner.addEventListener('click', () => {
         apkBanner.style.display = 'none';
@@ -1265,18 +1527,15 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
     }
   }
 
-  async function api(path, opts = {}) {
+  async function api(p, opts = {}) {
     const headers = Object.assign({ 'X-DP-Token': TOKEN }, opts.headers || {});
-    const res = await fetch(path, Object.assign({}, opts, { headers }));
+    const res = await fetch(p, Object.assign({}, opts, { headers }));
     let data = null;
     try { data = await res.json(); } catch {}
-    if (!res.ok) {
-      throw new Error((data && data.error) || ('HTTP ' + res.status));
-    }
+    if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
     return data;
   }
 
-  // Unlock Web Audio on first user interaction
   function ensureAudio() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1290,222 +1549,570 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   }
   window.addEventListener('pointerdown', ensureAudio, { once: true });
 
-  // Tabs
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       ensureAudio();
-      const tab = btn.dataset.tab;
+      activeTab = btn.dataset.tab;
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + activeTab));
+      if (activeTab === 'apps') loadAppsAndWindows();
+      if (activeTab === 'deck') pollTelemetry();
+      if (activeTab !== 'mouse' && screenLiveTimer) {
+        clearInterval(screenLiveTimer);
+        screenLiveTimer = null;
+        document.getElementById('btnScreenLive').textContent = '▶ Live';
+      }
     });
   });
 
-  // Feature flags rendering
   function applyFeatureFlags() {
-    const toggleCard = (id, enabled, label) => {
+    const toggleCard = (id, enabled) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.style.opacity = enabled ? '1' : '0.45';
       el.style.pointerEvents = enabled ? 'auto' : 'none';
-      el.title = enabled ? '' : (label + ' ist am PC deaktiviert');
     };
-    toggleCard('clipboardCard', features.clipboardSync, 'Zwischenablage');
-    toggleCard('clipboardSendCard', features.clipboardSync, 'Zwischenablage');
-    toggleCard('fileDropCard', features.fileDrop, 'Datei-Drop');
-    toggleCard('pcFilesCard', features.fileDrop, 'Datei-Drop');
-    toggleCard('remoteMediaCard', features.remoteControl, 'Fernbedienung');
-    toggleCard('remoteQuickCard', features.remoteControl, 'Fernbedienung');
-    toggleCard('notifyCard', features.notifications, 'Benachrichtigungen');
+    toggleCard('clipboardCard', features.clipboardSync);
+    toggleCard('fileDropCard', features.fileDrop);
+    toggleCard('pcFilesCard', features.fileDrop);
+    toggleCard('remoteMediaCard', features.remoteControl);
+    toggleCard('remoteDeckCard', features.remoteControl);
+    toggleCard('remoteMixerCard', features.remoteControl);
+    toggleCard('remotePowerCard', features.remoteControl);
+    toggleCard('mouseCard', features.remoteControl);
+    toggleCard('keyboardCard', features.remoteControl);
+    toggleCard('notifyCard', features.notifications);
   }
   applyFeatureFlags();
 
-  // ---- CLIPBOARD ----
+  // ---- VOLUME + ANDROID HARDWARE ROCKER HOOK ----
+  const volSlider = document.getElementById('volSlider');
+  const volValue = document.getElementById('volValue');
+  volSlider.value = BOOT.volume;
+  volValue.textContent = BOOT.volume + '%';
+  let volTimer = null;
+  function sendVolume(val) {
+    const v = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+    volSlider.value = v;
+    volValue.textContent = v + '%';
+    clearTimeout(volTimer);
+    volTimer = setTimeout(async () => {
+      try {
+        await api('/api/volume', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ volume: v, deviceId, deviceName: deviceNameInput.value.trim() }),
+        });
+      } catch (e) { showToast(e.message, true); }
+    }, 60);
+  }
+  volSlider.addEventListener('input', () => sendVolume(volSlider.value));
+  window.__dpStepVolume = (delta) => {
+    const cur = Number(volSlider.value) || 0;
+    const next = Math.max(0, Math.min(100, cur + Number(delta || 0)));
+    vibrate(12);
+    sendVolume(next);
+    showToast('PC-Lautstärke: ' + next + '%');
+  };
+
+  // ---- LIVE PC TELEMETRY & DECK STATE ----
+  function updateSleepBadge() {
+    const b = document.getElementById('sleepTimerBadge');
+    if (!b) return;
+    if (!sleepEndsAt || sleepEndsAt <= Date.now()) {
+      sleepEndsAt = null;
+      b.textContent = 'Aus';
+      return;
+    }
+    const remSec = Math.max(0, Math.round((sleepEndsAt - Date.now()) / 1000));
+    const m = Math.floor(remSec / 60);
+    const s = String(remSec % 60).padStart(2, '0');
+    b.textContent = 'Aus in ' + m + ':' + s;
+  }
+
+  async function pollTelemetry() {
+    if (document.hidden) return;
+    try {
+      const d = await api('/api/telemetry');
+      const t = d.telemetry || {};
+      const cpu = typeof t.cpuPercent === 'number' ? Math.round(t.cpuPercent) : (typeof t.cpu === 'number' ? Math.round(t.cpu) : null);
+      const gpu = typeof t.gpuPercent === 'number' ? Math.round(t.gpuPercent) : (typeof t.gpu === 'number' ? Math.round(t.gpu) : null);
+      const gpuTemp = typeof t.gpuTemp === 'number' && t.gpuTemp > 0 ? Math.round(t.gpuTemp) : null;
+      const ram = typeof t.memPercent === 'number' ? Math.round(t.memPercent) : (typeof t.ramPercent === 'number' ? Math.round(t.ramPercent) : null);
+      const down = typeof t.netDownMbps === 'number' ? t.netDownMbps : (typeof t.downMbps === 'number' ? t.downMbps : 0);
+
+      if (cpu !== null) document.getElementById('telCpu').textContent = cpu + '%';
+      document.getElementById('telGpu').textContent = gpu !== null ? (gpu + '%') : '–';
+      document.getElementById('telGpuTemp').textContent = gpuTemp !== null ? (gpuTemp + ' °C') : 'GPU';
+      if (ram !== null) document.getElementById('telRam').textContent = ram + '%';
+      if (t.memUsedGb && t.memTotalGb) document.getElementById('telRamSub').textContent = t.memUsedGb + '/' + t.memTotalGb + 'G';
+      document.getElementById('telNet').textContent = Number(down || 0).toFixed(1);
+
+      const m = d.media || {};
+      if (m.title) {
+        document.getElementById('npTitle').textContent = m.title;
+        document.getElementById('npArtist').textContent = m.artist || m.app || 'Aktiv';
+        document.getElementById('npBadge').textContent = m.status === 'Playing' ? '▶ Läuft' : '⏸ Pause';
+      } else {
+        document.getElementById('npTitle').textContent = 'Keine aktive Wiedergabe';
+        document.getElementById('npArtist').textContent = 'Spotify, YouTube oder Browser-Audio';
+        document.getElementById('npBadge').textContent = 'Bereit';
+      }
+      if (d.audio && typeof d.audio.volume === 'number' && !volTimer) {
+        volSlider.value = d.audio.volume;
+        volValue.textContent = d.audio.volume + '%';
+      }
+      const st = d.states || {};
+      const setOn = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('on', !!on); };
+      setOn('dt-clean', !st.fencesVisible);
+      setOn('dt-gaming', st.gamingMode);
+      setOn('dt-wallpaper', st.liveWallpaperEnabled);
+      setOn('dt-visualizer', st.audioVisualizerEnabled);
+      sleepEndsAt = st.sleepTimerEndsAt || null;
+      updateSleepBadge();
+    } catch {}
+  }
+
+  // ---- MEDIA, STREAM-DECK, MIXER, POWER ----
+  document.querySelectorAll('[data-media]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      vibrate(15);
+      try {
+        await api('/api/media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: btn.dataset.media, deviceId, deviceName: deviceNameInput.value.trim() }),
+        });
+        setTimeout(pollTelemetry, 350);
+      } catch (e) { showToast(e.message, true); }
+    });
+  });
+
+  document.querySelectorAll('[data-dp-toggle]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset.dpToggle;
+      vibrate(20);
+      try {
+        await api('/api/deskpulse-toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key }),
+        });
+        showToast('Ausgeführt: ' + btn.textContent.trim());
+        setTimeout(pollTelemetry, 350);
+      } catch (e) { showToast(e.message, true); }
+    });
+  });
+
+  document.querySelectorAll('[data-power]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      vibrate(25);
+      try {
+        await api('/api/power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: btn.dataset.power }) });
+        showToast('PC wird gesperrt');
+      } catch (e) { showToast(e.message, true); }
+    });
+  });
+
+  document.querySelectorAll('[data-power-confirm]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const act = btn.dataset.powerConfirm;
+      if (pendingPower !== act) {
+        pendingPower = act;
+        clearTimeout(pendingPowerTimer);
+        pendingPowerTimer = setTimeout(() => { pendingPower = null; }, 4000);
+        vibrate(25);
+        return showToast('Nochmal tippen zum Bestätigen: ' + btn.textContent.trim(), true);
+      }
+      pendingPower = null;
+      try {
+        await api('/api/power', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: act }) });
+        showToast('Befehl gesendet: ' + act);
+      } catch (e) { showToast(e.message, true); }
+    });
+  });
+
+  document.querySelectorAll('[data-sleep-min]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const minutes = Number(btn.dataset.sleepMin);
+      vibrate(20);
+      try {
+        const res = await api('/api/sleep-timer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes }) });
+        sleepEndsAt = res.endsAt || null;
+        updateSleepBadge();
+        showToast(minutes > 0 ? ('Sleep-Timer: PC fährt in ' + minutes + ' Min herunter') : 'Sleep-Timer abgebrochen');
+      } catch (e) { showToast(e.message, true); }
+    });
+  });
+
+  async function loadAudioMixer() {
+    const devWrap = document.getElementById('audioDeviceChips');
+    const sesWrap = document.getElementById('audioSessionList');
+    devWrap.innerHTML = '<span class="muted">Lade Audio-Geräte…</span>';
+    try {
+      const res = await api('/api/audio-mixer');
+      devWrap.innerHTML = '';
+      (res.devices || []).forEach(dev => {
+        const c = document.createElement('button');
+        c.className = 'chip' + (dev.isDefault ? ' active' : '');
+        c.textContent = (dev.isDefault ? '🔊 ' : '') + dev.name;
+        c.addEventListener('click', async () => {
+          vibrate(15);
+          await api('/api/audio-device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: dev.id }) });
+          showToast('Ausgabe: ' + dev.name);
+          loadAudioMixer();
+        });
+        devWrap.appendChild(c);
+      });
+      if (!devWrap.children.length) devWrap.innerHTML = '<span class="muted">Keine Ausgabegeräte gefunden.</span>';
+
+      sesWrap.innerHTML = '';
+      (res.sessions || []).forEach(ses => {
+        const row = document.createElement('div');
+        row.className = 'mixer-row';
+        const top = document.createElement('div');
+        top.className = 'mixer-top';
+        const nm = document.createElement('span');
+        nm.textContent = ses.name || ('PID ' + ses.pid);
+        const mBtn = document.createElement('button');
+        mBtn.className = 'btn-mini' + (ses.muted ? ' danger' : '');
+        mBtn.textContent = ses.muted ? '🔇 Stumm' : (Math.round(ses.volume) + '%');
+        let isMuted = !!ses.muted;
+        mBtn.addEventListener('click', async () => {
+          isMuted = !isMuted;
+          await api('/api/app-mute', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: ses.pid, muted: isMuted }) });
+          mBtn.className = 'btn-mini' + (isMuted ? ' danger' : '');
+          mBtn.textContent = isMuted ? '🔇 Stumm' : (slider.value + '%');
+        });
+        top.appendChild(nm);
+        top.appendChild(mBtn);
+        const slider = document.createElement('input');
+        slider.type = 'range'; slider.min = '0'; slider.max = '100'; slider.value = String(Math.round(ses.volume));
+        let tmr = null;
+        slider.addEventListener('input', () => {
+          if (!isMuted) mBtn.textContent = slider.value + '%';
+          clearTimeout(tmr);
+          tmr = setTimeout(() => {
+            api('/api/app-volume', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid: ses.pid, volume: Number(slider.value) }) }).catch(() => {});
+          }, 80);
+        });
+        row.appendChild(top);
+        row.appendChild(slider);
+        sesWrap.appendChild(row);
+      });
+    } catch (e) {
+      devWrap.innerHTML = '<span class="muted">Fehler: ' + e.message + '</span>';
+    }
+  }
+  document.getElementById('btnRefreshMixer').addEventListener('click', loadAudioMixer);
+
+  // ---- TOUCHPAD, SCREEN PREVIEW & KEYBOARD ----
+  const touchpad = document.getElementById('touchpad');
+  const tpSens = document.getElementById('tpSens');
+  const tpSensVal = document.getElementById('tpSensVal');
+  tpSens.addEventListener('input', () => { tpSensVal.textContent = (Number(tpSens.value) / 10).toFixed(1) + '×'; });
+
+  let tpActive = false;
+  let tpStartTime = 0;
+  let tpMovedDist = 0;
+  let tpMaxFingers = 0;
+  let tpLastX = 0, tpLastY = 0;
+  let pendingDx = 0, pendingDy = 0, pendingScroll = 0;
+  let tpFlushTimer = null;
+
+  function flushMouseQueue() {
+    tpFlushTimer = null;
+    if (pendingDx !== 0 || pendingDy !== 0) {
+      const dx = Math.round(pendingDx), dy = Math.round(pendingDy);
+      pendingDx = 0; pendingDy = 0;
+      api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'move', dx, dy }) }).catch(() => {});
+    }
+    if (pendingScroll !== 0) {
+      const delta = Math.round(pendingScroll);
+      pendingScroll = 0;
+      api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'scroll', delta }) }).catch(() => {});
+    }
+  }
+
+  touchpad.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    touchpad.classList.add('active');
+    tpActive = true;
+    tpMaxFingers = Math.max(tpMaxFingers, e.touches.length);
+    if (e.touches.length === 1) {
+      tpStartTime = Date.now();
+      tpMovedDist = 0;
+      tpLastX = e.touches[0].clientX;
+      tpLastY = e.touches[0].clientY;
+    } else if (e.touches.length >= 2) {
+      tpLastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    }
+  }, { passive: false });
+
+  touchpad.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!tpActive) return;
+    const sens = Number(tpSens.value) / 10;
+    if (e.touches.length === 1 && tpMaxFingers === 1) {
+      const dx = (e.touches[0].clientX - tpLastX) * sens * 1.4;
+      const dy = (e.touches[0].clientY - tpLastY) * sens * 1.4;
+      tpLastX = e.touches[0].clientX;
+      tpLastY = e.touches[0].clientY;
+      tpMovedDist += Math.hypot(dx, dy);
+      pendingDx += dx;
+      pendingDy += dy;
+    } else if (e.touches.length >= 2) {
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const dy = midY - tpLastY;
+      tpLastY = midY;
+      tpMovedDist += Math.abs(dy);
+      pendingScroll += dy * 6;
+    }
+    if (!tpFlushTimer) tpFlushTimer = setTimeout(flushMouseQueue, 26);
+  }, { passive: false });
+
+  touchpad.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 0) {
+      touchpad.classList.remove('active');
+      const dur = Date.now() - tpStartTime;
+      if (tpMovedDist < 14 && dur < 260) {
+        const button = tpMaxFingers >= 2 ? 'right' : 'left';
+        vibrate(14);
+        api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'click', button }) }).catch(() => {});
+      }
+      tpActive = false;
+      tpMaxFingers = 0;
+    }
+  }, { passive: false });
+
+  document.querySelectorAll('[data-click]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(14);
+      api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'click', button: btn.dataset.click }) }).catch(e => showToast(e.message, true));
+    });
+  });
+  document.querySelectorAll('[data-scroll]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(10);
+      api('/api/mouse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'scroll', delta: Number(btn.dataset.scroll) }) }).catch(() => {});
+    });
+  });
+
+  async function refreshScreenPreview() {
+    const wrap = document.getElementById('screenPreviewWrap');
+    const img = document.getElementById('screenPreviewImg');
+    wrap.style.display = 'flex';
+    img.src = '/api/screen-preview?token=' + encodeURIComponent(TOKEN) + '&t=' + Date.now();
+  }
+  document.getElementById('btnScreenSnap').addEventListener('click', () => { vibrate(12); refreshScreenPreview(); });
+  document.getElementById('btnScreenLive').addEventListener('click', () => {
+    const btn = document.getElementById('btnScreenLive');
+    if (screenLiveTimer) {
+      clearInterval(screenLiveTimer);
+      screenLiveTimer = null;
+      btn.textContent = '▶ Live';
+    } else {
+      refreshScreenPreview();
+      screenLiveTimer = setInterval(refreshScreenPreview, 2000);
+      btn.textContent = '⏹ Stopp';
+    }
+  });
+
+  const kbTextInput = document.getElementById('kbTextInput');
+  async function sendKbText() {
+    const text = kbTextInput.value;
+    if (!text) return;
+    try {
+      await api('/api/keyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      kbTextInput.value = '';
+      vibrate(15);
+    } catch (e) { showToast(e.message, true); }
+  }
+  document.getElementById('btnKbSend').addEventListener('click', sendKbText);
+  kbTextInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendKbText(); } });
+  document.querySelectorAll('[data-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      vibrate(12);
+      api('/api/keyboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: btn.dataset.key }) }).catch(e => showToast(e.message, true));
+    });
+  });
+
+  // ---- APPS & WINDOWS ----
+  async function loadAppsAndWindows() {
+    try {
+      const d = await api('/api/apps');
+      const grid = document.getElementById('pinnedAppsGrid');
+      grid.innerHTML = '';
+      (d.pinned || []).forEach(app => {
+        const b = document.createElement('button');
+        b.className = 'app-tile';
+        b.innerHTML = '<span>🚀</span><span></span>';
+        b.children[1].textContent = app.name;
+        b.addEventListener('click', async () => {
+          vibrate(18);
+          await api('/api/launch-app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: app.path }) });
+          showToast('Starte ' + app.name);
+          setTimeout(loadAppsAndWindows, 1200);
+        });
+        grid.appendChild(b);
+      });
+      if (!grid.children.length) grid.innerHTML = '<div class="muted" style="grid-column:1/-1;text-align:center">Keine angehefteten Apps.</div>';
+
+      const wList = document.getElementById('runningWinList');
+      const wins = d.windows || [];
+      document.getElementById('winCountBadge').textContent = String(wins.length);
+      wList.innerHTML = '';
+      wins.forEach(w => {
+        const row = document.createElement('div');
+        row.className = 'file-item';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        meta.innerHTML = '<div class="file-name"></div><div class="file-sub"></div>';
+        meta.querySelector('.file-name').textContent = w.title;
+        meta.querySelector('.file-sub').textContent = w.name;
+        const fBtn = document.createElement('button');
+        fBtn.className = 'btn-mini'; fBtn.textContent = 'Fokus';
+        fBtn.addEventListener('click', async () => {
+          vibrate(14);
+          await api('/api/focus-window', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hwnd: w.hwnd }) });
+          showToast('Aktiviert: ' + w.name);
+        });
+        const cBtn = document.createElement('button');
+        cBtn.className = 'btn-mini danger'; cBtn.textContent = '×';
+        cBtn.addEventListener('click', async () => {
+          vibrate(18);
+          await api('/api/close-window', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hwnd: w.hwnd }) });
+          row.remove();
+          showToast('Geschlossen: ' + w.name);
+        });
+        row.appendChild(meta); row.appendChild(fBtn); row.appendChild(cBtn);
+        wList.appendChild(row);
+      });
+      if (!wins.length) wList.innerHTML = '<div class="muted" style="text-align:center;padding:10px 0">Keine offenen Fenster erkannt.</div>';
+    } catch (e) { showToast(e.message, true); }
+  }
+  document.getElementById('btnRefreshApps').addEventListener('click', loadAppsAndWindows);
+
+  // ---- CLIPBOARD & FILES ----
   function renderPcClipboard(text, updatedAt) {
     currentPcClipboard = text || '';
     const box = document.getElementById('pcClipBox');
-    if (currentPcClipboard) {
-      box.textContent = currentPcClipboard;
-      box.classList.remove('empty');
-    } else {
-      box.textContent = 'PC-Zwischenablage ist derzeit leer.';
-      box.classList.add('empty');
-    }
-    if (updatedAt) {
-      const d = new Date(updatedAt);
-      document.getElementById('clipUpdated').textContent = d.toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
-    }
+    box.textContent = currentPcClipboard || 'PC-Zwischenablage ist leer.';
+    box.classList.toggle('empty', !currentPcClipboard);
+    if (updatedAt) document.getElementById('clipUpdated').textContent = new Date(updatedAt).toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
   }
-
   async function refreshClipboard() {
     if (!features.clipboardSync) return;
-    try {
-      const data = await api('/api/clipboard');
-      renderPcClipboard(data.text, data.updatedAt);
-    } catch (e) { showToast(e.message, true); }
+    try { const d = await api('/api/clipboard'); renderPcClipboard(d.text, d.updatedAt); } catch {}
   }
-
   async function copyTextFallback(text) {
     if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.copyClipboard === 'function') {
-      try {
-        const res = window.DeskPulseAndroid.copyClipboard(text);
-        if (res !== false) return true;
-      } catch {}
+      try { if (window.DeskPulseAndroid.copyClipboard(text) !== false) return true; } catch {}
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try { await navigator.clipboard.writeText(text); return true; } catch {}
     }
     const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch {}
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
     document.body.removeChild(ta);
     return ok;
   }
-
   document.getElementById('btnCopyPcClip').addEventListener('click', async () => {
     if (!currentPcClipboard) return showToast('Zwischenablage ist leer', true);
     const ok = await copyTextFallback(currentPcClipboard);
-    vibrate(20);
-    showToast(ok ? 'In Handy-Zwischenablage kopiert' : 'Kopieren fehlgeschlagen', !ok);
+    vibrate(18);
+    showToast(ok ? 'Kopiert!' : 'Kopieren fehlgeschlagen', !ok);
   });
-
   document.getElementById('btnRefreshClip').addEventListener('click', refreshClipboard);
-
   document.getElementById('btnPastePhone').addEventListener('click', async () => {
     try {
       if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.readClipboard === 'function') {
-        const nativeTxt = window.DeskPulseAndroid.readClipboard();
-        if (typeof nativeTxt === 'string') {
-          document.getElementById('phoneClipInput').value = nativeTxt;
-          showToast(nativeTxt ? 'Aus Zwischenablage eingefügt' : 'Zwischenablage ist leer', !nativeTxt);
-          return;
-        }
+        document.getElementById('phoneClipInput').value = window.DeskPulseAndroid.readClipboard() || '';
+        return showToast('Eingefügt');
       }
       if (navigator.clipboard && navigator.clipboard.readText) {
-        const txt = await navigator.clipboard.readText();
-        document.getElementById('phoneClipInput').value = txt;
-        showToast('Aus Zwischenablage eingefügt');
-      } else {
-        showToast('Bitte direkt im Textfeld einfügen', true);
+        document.getElementById('phoneClipInput').value = await navigator.clipboard.readText();
+        return showToast('Eingefügt');
       }
-    } catch { showToast('Bitte im Textfeld lange tippen → Einfügen', true); }
+    } catch {}
+    showToast('Bitte im Feld lange tippen → Einfügen', true);
   });
-
   document.getElementById('btnSendClip').addEventListener('click', async () => {
-    const input = document.getElementById('phoneClipInput');
-    const text = input.value;
-    if (!text) return showToast('Bitte zuerst Text eingeben', true);
+    const text = document.getElementById('phoneClipInput').value;
+    if (!text) return showToast('Bitte Text eingeben', true);
     try {
-      await api('/api/clipboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, deviceId, deviceName: deviceNameInput.value.trim() }),
-      });
-      vibrate(25);
-      showToast('An PC-Zwischenablage gesendet');
+      await api('/api/clipboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, deviceId, deviceName: deviceNameInput.value.trim() }) });
+      vibrate(20);
+      showToast('An PC gesendet');
     } catch (e) { showToast(e.message, true); }
   });
 
-  // ---- FILES & PHOTO DROP ----
   function formatSize(bytes) {
     if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(2) + ' MB';
   }
-
   function renderPcFiles(files) {
     const list = document.getElementById('pcFilesList');
-    if (!files || files.length === 0) {
-      list.innerHTML = '<div class="muted" style="text-align:center;padding:12px 0">Keine Dateien vom PC freigegeben.</div>';
+    if (!files || !files.length) {
+      list.innerHTML = '<div class="muted" style="text-align:center;padding:10px 0">Keine Dateien vom PC freigegeben.</div>';
       return;
     }
     list.innerHTML = '';
     files.forEach(f => {
-      const row = document.createElement('div');
-      row.className = 'file-item';
-      const meta = document.createElement('div');
-      meta.className = 'file-meta';
-      const nameEl = document.createElement('div');
-      nameEl.className = 'file-name';
-      nameEl.textContent = f.name;
-      const subEl = document.createElement('div');
-      subEl.className = 'file-sub';
-      subEl.textContent = formatSize(f.size);
-      meta.appendChild(nameEl);
-      meta.appendChild(subEl);
-
+      const row = document.createElement('div'); row.className = 'file-item';
+      row.innerHTML = '<div class="file-meta"><div class="file-name"></div><div class="file-sub"></div></div>';
+      row.querySelector('.file-name').textContent = f.name;
+      row.querySelector('.file-sub').textContent = formatSize(f.size);
       const dl = document.createElement('a');
-      dl.className = 'btn-mini';
+      dl.className = 'btn-mini'; dl.textContent = 'Laden';
       dl.href = '/api/download/' + encodeURIComponent(f.id) + '?token=' + encodeURIComponent(TOKEN);
       dl.setAttribute('download', f.name);
-      dl.textContent = 'Laden';
-
-      row.appendChild(meta);
       row.appendChild(dl);
       list.appendChild(row);
     });
   }
-
   async function refreshPcFiles() {
     if (!features.fileDrop) return;
-    try {
-      const data = await api('/api/pc-files');
-      renderPcFiles(data.files || []);
-    } catch (e) { showToast(e.message, true); }
+    try { const d = await api('/api/pc-files'); renderPcFiles(d.files || []); } catch {}
   }
-
   function uploadSingleFile(file) {
     return new Promise((resolve, reject) => {
-      if (file.size > 50 * 1024 * 1024) {
-        return reject(new Error(file.name + ' ist größer als 50 MB'));
-      }
+      if (file.size > 50 * 1024 * 1024) return reject(new Error(file.name + ' > 50 MB'));
       const wrap = document.getElementById('uploadProgressWrap');
-      const label = document.getElementById('uploadProgressLabel');
-      const pct = document.getElementById('uploadProgressPct');
-      const fill = document.getElementById('uploadProgressFill');
       wrap.classList.add('show');
-      label.textContent = 'Sende: ' + file.name;
-      pct.textContent = '0%';
-      fill.style.width = '0%';
-
+      document.getElementById('uploadProgressLabel').textContent = 'Sende: ' + file.name;
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/upload', true);
       xhr.setRequestHeader('X-DP-Token', TOKEN);
       xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name || ('foto_' + Date.now() + '.jpg')));
       xhr.setRequestHeader('X-Device-Name', encodeURIComponent(deviceNameInput.value.trim() || defaultDeviceName()));
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable) {
           const p = Math.round((ev.loaded / ev.total) * 100);
-          pct.textContent = p + '%';
-          fill.style.width = p + '%';
+          document.getElementById('uploadProgressPct').textContent = p + '%';
+          document.getElementById('uploadProgressFill').style.width = p + '%';
         }
       };
       xhr.onload = () => {
         try {
           const res = JSON.parse(xhr.responseText || '{}');
           if (xhr.status >= 200 && xhr.status < 300 && res.ok) resolve(res.file);
-          else reject(new Error(res.error || ('Upload-Fehler ' + xhr.status)));
-        } catch {
-          reject(new Error('Ungültige Serverantwort'));
-        }
+          else reject(new Error(res.error || ('Fehler ' + xhr.status)));
+        } catch { reject(new Error('Ungültige Antwort')); }
       };
-      xhr.onerror = () => reject(new Error('Netzwerkfehler beim Senden'));
+      xhr.onerror = () => reject(new Error('Netzwerkfehler'));
       xhr.send(file);
     });
   }
-
   async function handleFiles(fileList) {
-    if (!features.fileDrop) return showToast('Datei-Drop ist am PC deaktiviert', true);
     const files = Array.from(fileList || []);
     if (!files.length) return;
-    const uploadedList = document.getElementById('uploadedList');
+    const ul = document.getElementById('uploadedList');
     let okCount = 0;
     for (const file of files) {
       try {
@@ -1513,21 +2120,15 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
         okCount++;
         const item = document.createElement('div');
         item.className = 'file-item';
-        item.innerHTML = '<div class="file-meta"><div class="file-name"></div><div class="file-sub"></div></div><span class="badge">Gesendet</span>';
+        item.innerHTML = '<div class="file-meta"><div class="file-name"></div><div class="file-sub"></div></div><span class="badge ok">Gesendet</span>';
         item.querySelector('.file-name').textContent = saved.name;
-        item.querySelector('.file-sub').textContent = formatSize(saved.size) + ' • gespeichert auf PC';
-        uploadedList.prepend(item);
-      } catch (e) {
-        showToast(e.message, true);
-      }
+        item.querySelector('.file-sub').textContent = formatSize(saved.size) + ' • auf PC gespeichert';
+        ul.prepend(item);
+      } catch (e) { showToast(e.message, true); }
     }
-    setTimeout(() => document.getElementById('uploadProgressWrap').classList.remove('show'), 900);
-    if (okCount > 0) {
-      vibrate([20, 40, 20]);
-      showToast(okCount === 1 ? 'Datei an PC gesendet!' : (okCount + ' Dateien an PC gesendet!'));
-    }
+    setTimeout(() => document.getElementById('uploadProgressWrap').classList.remove('show'), 800);
+    if (okCount > 0) { vibrate([20, 40, 20]); showToast(okCount + ' Datei(en) gesendet!'); }
   }
-
   const inputFiles = document.getElementById('inputFiles');
   const inputCamera = document.getElementById('inputCamera');
   document.getElementById('btnPickFiles').addEventListener('click', () => inputFiles.click());
@@ -1536,224 +2137,106 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
   inputCamera.addEventListener('change', () => { handleFiles(inputCamera.files); inputCamera.value = ''; });
   document.getElementById('btnRefreshFiles').addEventListener('click', refreshPcFiles);
 
-  const dz = document.getElementById('dropZone');
-  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
-  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+  // ---- MOBILE AI & NOTIFY & STATUS ----
+  const aiLog = document.getElementById('aiLog');
+  const aiPromptInput = document.getElementById('aiPromptInput');
+  async function sendAiPrompt() {
+    const prompt = aiPromptInput.value.trim();
+    if (!prompt) return;
+    aiPromptInput.value = '';
+    const uDiv = document.createElement('div'); uDiv.className = 'ai-msg user'; uDiv.textContent = prompt;
+    aiLog.appendChild(uDiv); aiLog.scrollTop = aiLog.scrollHeight;
+    try {
+      const res = await api('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+      const bDiv = document.createElement('div'); bDiv.className = 'ai-msg bot'; bDiv.textContent = (res && res.answer) || 'Fertig.';
+      aiLog.appendChild(bDiv); aiLog.scrollTop = aiLog.scrollHeight;
+    } catch (e) { showToast(e.message, true); }
+  }
+  document.getElementById('btnAiSend').addEventListener('click', sendAiPrompt);
+  aiPromptInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendAiPrompt(); } });
 
-  // ---- REMOTE CONTROL ----
-  document.querySelectorAll('[data-media]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const action = btn.dataset.media;
-      vibrate(15);
-      try {
-        await api('/api/media', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, deviceId, deviceName: deviceNameInput.value.trim() }),
-        });
-        showToast('Befehl gesendet: ' + action);
-      } catch (e) { showToast(e.message, true); }
-    });
-  });
-
-  const volSlider = document.getElementById('volSlider');
-  const volValue = document.getElementById('volValue');
-  volSlider.value = BOOT.volume;
-  volValue.textContent = BOOT.volume + '%';
-  let volTimer = null;
-  volSlider.addEventListener('input', () => {
-    const val = Number(volSlider.value);
-    volValue.textContent = val + '%';
-    clearTimeout(volTimer);
-    volTimer = setTimeout(async () => {
-      try {
-        await api('/api/volume', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ volume: val, deviceId, deviceName: deviceNameInput.value.trim() }),
-        });
-      } catch (e) { showToast(e.message, true); }
-    }, 90);
-  });
-
-  document.querySelectorAll('[data-action]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const action = btn.dataset.action;
-      vibrate(25);
-      try {
-        await api('/api/action', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, deviceId, deviceName: deviceNameInput.value.trim() }),
-        });
-        const labels = { lock: 'PC wird gesperrt', 'clean-desktop': 'Desktop wird aufgeräumt', screenshot: 'Screenshot ausgelöst' };
-        showToast(labels[action] || 'Aktion ausgeführt');
-      } catch (e) { showToast(e.message, true); }
-    });
-  });
-
-  // ---- STATUS, BATTERY & NOTIFICATIONS ----
   function getBatterySnapshot() {
     if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.getBatteryInfo === 'function') {
       try {
-        const raw = window.DeskPulseAndroid.getBatteryInfo();
-        const info = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (info && typeof info.level === 'number' && Number.isFinite(info.level) && info.level >= 0) {
-          const level = info.level <= 1 && info.level > 0 && !Number.isInteger(info.level)
-            ? Math.round(info.level * 100)
-            : Math.max(0, Math.min(100, Math.round(info.level)));
-          return {
-            level,
-            charging: Boolean(info.charging),
-          };
-        }
+        const info = JSON.parse(window.DeskPulseAndroid.getBatteryInfo());
+        if (info && typeof info.level === 'number' && info.level >= 0) return { level: Math.round(info.level), charging: !!info.charging };
       } catch {}
     }
     if (!batteryObj) return null;
-    return {
-      level: Math.round(batteryObj.level * 100),
-      charging: Boolean(batteryObj.charging),
-    };
+    return { level: Math.round(batteryObj.level * 100), charging: !!batteryObj.charging };
   }
-
   function renderBatteryUi() {
     const snap = getBatterySnapshot();
     document.getElementById('batteryValue').textContent = snap ? (snap.level + '%') : 'N/V';
-    document.getElementById('chargingValue').textContent = snap ? (snap.charging ? 'Lädt ⚡' : 'Akku') : 'Nicht unterstützt';
+    document.getElementById('chargingValue').textContent = snap ? (snap.charging ? 'Lädt ⚡' : 'Akku') : 'N/V';
   }
-
   async function sendDeviceStatus(silent) {
     const name = deviceNameInput.value.trim() || defaultDeviceName();
     localStorage.setItem('dp_sync_device_name', name);
     try {
-      await api('/api/status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          deviceId,
-          deviceName: name,
-          battery: getBatterySnapshot(),
-        }),
-      });
-      if (!silent) showToast('Status an PC übermittelt');
-    } catch (e) {
-      if (!silent) showToast(e.message, true);
-    }
+      await api('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId, deviceName: name, battery: getBatterySnapshot() }) });
+      if (!silent) showToast('Status gespeichert');
+    } catch (e) { if (!silent) showToast(e.message, true); }
   }
-
   if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.getBatteryInfo === 'function') {
-    renderBatteryUi();
-    sendDeviceStatus(true);
+    renderBatteryUi(); sendDeviceStatus(true);
   } else if (navigator.getBattery) {
-    navigator.getBattery().then(b => {
-      batteryObj = b;
-      renderBatteryUi();
-      sendDeviceStatus(true);
-      b.addEventListener('levelchange', () => { renderBatteryUi(); sendDeviceStatus(true); });
-      b.addEventListener('chargingchange', () => { renderBatteryUi(); sendDeviceStatus(true); });
-    }).catch(() => renderBatteryUi());
-  } else {
-    renderBatteryUi();
-  }
-
+    navigator.getBattery().then(b => { batteryObj = b; renderBatteryUi(); sendDeviceStatus(true); }).catch(() => renderBatteryUi());
+  } else { renderBatteryUi(); }
   document.getElementById('btnSaveStatus').addEventListener('click', () => sendDeviceStatus(false));
 
   document.getElementById('btnSendNotify').addEventListener('click', async () => {
     const title = document.getElementById('notifyTitle').value.trim();
     const message = document.getElementById('notifyMessage').value.trim();
-    if (!message) return showToast('Bitte eine Nachricht eingeben', true);
+    if (!message) return showToast('Bitte Nachricht eingeben', true);
     try {
-      await api('/api/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, message, deviceId, deviceName: deviceNameInput.value.trim() || defaultDeviceName() }),
-      });
+      await api('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, message, deviceId, deviceName: deviceNameInput.value.trim() || defaultDeviceName() }) });
       document.getElementById('notifyMessage').value = '';
-      vibrate(20);
-      showToast('Benachrichtigung auf PC angezeigt');
+      vibrate(20); showToast('Nachricht auf PC angezeigt');
     } catch (e) { showToast(e.message, true); }
   });
 
-  // ---- RING / PING ("Handy anklingeln") ----
+  // ---- RING / PING ----
   function playRingBurst() {
-    const ctx = ensureAudio();
-    if (!ctx) return;
+    const ctx = ensureAudio(); if (!ctx) return;
     const now = ctx.currentTime;
-    const notes = [880, 1174.66, 1318.51, 1760];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+    [880, 1174.66, 1318.51, 1760].forEach((freq, idx) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, now + idx * 0.14);
       gain.gain.setValueAtTime(0.001, now + idx * 0.14);
       gain.gain.exponentialRampToValueAtTime(0.35, now + idx * 0.14 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.24);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.14);
-      osc.stop(now + idx * 0.14 + 0.26);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14); osc.stop(now + idx * 0.14 + 0.26);
     });
   }
-
   function stopRing() {
-    clearInterval(ringInterval);
-    clearTimeout(ringTimeout);
-    ringInterval = null;
-    ringTimeout = null;
-    vibrate(0);
+    clearInterval(ringInterval); clearTimeout(ringTimeout);
+    ringInterval = null; ringTimeout = null; vibrate(0);
     document.getElementById('ringOverlay').classList.remove('show');
   }
-
   function triggerRing(message, durationMs) {
     stopRing();
     document.getElementById('ringMessage').textContent = message || 'DeskPulse Studio klingelt dein Gerät an!';
     document.getElementById('ringOverlay').classList.add('show');
-    const pulse = () => {
-      playRingBurst();
-      try { if (navigator.vibrate) navigator.vibrate([350, 120, 350, 120, 500]); } catch {}
-      try {
-        if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.vibrate === 'function') {
-          window.DeskPulseAndroid.vibrate(600);
-        }
-      } catch {}
-    };
+    const pulse = () => { playRingBurst(); vibrate([350, 120, 350, 120, 500]); };
     pulse();
     ringInterval = setInterval(pulse, 1200);
     ringTimeout = setTimeout(stopRing, Math.min(Math.max(durationMs || 10000, 3000), 30000));
   }
-
   document.getElementById('btnStopRing').addEventListener('click', stopRing);
-  document.getElementById('btnTestRing').addEventListener('click', () => {
-    ensureAudio();
-    triggerRing('Test-Klingelton von DeskPulse Sync', 4500);
-  });
+  document.getElementById('btnTestRing').addEventListener('click', () => { ensureAudio(); triggerRing('Test-Klingelton von DeskPulse', 4000); });
 
   // ---- SSE LIVE STREAM ----
   const connPill = document.getElementById('connPill');
   const connText = document.getElementById('connText');
   let es = null;
-
   function connectSse() {
     if (es) { try { es.close(); } catch {} }
-    const q = new URLSearchParams({
-      token: TOKEN,
-      deviceId,
-      deviceName: deviceNameInput.value.trim() || defaultDeviceName(),
-    });
+    const q = new URLSearchParams({ token: TOKEN, deviceId, deviceName: deviceNameInput.value.trim() || defaultDeviceName() });
     es = new EventSource('/api/events?' + q.toString());
-
-    es.onopen = () => {
-      connPill.className = 'conn-pill ok';
-      connText.textContent = 'Verbunden';
-      sendDeviceStatus(true);
-    };
-
-    es.onerror = () => {
-      connPill.className = 'conn-pill err';
-      connText.textContent = 'Verbindung…';
-    };
-
+    es.onopen = () => { connPill.className = 'conn-pill ok'; connText.textContent = 'Verbunden'; sendDeviceStatus(true); pollTelemetry(); };
+    es.onerror = () => { connPill.className = 'conn-pill err'; connText.textContent = 'Verbindung…'; };
     es.addEventListener('init', (ev) => {
       try {
         const d = JSON.parse(ev.data);
@@ -1764,44 +2247,16 @@ function renderMobileAppHtml({ pcName, token, features, volume }) {
         if (Array.isArray(d.pcFiles)) renderPcFiles(d.pcFiles);
       } catch {}
     });
-
-    es.addEventListener('clipboard', (ev) => {
-      try {
-        const d = JSON.parse(ev.data);
-        renderPcClipboard(d.text, d.updatedAt);
-      } catch {}
-    });
-
-    es.addEventListener('pc-files', (ev) => {
-      try {
-        const d = JSON.parse(ev.data);
-        renderPcFiles(d.files || []);
-      } catch {}
-    });
-
-    es.addEventListener('config', (ev) => {
-      try {
-        const d = JSON.parse(ev.data);
-        if (d.features) { features = Object.assign({}, features, d.features); applyFeatureFlags(); }
-      } catch {}
-    });
-
-    es.addEventListener('ring', (ev) => {
-      try {
-        const d = JSON.parse(ev.data);
-        triggerRing(d.message, d.durationMs);
-      } catch {
-        triggerRing('DeskPulse Studio klingelt dein Gerät an!', 10000);
-      }
-    });
-
-    es.addEventListener('shutdown', () => {
-      connPill.className = 'conn-pill err';
-      connText.textContent = 'PC beendet';
-    });
+    es.addEventListener('clipboard', (ev) => { try { const d = JSON.parse(ev.data); renderPcClipboard(d.text, d.updatedAt); } catch {} });
+    es.addEventListener('pc-files', (ev) => { try { const d = JSON.parse(ev.data); renderPcFiles(d.files || []); } catch {} });
+    es.addEventListener('config', (ev) => { try { const d = JSON.parse(ev.data); if (d.features) { features = Object.assign({}, features, d.features); applyFeatureFlags(); } } catch {} });
+    es.addEventListener('ring', (ev) => { try { const d = JSON.parse(ev.data); triggerRing(d.message, d.durationMs); } catch { triggerRing('DeskPulse Studio klingelt!', 10000); } });
+    es.addEventListener('shutdown', () => { connPill.className = 'conn-pill err'; connText.textContent = 'PC beendet'; });
   }
-
   connectSse();
+  pollTelemetry();
+  setInterval(() => { if (activeTab === 'deck') pollTelemetry(); }, 3000);
+  setInterval(updateSleepBadge, 1000);
   setInterval(() => { renderBatteryUi(); sendDeviceStatus(true); }, 60000);
 })();
 </script>
@@ -1875,6 +2330,22 @@ class PhoneSyncServer extends EventEmitter {
       'onMediaAction',
       'onVolumeChange',
       'onQuickAction',
+      'onGetTelemetry',
+      'onGetAudioMixer',
+      'onSetAudioDevice',
+      'onSetAppVolume',
+      'onSetAppMute',
+      'onGetAppsAndWindows',
+      'onLaunchApp',
+      'onFocusWindow',
+      'onCloseWindow',
+      'onMouseInput',
+      'onKeyboardInput',
+      'onScreenPreview',
+      'onPowerAction',
+      'onSleepTimer',
+      'onDeskPulseToggle',
+      'onAiAsk',
       'onNotifyFromPhone',
       'onDeviceStatus',
       'onStatusChange',
@@ -2527,6 +2998,142 @@ class PhoneSyncServer extends EventEmitter {
           try { this.callbacks.onNotifyFromPhone(payload); } catch {}
         }
         return this._writeJson(res, 200, { ok: true });
+      }
+
+      // App Version Check for In-App Android APK Auto-Update
+      if (method === 'GET' && pathname === '/api/app-version') {
+        let pkgVer = '2.2.0';
+        try { pkgVer = require('../package.json').version || pkgVer; } catch {}
+        return this._writeJson(res, 200, {
+          ok: true,
+          versionName: '2.2.0',
+          versionCode: 3,
+          desktopVersion: pkgVer,
+          apkAvailable: Boolean(resolveApkPath()),
+          apkUrl: '/download/deskpulse-mobile.apk',
+        });
+      }
+
+      // Live PC Telemetry + Now-Playing + DeskPulse States
+      if (method === 'GET' && pathname === '/api/telemetry') {
+        const data = this.callbacks.onGetTelemetry ? await this.callbacks.onGetTelemetry() : {};
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+
+      // Per-App Audio Mixer & Device Switcher
+      if (method === 'GET' && pathname === '/api/audio-mixer') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const data = this.callbacks.onGetAudioMixer ? await this.callbacks.onGetAudioMixer() : { devices: [], sessions: [] };
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/audio-device') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        const r = this.callbacks.onSetAudioDevice ? await this.callbacks.onSetAudioDevice(body.deviceId) : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/app-volume') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        const r = this.callbacks.onSetAppVolume ? await this.callbacks.onSetAppVolume(body.pid, body.volume) : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/app-mute') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        const r = this.callbacks.onSetAppMute ? await this.callbacks.onSetAppMute(body.pid, !!body.muted) : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // PC App Launcher & Running Window Manager
+      if (method === 'GET' && pathname === '/api/apps') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const data = this.callbacks.onGetAppsAndWindows ? await this.callbacks.onGetAppsAndWindows() : { pinned: [], windows: [] };
+        return this._writeJson(res, 200, { ok: true, ...(data || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/launch-app') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        const r = this.callbacks.onLaunchApp ? await this.callbacks.onLaunchApp(body.path) : { ok: false };
+        this._recordEvent('remote', 'App gestartet', path.basename(String(body.path || '')));
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/focus-window') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onFocusWindow ? await this.callbacks.onFocusWindow(body.hwnd) : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/close-window') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onCloseWindow ? await this.callbacks.onCloseWindow(body.hwnd) : { ok: false };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // Wireless Touchpad & Keyboard
+      if (method === 'POST' && pathname === '/api/mouse') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        if (this.callbacks.onMouseInput) { try { this.callbacks.onMouseInput(body); } catch {} }
+        return this._writeJson(res, 200, { ok: true });
+      }
+      if (method === 'POST' && pathname === '/api/keyboard') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 32 * 1024);
+        if (this.callbacks.onKeyboardInput) { try { this.callbacks.onKeyboardInput(body); } catch {} }
+        return this._writeJson(res, 200, { ok: true });
+      }
+
+      // Live PC Screen Preview JPEG
+      if (method === 'GET' && pathname === '/api/screen-preview') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const jpgBuf = this.callbacks.onScreenPreview ? await this.callbacks.onScreenPreview() : null;
+        if (!jpgBuf || !Buffer.isBuffer(jpgBuf)) {
+          return this._writeJson(res, 503, { ok: false, error: 'Bildschirmvorschau nicht verfügbar.' });
+        }
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': jpgBuf.length,
+          'Cache-Control': 'no-store',
+        });
+        return res.end(jpgBuf);
+      }
+
+      // DeskPulse Stream-Deck Toggles, Power & Sleep-Timer
+      if (method === 'POST' && pathname === '/api/deskpulse-toggle') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onDeskPulseToggle ? await this.callbacks.onDeskPulseToggle(String(body.key || '')) : { ok: false };
+        this._recordEvent('remote', 'Deck-Aktion: ' + String(body.key || ''), clientIp);
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+      if (method === 'POST' && pathname === '/api/power') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const act = String(body.action || '').trim().toLowerCase();
+        if (!['lock', 'sleep', 'restart', 'shutdown'].includes(act)) {
+          return this._writeJson(res, 400, { ok: false, error: 'Unbekannte Power-Aktion.' });
+        }
+        this._recordEvent('action', 'Power: ' + act, clientIp);
+        if (this.callbacks.onPowerAction) { try { await this.callbacks.onPowerAction(act); } catch {} }
+        return this._writeJson(res, 200, { ok: true, action: act });
+      }
+      if (method === 'POST' && pathname === '/api/sleep-timer') {
+        if (!this._requireFeature(res, 'remoteControl')) return;
+        const body = await this._readJsonBody(req, 16 * 1024);
+        const r = this.callbacks.onSleepTimer ? this.callbacks.onSleepTimer(Number(body.minutes) || 0) : { active: false };
+        this._recordEvent('action', Number(body.minutes) > 0 ? ('Sleep-Timer: ' + Number(body.minutes) + ' Min') : 'Sleep-Timer aus', clientIp);
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
+      }
+
+      // Mobile AI Assistant
+      if (method === 'POST' && pathname === '/api/ai') {
+        const body = await this._readJsonBody(req, 64 * 1024);
+        const prompt = String(body.prompt || '').trim().slice(0, 1200);
+        if (!prompt) return this._writeJson(res, 400, { ok: false, error: 'Leere Anfrage.' });
+        const r = this.callbacks.onAiAsk ? await this.callbacks.onAiAsk(prompt) : { ok: false, answer: 'KI nicht verfügbar.' };
+        return this._writeJson(res, 200, { ok: true, ...(r || {}) });
       }
 
       return this._writeJson(res, 404, { ok: false, error: 'Endpunkt nicht gefunden.' });

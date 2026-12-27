@@ -92,6 +92,42 @@
   --dp-hover-scale: 1.13;
 }
 
+:root[data-anim="spring-glide"] {
+  --dp-ease: cubic-bezier(0.19, 1.32, 0.36, 1);
+  --dp-hover-lift: -7px;
+  --dp-hover-scale: 1.12;
+}
+
+:root[data-anim="glass-bloom"] {
+  --dp-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dp-hover-lift: -5px;
+  --dp-hover-scale: 1.09;
+}
+
+:root[data-anim="gravity-drop"] {
+  --dp-ease: cubic-bezier(0.34, 1.45, 0.56, 1);
+  --dp-hover-lift: -8px;
+  --dp-hover-scale: 1.14;
+}
+
+:root[data-anim="hologram-glitch"] {
+  --dp-ease: cubic-bezier(0.2, 1.1, 0.3, 1);
+  --dp-hover-lift: -5px;
+  --dp-hover-scale: 1.1;
+}
+
+:root[data-anim="vortex-spin"] {
+  --dp-ease: cubic-bezier(0.22, 1.22, 0.36, 1);
+  --dp-hover-lift: -6px;
+  --dp-hover-scale: 1.11;
+}
+
+:root[data-anim="silk-reveal"] {
+  --dp-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --dp-hover-lift: -4px;
+  --dp-hover-scale: 1.06;
+}
+
 :root[data-anim="minimal"] {
   --dp-ease: ease-out;
   --dp-hover-lift: -1px;
@@ -196,6 +232,109 @@
   }
 }
 
+@keyframes dpSpringGlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(var(--dp-enter-y, 22px) * 1.5)) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dpGlassBloomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes dpGravityDropIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) scale(0.94);
+  }
+  64% {
+    opacity: 1;
+    transform: translateY(6px) scale(1.02, 0.98);
+  }
+  84% {
+    transform: translateY(-2px) scale(0.995, 1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dpHologramIn {
+  0% {
+    opacity: 0;
+    transform: skewX(-7deg) translateX(-14px) scale(0.95);
+    filter: hue-rotate(45deg) brightness(1.4);
+  }
+  45% {
+    opacity: 0.92;
+    transform: skewX(3deg) translateX(4px) scale(1.01);
+    filter: hue-rotate(-15deg) brightness(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: skewX(0deg) translateX(0) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes dpVortexIn {
+  0% {
+    opacity: 0;
+    transform: rotate(-4.5deg) scale(0.84) translateY(18px);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(0.9deg) scale(1.015) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) scale(1) translateY(0);
+  }
+}
+
+@keyframes dpSilkRevealIn {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0 round var(--dp-radius, 16px));
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0 round var(--dp-radius, 16px));
+    transform: translateY(0);
+  }
+}
+
+@keyframes dpStaggerItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes dpPanelOut {
   from {
     opacity: 1;
@@ -288,6 +427,52 @@ body {
 :root[data-anim="liquid-morph"] .widget-shell,
 :root[data-anim="liquid-morph"] .dp-replay-in {
   animation: dpLiquidIn calc(0.36s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="spring-glide"] .dp-panel.is-open,
+:root[data-anim="spring-glide"] .fence-shell,
+:root[data-anim="spring-glide"] .widget-shell,
+:root[data-anim="spring-glide"] .dp-replay-in {
+  animation: dpSpringGlideIn calc(0.38s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="glass-bloom"] .dp-panel.is-open,
+:root[data-anim="glass-bloom"] .fence-shell,
+:root[data-anim="glass-bloom"] .widget-shell,
+:root[data-anim="glass-bloom"] .dp-replay-in {
+  animation: dpGlassBloomIn calc(0.32s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="gravity-drop"] .dp-panel.is-open,
+:root[data-anim="gravity-drop"] .fence-shell,
+:root[data-anim="gravity-drop"] .widget-shell,
+:root[data-anim="gravity-drop"] .dp-replay-in {
+  animation: dpGravityDropIn calc(0.42s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="hologram-glitch"] .dp-panel.is-open,
+:root[data-anim="hologram-glitch"] .fence-shell,
+:root[data-anim="hologram-glitch"] .widget-shell,
+:root[data-anim="hologram-glitch"] .dp-replay-in {
+  animation: dpHologramIn calc(0.34s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="vortex-spin"] .dp-panel.is-open,
+:root[data-anim="vortex-spin"] .fence-shell,
+:root[data-anim="vortex-spin"] .widget-shell,
+:root[data-anim="vortex-spin"] .dp-replay-in {
+  animation: dpVortexIn calc(0.36s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="silk-reveal"] .dp-panel.is-open,
+:root[data-anim="silk-reveal"] .fence-shell,
+:root[data-anim="silk-reveal"] .widget-shell,
+:root[data-anim="silk-reveal"] .dp-replay-in {
+  animation: dpSilkRevealIn calc(0.34s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+}
+
+:root[data-anim-stagger="on"] .dp-stagger-item {
+  animation: dpStaggerItemIn calc(0.26s / var(--dp-anim-speed)) var(--dp-ease) both;
 }
 
 :root[data-anim="minimal"] .dp-panel.is-open,

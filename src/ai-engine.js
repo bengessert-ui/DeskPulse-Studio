@@ -852,6 +852,7 @@ function postJson(targetUrl, headers, payload, timeoutMs = API_TIMEOUT_MS) {
 function detectProvider(settings = {}) {
   const explicit = String(settings.aiProvider || '').toLowerCase().trim();
   if (explicit === 'gemini') return 'gemini';
+  if (explicit === 'openrouter') return 'openrouter';
   if (explicit === 'openai' || explicit === 'openai-compatible' || explicit === 'custom') return 'openai';
 
   const endpoint = String(settings.aiEndpoint || settings.aiBaseUrl || '').trim();
@@ -859,6 +860,7 @@ function detectProvider(settings = {}) {
     return 'openai';
   }
   const key = String(settings.aiApiKey || '').trim();
+  if (/^sk-or-/i.test(key)) return 'openrouter';
   if (/^(sk-|gsk_|xai-|or-)/i.test(key)) return 'openai';
   return 'gemini';
 }
@@ -895,8 +897,14 @@ async function callGeminiApi(prompt, systemPrompt, settings) {
 
 async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
   const apiKey = String(settings.aiApiKey).trim();
-  const model = String(settings.aiModel || DEFAULT_OPENAI_MODEL).trim();
-  let endpoint = String(settings.aiEndpoint || settings.aiBaseUrl || 'https://api.openai.com/v1/chat/completions').trim();
+  const isOpenRouter = String(settings.aiProvider || '').toLowerCase() === 'openrouter' || /^sk-or-/i.test(apiKey);
+  const defaultModel = isOpenRouter ? 'google/gemini-2.0-flash-001' : DEFAULT_OPENAI_MODEL;
+  const model = String(settings.aiModel || defaultModel).trim();
+  let endpoint = String(
+    settings.aiEndpoint ||
+    settings.aiBaseUrl ||
+    (isOpenRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions')
+  ).trim();
   if (!/\/chat\/completions(?:\?|$)/i.test(endpoint)) {
     endpoint = `${endpoint.replace(/\/+$/, '')}/chat/completions`;
   }
@@ -911,9 +919,10 @@ async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
     max_tokens: 700
   };
 
+  const extraHeaders = isOpenRouter ? { 'HTTP-Referer': 'https://github.com/bengessert-ui/DeskPulse-Studio', 'X-Title': 'DeskPulse Studio' } : {};
   const data = await postJson(
     endpoint,
-    { Authorization: `Bearer ${apiKey}` },
+    { Authorization: `Bearer ${apiKey}`, ...extraHeaders },
     payload,
     API_TIMEOUT_MS
   );
@@ -923,8 +932,8 @@ async function callOpenAiCompatibleApi(prompt, systemPrompt, settings) {
   }
   return {
     ok: true,
-    mode: 'openai',
-    provider: 'openai',
+    mode: isOpenRouter ? 'openrouter' : 'openai',
+    provider: isOpenRouter ? 'openrouter' : 'openai',
     model,
     action: null,
     answer: text
@@ -961,7 +970,7 @@ async function askAssistant({ prompt, context = {}, settings = {} } = {}) {
   const provider = detectProvider(safeSettings);
 
   try {
-    if (provider === 'openai') {
+    if (provider === 'openai' || provider === 'openrouter') {
       return await callOpenAiCompatibleApi(safePrompt, systemPrompt, safeSettings);
     }
     return await callGeminiApi(safePrompt, systemPrompt, safeSettings);

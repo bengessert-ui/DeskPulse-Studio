@@ -333,6 +333,10 @@ document.getElementById('chkAnimHover').onchange = (e) => {
   window.deskpulse.updateSettings({ animHoverEffects: e.target.checked });
   showToast(e.target.checked ? 'Hover-Physik aktiviert' : 'Hover-Physik deaktiviert');
 };
+document.getElementById('chkAnimStagger')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ animStagger: e.target.checked });
+  showToast(e.target.checked ? 'Gestaffelte Animationen aktiv' : 'Gestaffelte Animationen aus');
+});
 
 // Dock settings
 document.getElementById('chkDockEnabled').onchange = (e) =>
@@ -353,6 +357,10 @@ document.getElementById('selDockSize').onchange = (e) =>
   window.deskpulse.updateSettings({ dockSize: e.target.value });
 document.getElementById('chkDockStats').onchange = (e) =>
   window.deskpulse.updateSettings({ showSystemStats: e.target.checked });
+document.getElementById('chkDockAiAssist')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ dockShowAiAssist: e.target.checked });
+  showToast(e.target.checked ? '✨ KI-Assist in Taskleiste aktiviert' : 'KI-Assist aus Taskleiste ausgeblendet');
+});
 document.getElementById('chkReserveWorkArea').onchange = (e) => {
   window.deskpulse.updateSettings({ reserveTaskbarSpace: e.target.checked });
   showToast(e.target.checked ? 'Arbeitsbereich für Taskleiste reserviert' : 'Voller Bildschirm freigegeben');
@@ -391,7 +399,8 @@ document.getElementById('btnSaveHotkeys').onclick = async () => {
     hotkeyControlCenter: document.getElementById('hkCc').value.trim() || 'Alt+C',
     hotkeySpotlight: (document.getElementById('hkSpotlight')?.value || '').trim() || 'Alt+Space',
     hotkeySnap: (document.getElementById('hkSnap')?.value || '').trim() || 'Alt+Z',
-    hotkeyShelf: (document.getElementById('hkShelf')?.value || '').trim() || 'Alt+S'
+    hotkeyShelf: (document.getElementById('hkShelf')?.value || '').trim() || 'Alt+S',
+    hotkeyAiAssist: (document.getElementById('hkAiAssist')?.value || '').trim() || 'Alt+A'
   });
   showToast('Shortcuts aktualisiert');
 };
@@ -804,11 +813,14 @@ function renderState(state) {
   document.documentElement.setAttribute('data-anim', s.animationStyle || 'fluid');
   document.documentElement.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
   document.documentElement.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+  document.documentElement.setAttribute('data-anim-stagger', s.animStagger === false ? 'off' : 'on');
   document.documentElement.style.setProperty('--dp-anim-speed', String(animSpd));
   const chkAnimOpen = document.getElementById('chkAnimOpen');
   if (chkAnimOpen) chkAnimOpen.checked = s.animWindowOpen !== false;
   const chkAnimHover = document.getElementById('chkAnimHover');
   if (chkAnimHover) chkAnimHover.checked = s.animHoverEffects !== false;
+  const chkAnimStagger = document.getElementById('chkAnimStagger');
+  if (chkAnimStagger) chkAnimStagger.checked = s.animStagger !== false;
 
   // Dock controls
   document.getElementById('chkDockEnabled').checked = !!s.dockEnabled;
@@ -819,6 +831,8 @@ function renderState(state) {
   document.getElementById('selDockPos').value = s.dockPosition || 'bottom';
   document.getElementById('selDockSize').value = s.dockSize || 'large';
   document.getElementById('chkDockStats').checked = !!s.showSystemStats;
+  const chkDockAi = document.getElementById('chkDockAiAssist');
+  if (chkDockAi) chkDockAi.checked = s.dockShowAiAssist !== false;
   document.getElementById('chkReserveWorkArea').checked = s.reserveTaskbarSpace !== false;
   document.getElementById('chkHideInFullscreen').checked = s.hideDockInFullscreen !== false;
 
@@ -839,6 +853,8 @@ function renderState(state) {
   if (hkSnap) hkSnap.value = s.hotkeySnap || 'Alt+Z';
   const hkShelf = document.getElementById('hkShelf');
   if (hkShelf) hkShelf.value = s.hotkeyShelf || 'Alt+S';
+  const hkAi = document.getElementById('hkAiAssist');
+  if (hkAi) hkAi.value = s.hotkeyAiAssist || 'Alt+A';
 
   renderQuickSetups(state);
   renderThemes(state);
@@ -854,17 +870,21 @@ function renderState(state) {
 // =========================================================================
 let wpCatalogData = { categories: [], items: [] };
 let wpOnlineItems = [];
+let wpOnlinePage = 1;
+let wpOnlineHasMore = false;
 let wpOnlineLoading = false;
 let wpActiveSource = 'motionbgs'; // 'motionbgs' | 'wallhaven' | 'curated' | 'shaders' | 'custom'
-let wpActiveCategory = 'cyberpunk';
+let wpActiveCategory = 'popular';
 let wpSearchQuery = '';
 let wpMonitorsList = [];
 let wpTargetMonitorId = 'all'; // 'all' or specific displayId
 let snapLayoutsCache = null;
 let lastAiSortPlan = null;
 let lastPhoneStatus = null;
+let latestUpdateInfo = null;
 
 const MOTIONBGS_TAGS = [
+  { id: 'popular', label: '🔥 Beliebt' },
   { id: 'cyberpunk', label: 'Cyberpunk' },
   { id: 'anime', label: 'Anime' },
   { id: 'gaming', label: 'Gaming' },
@@ -873,8 +893,13 @@ const MOTIONBGS_TAGS = [
   { id: 'nature', label: 'Natur' },
   { id: 'lofi', label: 'Lo-Fi' },
   { id: 'sci-fi', label: 'Sci-Fi' },
+  { id: 'fantasy', label: 'Fantasy' },
   { id: 'abstract', label: 'Abstract' },
-  { id: 'dark', label: 'Dark / OLED' }
+  { id: 'dark', label: 'Dark / OLED' },
+  { id: 'neon', label: 'Neon' },
+  { id: 'city', label: 'Städte' },
+  { id: 'minimal', label: 'Minimal' },
+  { id: 'retro', label: 'Retro' }
 ];
 
 function setElChecked(id, val) {
@@ -908,6 +933,7 @@ function syncV2ModulesUi(state) {
   // Live Wallpaper & Visualizer & Auto-Theme
   setElChecked('chkWpEnabled', s.liveWallpaperEnabled);
   setElChecked('chkWpPauseFs', s.liveWallpaperPauseFullscreen !== false);
+  setElVal('selWpSlideshow', String(s.liveWallpaperSlideshowMin || 0));
   setElChecked('chkVizEnabled', s.audioVisualizerEnabled);
   setElVal('selVizStyle', s.audioVisualizerStyle || 'bars');
   const vizPct = Math.round((s.audioVisualizerOpacity ?? 0.85) * 100);
@@ -943,6 +969,8 @@ function syncV2ModulesUi(state) {
   setElChecked('chkAiEnabled', s.aiEnabled !== false);
   setElVal('selAiProvider', s.aiProvider || 'local');
   setElVal('inpAiKey', s.aiApiKey || '');
+  renderAiKeyHelp(s.aiProvider || 'local');
+  refreshUndoSortButtons();
   setElChecked('chkPerAppMixer', s.perAppMixerEnabled !== false);
   setElChecked('chkAudioDeviceSwitch', s.audioDeviceSwitcherEnabled !== false);
 
@@ -1008,19 +1036,36 @@ function renderWallpaperMonitors() {
   }
 }
 
-async function fetchOnlineWallpapers() {
+async function fetchOnlineWallpapers(append = false) {
   if (!window.deskpulse.wallpaperBrowseOnline) return;
+  if (!append) {
+    wpOnlinePage = 1;
+    wpOnlineItems = [];
+  } else {
+    wpOnlinePage += 1;
+  }
   wpOnlineLoading = true;
   renderWallpaperGallery();
   try {
     const res = await window.deskpulse.wallpaperBrowseOnline({
       source: wpActiveSource,
       category: wpActiveCategory,
-      query: wpSearchQuery
+      query: wpSearchQuery,
+      page: wpOnlinePage
     });
-    wpOnlineItems = (res && Array.isArray(res.items)) ? res.items : [];
+    const nextBatch = (res && Array.isArray(res.items)) ? res.items : [];
+    if (append) {
+      const seen = new Set(wpOnlineItems.map((i) => i.id));
+      for (const it of nextBatch) {
+        if (!seen.has(it.id)) { wpOnlineItems.push(it); seen.add(it.id); }
+      }
+    } else {
+      wpOnlineItems = nextBatch;
+    }
+    wpOnlineHasMore = res && typeof res.hasMore === 'boolean' ? res.hasMore : nextBatch.length >= 12;
   } catch {
-    wpOnlineItems = [];
+    if (!append) wpOnlineItems = [];
+    wpOnlineHasMore = false;
   } finally {
     wpOnlineLoading = false;
     renderWallpaperGallery();
@@ -1084,20 +1129,28 @@ function renderWallpaperGallery() {
 
   // Determine items to render
   let items = [];
+  const pagRow = document.getElementById('wpPaginationRow');
+  const pageInfo = document.getElementById('wpPageInfo');
   if (wpActiveSource === 'motionbgs' || wpActiveSource === 'wallhaven') {
-    if (wpOnlineLoading) {
+    if (wpOnlineLoading && !wpOnlineItems.length) {
       grid.innerHTML = '<div style="grid-column:1/-1; color:#7dd3fc; font-size:13px; padding:20px; text-align:center;">⏳ Lade Live-Wallpaper aus der Online-Bibliothek…</div>';
+      if (pagRow) pagRow.style.display = 'none';
       return;
     }
     items = wpOnlineItems;
+    if (pagRow) pagRow.style.display = wpOnlineHasMore ? 'flex' : 'none';
+    if (pageInfo) pageInfo.textContent = `Seite ${wpOnlinePage} · ${wpOnlineItems.length} Live-Wallpaper geladen`;
   } else if (wpActiveSource === 'curated') {
+    if (pagRow) pagRow.style.display = 'none';
     const all = (wpCatalogData.items || []).filter((i) => i.type === 'online-video' || i.type === 'online-image');
     items = (wpActiveCategory === 'Alle' || !all.some((i) => i.category === wpActiveCategory))
       ? all
       : all.filter((i) => i.category === wpActiveCategory);
   } else if (wpActiveSource === 'shaders') {
+    if (pagRow) pagRow.style.display = 'none';
     items = (wpCatalogData.items || []).filter((i) => i.type === 'shader');
   } else if (wpActiveSource === 'custom') {
+    if (pagRow) pagRow.style.display = 'none';
     items = (wpCatalogData.items || []).filter((i) => i.type === 'custom-video' || i.type === 'custom-image');
   }
 
@@ -1250,7 +1303,15 @@ document.querySelectorAll('#wpSourceBar .wp-cat-pill').forEach((btn) => {
 document.getElementById('btnWpSearch')?.addEventListener('click', () => {
   const inp = document.getElementById('inpWpSearch');
   wpSearchQuery = (inp?.value || '').trim();
-  fetchOnlineWallpapers();
+  fetchOnlineWallpapers(false);
+});
+document.getElementById('btnWpLoadMore')?.addEventListener('click', () => {
+  if (!wpOnlineLoading) fetchOnlineWallpapers(true);
+});
+document.getElementById('selWpSlideshow')?.addEventListener('change', (e) => {
+  const mins = Number(e.target.value) || 0;
+  window.deskpulse.updateSettings({ liveWallpaperSlideshowMin: mins });
+  showToast(mins > 0 ? `Live-Wallpaper Diashow: alle ${mins} Min` : 'Diashow deaktiviert');
 });
 document.getElementById('inpWpSearch')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') document.getElementById('btnWpSearch')?.click();
@@ -1505,8 +1566,27 @@ document.getElementById('btnRulesAddPresets')?.addEventListener('click', async (
 });
 document.getElementById('btnRulesRunNow')?.addEventListener('click', async () => {
   const res = await window.deskpulse.rulesRunNow();
+  await refreshUndoSortButtons();
   showToast(`${res?.moved || 0} Desktop-Dateien nach Regeln sortiert`);
 });
+async function performUndoAutoSort() {
+  if (!window.deskpulse.aiUndoSort) return;
+  const res = await window.deskpulse.aiUndoSort();
+  await refreshUndoSortButtons();
+  showToast(res && res.ok ? `↩️ Rückgängig gemacht: ${res.undoneLabel}` : (res?.error || 'Nichts zum Rückgängigmachen'));
+}
+async function refreshUndoSortButtons() {
+  if (!window.deskpulse.aiCanUndoSort) return;
+  const info = await window.deskpulse.aiCanUndoSort();
+  for (const id of ['btnAiUndoSort', 'btnRulesUndoSort']) {
+    const b = document.getElementById(id);
+    if (!b) continue;
+    b.style.display = info && info.canUndo ? 'inline-flex' : 'none';
+    if (info && info.label) b.title = `Rückgängig: ${info.label}`;
+  }
+}
+document.getElementById('btnRulesUndoSort')?.addEventListener('click', performUndoAutoSort);
+document.getElementById('btnAiUndoSort')?.addEventListener('click', performUndoAutoSort);
 document.getElementById('chkScrEnabled')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ screenshotHubEnabled: e.target.checked });
 });
@@ -1599,13 +1679,60 @@ document.getElementById('chkPsDrop')?.addEventListener('change', (e) => window.d
 document.getElementById('chkPsRemote')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ phoneSyncRemoteControl: e.target.checked }));
 document.getElementById('selPsDropTarget')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ phoneSyncDropTarget: e.target.value }));
 
-// AI Controls
+// AI Controls & Dynamic API-Key Links
+const AI_KEY_GUIDES = {
+  local: {
+    text: '✓ Läuft 100 % lokal, kostenlos & offline auf deinem PC – kein API-Key nötig.',
+    url: '',
+    btnLabel: ''
+  },
+  gemini: {
+    text: 'Google Gemini API (großzügiges Gratis-Kontingent) – Key direkt im Google AI Studio erstellen & kopieren:',
+    url: 'https://aistudio.google.com/apikey',
+    btnLabel: '🔑 Google AI Studio öffnen ↗'
+  },
+  openai: {
+    text: 'OpenAI API (GPT-4o / GPT-4o-mini) – API-Key direkt in deinem OpenAI-Dashboard erstellen & kopieren:',
+    url: 'https://platform.openai.com/api-keys',
+    btnLabel: '🔑 OpenAI API-Keys öffnen ↗'
+  },
+  openrouter: {
+    text: 'OpenRouter (Gemini, Claude, GPT & kostenlose Modelle über einen Key) – Key direkt hier erstellen:',
+    url: 'https://openrouter.ai/keys',
+    btnLabel: '🔑 OpenRouter Keys öffnen ↗'
+  }
+};
+
+function renderAiKeyHelp(provider) {
+  const box = document.getElementById('aiKeyHelpBox');
+  if (!box) return;
+  const info = AI_KEY_GUIDES[provider] || AI_KEY_GUIDES.local;
+  box.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = info.text;
+  box.appendChild(span);
+  if (info.url) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-primary';
+    btn.style.fontSize = '11.5px';
+    btn.style.padding = '5px 11px';
+    btn.textContent = info.btnLabel;
+    btn.onclick = () => window.deskpulse.openExternalUrl(info.url);
+    box.appendChild(btn);
+  }
+}
+
 document.getElementById('chkAiEnabled')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ aiEnabled: e.target.checked }));
-document.getElementById('selAiProvider')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ aiProvider: e.target.value }));
+document.getElementById('selAiProvider')?.addEventListener('change', (e) => {
+  renderAiKeyHelp(e.target.value);
+  window.deskpulse.updateSettings({ aiProvider: e.target.value });
+});
 document.getElementById('btnAiSaveKey')?.addEventListener('click', () => {
   const key = (document.getElementById('inpAiKey')?.value || '').trim();
   const provider = document.getElementById('selAiProvider')?.value || 'local';
-  window.deskpulse.updateSettings({ aiApiKey: key, aiProvider: key && provider === 'local' ? 'gemini' : provider });
+  const resolvedProv = key && provider === 'local' ? 'gemini' : provider;
+  window.deskpulse.updateSettings({ aiApiKey: key, aiProvider: resolvedProv });
+  renderAiKeyHelp(resolvedProv);
   showToast('KI-Konfiguration gespeichert');
 });
 document.getElementById('btnAiScanDesktop')?.addEventListener('click', async () => {
@@ -1628,7 +1755,8 @@ document.getElementById('btnAiScanDesktop')?.addEventListener('click', async () 
 document.getElementById('btnAiApplyPlan')?.addEventListener('click', async () => {
   if (!lastAiSortPlan || !lastAiSortPlan.suggestions?.length) return;
   const res = await window.deskpulse.aiApplySortPlan(lastAiSortPlan.suggestions);
-  showToast(`✨ ${res?.moved || 0} Desktop-Icons in Kacheln sortiert!`);
+  await refreshUndoSortButtons();
+  showToast(`✨ ${res?.moved || 0} Desktop-Icons sortiert! (Rückgängig verfügbar)`);
   const box = document.getElementById('aiSortPreview');
   const applyBtn = document.getElementById('btnAiApplyPlan');
   if (box) box.style.display = 'none';
@@ -1650,6 +1778,74 @@ document.getElementById('inpAiQuickPrompt')?.addEventListener('keydown', (e) => 
 document.getElementById('chkPerAppMixer')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ perAppMixerEnabled: e.target.checked }));
 document.getElementById('chkAudioDeviceSwitch')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ audioDeviceSwitcherEnabled: e.target.checked }));
 
+// --- Seamless In-App Auto-Updater (Desktop & Android) ---
+async function initUpdaterInfo() {
+  if (!window.deskpulse.updaterGetVersion) return;
+  const v = await window.deskpulse.updaterGetVersion();
+  const st = document.getElementById('updaterStatusText');
+  if (st && v) {
+    st.textContent = `Installiert: Desktop v${v.version} · Android-APK v${v.androidApkVersion} (In-App-Updater aktiv)`;
+  }
+}
+
+async function runUpdateCheck(manual = false) {
+  if (!window.deskpulse.updaterCheck) return;
+  const st = document.getElementById('updaterStatusText');
+  const btnInst = document.getElementById('btnInstallUpdate');
+  const btnChk = document.getElementById('btnCheckUpdates');
+  if (btnChk) btnChk.disabled = true;
+  if (st && manual) st.textContent = 'Prüfe GitHub-Releases auf neue Versionen…';
+  try {
+    const res = await window.deskpulse.updaterCheck();
+    latestUpdateInfo = res;
+    if (!res || !res.ok) {
+      if (st && manual) st.textContent = `Update-Prüfung fehlgeschlagen: ${res?.error || 'Keine Verbindung'}`;
+      return;
+    }
+    if (res.updateAvailable && res.setupAsset) {
+      if (st) st.textContent = `🎉 Neue Version v${res.latestVersion} verfügbar! (Aktuell: v${res.currentVersion}) – 1-Klick-Update ohne Browser`;
+      if (btnInst) btnInst.style.display = 'inline-flex';
+      showToast(`⬆️ DeskPulse Studio v${res.latestVersion} verfügbar!`);
+    } else {
+      if (st) st.textContent = `✓ DeskPulse Studio v${res.currentVersion} ist auf dem neuesten Stand (Android-App updatet sich automatisch im WLAN)`;
+      if (btnInst) btnInst.style.display = 'none';
+      if (manual) showToast(`✓ Bereits aktuell (v${res.currentVersion})`);
+    }
+  } finally {
+    if (btnChk) btnChk.disabled = false;
+  }
+}
+
+document.getElementById('btnCheckUpdates')?.addEventListener('click', () => runUpdateCheck(true));
+document.getElementById('btnInstallUpdate')?.addEventListener('click', async () => {
+  if (!latestUpdateInfo || !latestUpdateInfo.setupAsset) return;
+  const wrap = document.getElementById('updaterProgressWrap');
+  const btnInst = document.getElementById('btnInstallUpdate');
+  if (wrap) wrap.style.display = 'block';
+  if (btnInst) { btnInst.disabled = true; btnInst.textContent = 'Lädt Update…'; }
+  const res = await window.deskpulse.updaterDownloadAndInstall({
+    downloadUrl: latestUpdateInfo.setupAsset.downloadUrl,
+    fileName: latestUpdateInfo.setupAsset.name
+  });
+  if (!res || !res.ok) {
+    if (btnInst) { btnInst.disabled = false; btnInst.textContent = '⬇️ Jetzt updaten & neu starten'; }
+    showToast(res?.error || 'Update fehlgeschlagen');
+  } else {
+    showToast('Update wird installiert – DeskPulse startet gleich neu!');
+  }
+});
+
+if (window.deskpulse.onUpdaterProgress) {
+  window.deskpulse.onUpdaterProgress((prog) => {
+    const wrap = document.getElementById('updaterProgressWrap');
+    const pctEl = document.getElementById('updaterProgressPct');
+    const fill = document.getElementById('updaterProgressFill');
+    if (wrap) wrap.style.display = 'block';
+    if (pctEl) pctEl.textContent = `${prog?.percent || 0}%`;
+    if (fill) fill.style.width = `${prog?.percent || 0}%`;
+  });
+}
+
 window.deskpulse.onStateChanged(renderState);
 window.deskpulse.onStudioNavigate((tab) => switchTab(tab));
 window.deskpulse.onPanelOpen(() => {
@@ -1661,4 +1857,10 @@ window.deskpulse.onPanelOpen(() => {
   appEl.classList.add('dp-replay-in');
   appEl.addEventListener('animationend', () => appEl.classList.remove('dp-replay-in'), { once: true });
 });
-window.deskpulse.getState().then(renderState);
+window.deskpulse.getState().then((st) => {
+  renderState(st);
+  initUpdaterInfo();
+  if (st?.settings?.autoCheckUpdates !== false) {
+    setTimeout(() => runUpdateCheck(false), 3500);
+  }
+});

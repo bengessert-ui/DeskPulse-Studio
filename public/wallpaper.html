@@ -405,6 +405,54 @@
           }
         }
 
+        if (shaderId === 'fireflies-forest') {
+          shaderRuntime.fireflies = [];
+          for (let i = 0; i < 85; i++) {
+            shaderRuntime.fireflies.push({
+              x: Math.random() * w,
+              y: h * (0.2 + Math.random() * 0.78),
+              r: Math.random() * 3.2 + 1.2,
+              phase: Math.random() * Math.PI * 2,
+              vx: (Math.random() - 0.5) * 24,
+              vy: (Math.random() - 0.5) * 16,
+              hue: 72 + Math.random() * 38
+            });
+          }
+        }
+
+        if (shaderId === 'galaxy-vortex') {
+          shaderRuntime.galaxyStars = [];
+          for (let i = 0; i < 520; i++) {
+            const arm = i % 4;
+            const dist = Math.pow(Math.random(), 0.72);
+            const spread = (Math.random() - 0.5) * (0.45 + dist * 0.75);
+            shaderRuntime.galaxyStars.push({
+              arm,
+              dist,
+              angle: arm * (Math.PI / 2) + dist * 4.6 + spread,
+              r: Math.random() * 2.1 + 0.5,
+              hue: 200 + dist * 95 + (Math.random() - 0.5) * 28,
+              alpha: 0.35 + Math.random() * 0.65
+            });
+          }
+        }
+
+        if (shaderId === 'sakura-breeze') {
+          shaderRuntime.petals = [];
+          for (let i = 0; i < 75; i++) {
+            shaderRuntime.petals.push({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              size: Math.random() * 7 + 5,
+              vx: 26 + Math.random() * 44,
+              vy: 18 + Math.random() * 32,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 2.4,
+              phase: Math.random() * Math.PI * 2
+            });
+          }
+        }
+
         if (shaderId === 'liquid-plasma') {
           if (!shaderRuntime.plasmaBuffer) {
             const buf = document.createElement('canvas');
@@ -1180,6 +1228,278 @@
         }
       }
 
+      // 11. Synthwave Outrun Highway
+      function drawSynthwaveDrive(ctx, w, h, t, dt, energy) {
+        const hy = h * 0.52;
+        const sky = ctx.createLinearGradient(0, 0, 0, hy);
+        sky.addColorStop(0, '#070316');
+        sky.addColorStop(0.5, '#2e1065');
+        sky.addColorStop(1, '#c026d3');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, hy + 2);
+
+        const sunR = Math.min(w, h) * 0.145 * (1 + energy * 0.1);
+        const sunGrad = ctx.createLinearGradient(w * 0.5, hy - sunR * 1.4, w * 0.5, hy);
+        sunGrad.addColorStop(0, '#fde047');
+        sunGrad.addColorStop(0.5, '#f43f5e');
+        sunGrad.addColorStop(1, '#a21caf');
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(w * 0.5, hy - sunR * 0.2, sunR, Math.PI, 0);
+        ctx.fill();
+
+        // Distant mountains
+        ctx.fillStyle = '#14052c';
+        ctx.beginPath();
+        ctx.moveTo(0, hy + 2);
+        for (let i = 0; i <= 28; i++) {
+          const px = (i / 28) * w;
+          const mid = Math.abs(i / 28 - 0.5);
+          const mh = (0.04 + mid * 0.16) * h * (0.5 + 0.5 * Math.abs(Math.sin(i * 1.7)));
+          ctx.lineTo(px, hy - mh);
+        }
+        ctx.lineTo(w, hy + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark floor + Neon Outrun Road
+        const fl = ctx.createLinearGradient(0, hy, 0, h);
+        fl.addColorStop(0, '#1e0638');
+        fl.addColorStop(1, '#05020d');
+        ctx.fillStyle = fl;
+        ctx.fillRect(0, hy, w, h - hy);
+
+        ctx.fillStyle = '#090714';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.45, hy);
+        ctx.lineTo(w * 0.55, hy);
+        ctx.lineTo(w * 0.86, h);
+        ctx.lineTo(w * 0.14, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing road edges
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(0.78 + energy * 0.22).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.45, hy); ctx.lineTo(w * 0.14, h);
+        ctx.moveTo(w * 0.55, hy); ctx.lineTo(w * 0.86, h);
+        ctx.stroke();
+
+        // Speeding center dashes
+        const dashes = 12;
+        const off = (t * (1.5 + energy * 0.8)) % 1;
+        for (let i = 0; i < dashes; i++) {
+          const z1 = (i + off) / dashes;
+          const z2 = Math.min(1, z1 + 0.045);
+          const y1 = hy + z1 * z1 * z1 * (h - hy);
+          const y2 = hy + z2 * z2 * z2 * (h - hy);
+          ctx.strokeStyle = `rgba(232, 121, 249, ${clamp(z1 * 1.1, 0.1, 1).toFixed(3)})`;
+          ctx.lineWidth = 1.5 + z1 * 6;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.5, y1);
+          ctx.lineTo(w * 0.5, y2);
+          ctx.stroke();
+        }
+      }
+
+      // 12. Mystic Fireflies Forest
+      function drawFirefliesForest(ctx, w, h, t, dt, energy) {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#020806');
+        bg.addColorStop(0.55, '#071b14');
+        bg.addColorStop(1, '#040e09');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Soft moon glow
+        const mg = ctx.createRadialGradient(w * 0.74, h * 0.22, 8, w * 0.74, h * 0.22, Math.min(w, h) * 0.36);
+        mg.addColorStop(0, 'rgba(217, 249, 157, 0.22)');
+        mg.addColorStop(0.45, 'rgba(34, 197, 94, 0.07)');
+        mg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Stylized pine tree silhouettes
+        ctx.fillStyle = '#030b08';
+        for (let i = 0; i < 18; i++) {
+          const tx = (i / 17) * w;
+          const th = h * (0.28 + ((i * 37) % 10) * 0.025);
+          ctx.beginPath();
+          ctx.moveTo(tx, h - th);
+          ctx.lineTo(tx - w * 0.045, h);
+          ctx.lineTo(tx + w * 0.045, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Floating glowing fireflies
+        const list = shaderRuntime.fireflies || [];
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < list.length; i++) {
+          const f = list[i];
+          f.x += (f.vx + Math.sin(t * 0.9 + f.phase) * 14) * dt;
+          f.y += (f.vy + Math.cos(t * 0.7 + f.phase) * 10) * dt;
+          if (f.x < -10) f.x = w + 10;
+          if (f.x > w + 10) f.x = -10;
+          if (f.y < h * 0.12) f.y = h * 0.92;
+          if (f.y > h * 0.96) f.y = h * 0.2;
+          const pulse = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.1 + f.phase), 2);
+          const rad = f.r * (1 + energy * 0.65);
+          const g = ctx.createRadialGradient(f.x, f.y, 0.5, f.x, f.y, rad * 5.2);
+          g.addColorStop(0, `hsla(${f.hue}, 95%, 82%, ${(pulse * 0.95).toFixed(3)})`);
+          g.addColorStop(0.4, `hsla(${f.hue}, 90%, 60%, ${(pulse * 0.36).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, rad * 5.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 13. Spiral Galaxy Vortex
+      function drawGalaxyVortex(ctx, w, h, t, dt, energy) {
+        ctx.fillStyle = '#02040d';
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const maxR = Math.min(w, h) * 0.52;
+
+        const core = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxR * (0.45 + energy * 0.12));
+        core.addColorStop(0, 'rgba(224, 231, 255, 0.9)');
+        core.addColorStop(0.22, 'rgba(129, 140, 248, 0.55)');
+        core.addColorStop(0.55, 'rgba(88, 28, 135, 0.22)');
+        core.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = core;
+        ctx.fillRect(0, 0, w, h);
+
+        const stars = shaderRuntime.galaxyStars || [];
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const rot = t * (0.18 + energy * 0.14);
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const a = s.angle + rot / (0.35 + s.dist);
+          const rad = s.dist * maxR;
+          const sx = cx + Math.cos(a) * rad * 1.18;
+          const sy = cy + Math.sin(a) * rad * 0.72;
+          ctx.fillStyle = `hsla(${s.hue.toFixed(0)}, 86%, 78%, ${(s.alpha * (0.7 + energy * 0.3)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 14. Neon Cyber Hexgrid
+      function drawNeonHexgrid(ctx, w, h, t, dt, energy) {
+        const pal = getAccentPalette();
+        ctx.fillStyle = '#030712';
+        ctx.fillRect(0, 0, w, h);
+        const size = Math.max(32, Math.round(Math.min(w, h) / 18));
+        const dx = size * 1.732;
+        const dy = size * 1.5;
+        const cols = Math.ceil(w / dx) + 2;
+        const rows = Math.ceil(h / dy) + 2;
+
+        ctx.lineWidth = 1.3;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = c * dx + (r % 2 ? dx * 0.5 : 0);
+            const y = r * dy;
+            const wave = Math.sin(x * 0.005 + y * 0.004 - t * 1.9) * Math.cos(x * 0.003 - t * 1.1);
+            const glow = clamp((wave + 0.45) * 0.5 + energy * 0.45, 0.08, 1);
+            ctx.strokeStyle = pal.rgba(glow * 0.55);
+            ctx.fillStyle = pal.rgba(glow * 0.09);
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const ang = (Math.PI / 3) * k + Math.PI / 6;
+              const hx = x + Math.cos(ang) * (size * 0.92);
+              const hy = y + Math.sin(ang) * (size * 0.92);
+              if (k === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            if (glow > 0.55) ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 15. Hyper Audio Tunnel
+      function drawAudioTunnel(ctx, w, h, t, dt, energy) {
+        const pal = getAccentPalette();
+        ctx.fillStyle = '#05030c';
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5 + Math.sin(t * 0.7) * w * 0.05;
+        const cy = h * 0.5 + Math.cos(t * 0.55) * h * 0.04;
+        const maxR = Math.hypot(w, h) * 0.62;
+        const rings = 22;
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < rings; i++) {
+          const z = ((i / rings) + (t * (0.42 + energy * 0.35))) % 1;
+          const r = z * z * maxR * (1 + energy * 0.14);
+          const alpha = Math.sin(z * Math.PI) * (0.55 + energy * 0.45);
+          ctx.strokeStyle = i % 2 === 0 ? pal.rgba(alpha) : pal.secondary(alpha);
+          ctx.lineWidth = 1.2 + z * 4.2;
+          ctx.beginPath();
+          const sides = 8;
+          const rot = t * 0.4 + z * 1.8;
+          for (let s = 0; s <= sides; s++) {
+            const ang = rot + (s / sides) * Math.PI * 2;
+            const px = cx + Math.cos(ang) * r;
+            const py = cy + Math.sin(ang) * r;
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 16. Sakura Night Breeze
+      function drawSakuraBreeze(ctx, w, h, t, dt, energy) {
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#090617');
+        sky.addColorStop(0.55, '#251038');
+        sky.addColorStop(1, '#12081f');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Luminous full moon
+        const mx = w * 0.76, my = h * 0.25, mr = Math.min(w, h) * 0.11;
+        const mh = ctx.createRadialGradient(mx, my, mr * 0.3, mx, my, mr * 3.2);
+        mh.addColorStop(0, 'rgba(253, 242, 248, 0.85)');
+        mh.addColorStop(0.28, 'rgba(244, 114, 182, 0.26)');
+        mh.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = mh;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#fdf2f8';
+        ctx.beginPath();
+        ctx.arc(mx, my, mr * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+
+        const petals = shaderRuntime.petals || [];
+        const wind = 1 + energy * 0.8;
+        for (let i = 0; i < petals.length; i++) {
+          const p = petals[i];
+          p.x += (p.vx * wind + Math.sin(t * 1.4 + p.phase) * 18) * dt;
+          p.y += (p.vy + Math.cos(t * 1.1 + p.phase) * 10) * dt;
+          p.rot += p.vrot * dt;
+          if (p.x > w + 24) p.x = -24;
+          if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = 'rgba(249, 168, 212, 0.78)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       const SHADERS = {
         'aurora-borealis': drawAuroraBorealis,
         'cyberpunk-grid': drawCyberpunkGrid,
@@ -1190,7 +1510,13 @@
         'midnight-rain': drawMidnightRain,
         'bioluminescent-ocean': drawBioluminescentOcean,
         'geometric-prism': drawGeometricPrism,
-        'lofi-sunset': drawLofiSunset
+        'lofi-sunset': drawLofiSunset,
+        'synthwave-drive': drawSynthwaveDrive,
+        'fireflies-forest': drawFirefliesForest,
+        'galaxy-vortex': drawGalaxyVortex,
+        'neon-hexgrid': drawNeonHexgrid,
+        'audio-tunnel': drawAudioTunnel,
+        'sakura-breeze': drawSakuraBreeze
       };
 
       // ---------------------------------------------------------------------------

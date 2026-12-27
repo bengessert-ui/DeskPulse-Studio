@@ -428,6 +428,9 @@ function createDefaultConfig() {
       hotkeySpotlight: 'Alt+Space',
       hotkeyShelf: 'Alt+S',
       hotkeySnap: 'Alt+Z',
+      hotkeyAiAssist: 'Alt+A',
+      dockShowAiAssist: true,
+      autoCheckUpdates: true,
 
       // 1. Smartphone-Sync (Local LAN)
       phoneSyncEnabled: false,
@@ -454,6 +457,7 @@ function createDefaultConfig() {
       liveWallpaperSelectedMonitors: '',
       liveWallpaperPerMonitorMap: '',
       liveWallpaperPauseFullscreen: true,
+      liveWallpaperSlideshowMin: 0,
       liveWallpaperDim: 0.08,
       audioVisualizerEnabled: false,
       audioVisualizerStyle: 'bars',

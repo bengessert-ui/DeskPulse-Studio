@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -16,9 +18,11 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
-import android.view.View;
+import android.view.KeyEvent;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -31,14 +35,27 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "deskpulse_mobile_prefs";
     private static final String KEY_SERVER_URL = "server_url";
+    private static final String KEY_KEEP_AWAKE = "keep_awake";
+    private static final String KEY_VOL_ROCKER = "vol_rocker";
     private static final int FILE_CHOOSER_REQ = 1001;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private String currentServerUrl = "";
+    private boolean keepAwake = false;
+    private boolean volumeRockerPc = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,6 +64,11 @@ public class MainActivity extends Activity {
         Window w = getWindow();
         w.setStatusBarColor(Color.parseColor("#0B1020"));
         w.setNavigationBarColor(Color.parseColor("#0B1020"));
+
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        keepAwake = prefs.getBoolean(KEY_KEEP_AWAKE, false);
+        volumeRockerPc = prefs.getBoolean(KEY_VOL_ROCKER, false);
+        applyKeepAwake();
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0B1020"));
@@ -60,7 +82,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.2");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -69,8 +91,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (uri == null) return false;
-                String scheme = uri.getScheme();
-                if ("deskpulse".equalsIgnoreCase(scheme)) {
+                if ("deskpulse".equalsIgnoreCase(uri.getScheme())) {
                     handleDeepLinkUri(uri);
                     return true;
                 }
@@ -139,15 +160,24 @@ public class MainActivity extends Activity {
             }
         });
 
+        String saved = prefs.getString(KEY_SERVER_URL, "");
+        if (!TextUtils.isEmpty(saved)) {
+            currentServerUrl = saved;
+        }
+
         if (!handleIntent(getIntent())) {
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            String saved = prefs.getString(KEY_SERVER_URL, "");
             if (!TextUtils.isEmpty(saved)) {
                 connectToUrl(saved, false);
             } else {
                 showSetupPage("", "");
             }
         }
+    }
+
+    private void applyKeepAwake() {
+        Window w = getWindow();
+        if (keepAwake) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override
@@ -157,13 +187,183 @@ public class MainActivity extends Activity {
         handleIntent(intent);
     }
 
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (volumeRockerPc && !TextUtils.isEmpty(currentServerUrl) && webView != null) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    final int delta = (code == KeyEvent.KEYCODE_VOLUME_UP) ? 5 : -5;
+                    webView.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            webView.evaluateJavascript("window.__dpStepVolume && window.__dpStepVolume(" + delta + ");", null);
+                        }
+                    });
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     private boolean handleIntent(Intent intent) {
         if (intent == null) return false;
+        String action = intent.getAction();
         Uri data = intent.getData();
-        if (data != null && "deskpulse".equalsIgnoreCase(data.getScheme())) {
+
+        if (Intent.ACTION_VIEW.equals(action) && data != null && "deskpulse".equalsIgnoreCase(data.getScheme())) {
             return handleDeepLinkUri(data);
         }
+
+        // Native Android Share-to-PC (ACTION_SEND)!
+        if (Intent.ACTION_SEND.equals(action)) {
+            if (TextUtils.isEmpty(currentServerUrl)) {
+                showSetupPage("", "Bitte zuerst einmal mit deinem DeskPulse-PC verbinden, um direkt vom Teilen-Menü zu senden.");
+                return true;
+            }
+            String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
+            Uri sharedStream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            connectToUrl(currentServerUrl, false);
+            if (sharedStream != null) {
+                uploadSharedUriToPc(sharedStream);
+            } else if (!TextUtils.isEmpty(sharedText)) {
+                sendSharedTextToPc(sharedText);
+            }
+            return true;
+        }
         return false;
+    }
+
+    private String getBaseEndpoint(String apiPath) {
+        try {
+            Uri u = Uri.parse(currentServerUrl);
+            String token = u.getQueryParameter("token");
+            String base = u.getScheme() + "://" + u.getAuthority() + apiPath;
+            if (!TextUtils.isEmpty(token)) {
+                base += (apiPath.contains("?") ? "&" : "?") + "token=" + URLEncoder.encode(token, "UTF-8");
+            }
+            return base;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private void sendSharedTextToPc(final String text) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String endpoint = getBaseEndpoint("/api/clipboard");
+                    if (TextUtils.isEmpty(endpoint)) return;
+                    HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setDoOutput(true);
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    String json = "{\"text\":\"" + escapeJson(text) + "\"}";
+                    byte[] payload = json.getBytes("UTF-8");
+                    OutputStream os = conn.getOutputStream();
+                    os.write(payload);
+                    os.flush();
+                    os.close();
+                    final int code = conn.getResponseCode();
+                    conn.disconnect();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this,
+                                code == 200 ? "✓ An PC-Zwischenablage gesendet!" : "Senden fehlgeschlagen (" + code + ")",
+                                Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } catch (Exception ignored) {}
+            }
+        }).start();
+    }
+
+    private String queryDisplayName(Uri uri) {
+        String fallback = "shared-file";
+        try {
+            ContentResolver cr = getContentResolver();
+            Cursor c = cr.query(uri, null, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        if (idx >= 0) {
+                            String n = c.getString(idx);
+                            if (!TextUtils.isEmpty(n)) return n;
+                        }
+                    }
+                } finally {
+                    c.close();
+                }
+            }
+        } catch (Exception ignored) {}
+        String last = uri.getLastPathSegment();
+        return TextUtils.isEmpty(last) ? fallback : last;
+    }
+
+    private void uploadSharedUriToPc(final Uri uri) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String fileName = queryDisplayName(uri);
+                    String endpoint = getBaseEndpoint("/api/upload");
+                    if (TextUtils.isEmpty(endpoint)) return;
+                    InputStream is = getContentResolver().openInputStream(uri);
+                    if (is == null) return;
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int read;
+                    while ((read = is.read(buf)) != -1) {
+                        baos.write(buf, 0, read);
+                        if (baos.size() > 50 * 1024 * 1024) break;
+                    }
+                    is.close();
+                    byte[] data = baos.toByteArray();
+
+                    HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setDoOutput(true);
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(30000);
+                    conn.setRequestProperty("Content-Type", "application/octet-stream");
+                    conn.setRequestProperty("X-File-Name", URLEncoder.encode(fileName, "UTF-8"));
+                    conn.setFixedLengthStreamingMode(data.length);
+                    OutputStream os = conn.getOutputStream();
+                    os.write(data);
+                    os.flush();
+                    os.close();
+                    final int code = conn.getResponseCode();
+                    conn.disconnect();
+                    final String fn = fileName;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this,
+                                code == 200 ? "✓ An PC gesendet: " + fn : "Upload fehlgeschlagen (" + code + ")",
+                                Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            Toast.makeText(MainActivity.this, "Upload zum PC fehlgeschlagen", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
     private boolean handleDeepLinkUri(Uri uri) {
@@ -242,7 +442,7 @@ public class MainActivity extends Activity {
             + "<style>"
             + "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
             + "body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.18),transparent 42%),radial-gradient(circle at 80% 90%,rgba(168,85,247,.16),transparent 45%),#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;}"
-            + ".card{width:100%;max-width:410px;background:rgba(15,23,42,.86);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:24px;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
+            + ".card{width:100%;max-width:410px;background:rgba(15,23,42,.88);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:24px;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
             + ".brand{display:flex;align-items:center;gap:12px;margin-bottom:16px;}"
             + ".logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#38bdf8);display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:9px;box-shadow:0 4px 16px rgba(56,189,248,.4);}"
             + ".logo span{background:#fff;border-radius:2px;}"
@@ -257,13 +457,13 @@ public class MainActivity extends Activity {
             + ".tip{margin-top:16px;padding:12px;border-radius:12px;background:rgba(56,189,248,.09);border:1px solid rgba(56,189,248,.22);font-size:12px;color:#bae6fd;line-height:1.45;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><h1>DeskPulse Mobile</h1><div class='sub'>Lokaler WLAN-Sync für deinen Windows-11-PC</div></div></div>"
+            + "<div><h1>DeskPulse Mobile v2.2</h1><div class='sub'>PC Command Deck · Touchpad · Mixer · Sync</div></div></div>"
             + "<div id='errBox' class='err'></div>"
             + "<label for='urlInp'>DeskPulse PC-Link (oder IP:Port)</label>"
             + "<input id='urlInp' type='url' placeholder='http://192.168.2.198:47821/?token=123456' autocomplete='off'/>"
             + "<button class='btn' onclick='go()'>⚡ Mit PC verbinden</button>"
             + "<button class='btn btn-sec' onclick='pasteClip()'>📋 Link aus Zwischenablage einfügen</button>"
-            + "<div class='tip'><b>Tipp:</b> Scanne den QR-Code in DeskPulse Studio auf deinem PC und tippe dort einfach auf <b>„In DeskPulse App öffnen“</b> — dann verbindet sich diese App automatisch!</div>"
+            + "<div class='tip'><b>Tipp:</b> Scanne den QR-Code in DeskPulse Studio auf deinem PC und tippe dort auf <b>„In App öffnen“</b> — dann koppelt sich die App sofort automatisch! Du kannst auch Fotos & Links direkt aus anderen Apps über <b>Teilen → DeskPulse</b> an deinen PC schicken.</div>"
             + "</div><script>"
             + "const inp=document.getElementById('urlInp');inp.value='" + safeSaved + "';"
             + "const err='" + safeErr + "';if(err){const b=document.getElementById('errBox');b.textContent=err;b.style.display='block';}"
@@ -312,22 +512,104 @@ public class MainActivity extends Activity {
 
     private class DeskPulseBridge {
         @JavascriptInterface
-        public boolean isNativeApp() {
-            return true;
+        public boolean isNativeApp() { return true; }
+
+        @JavascriptInterface
+        public String getAppVersion() { return "2.2.0"; }
+
+        @JavascriptInterface
+        public int getVersionCode() { return 3; }
+
+        @JavascriptInterface
+        public void installApkUpdate(final String relativeOrAbsUrl) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        String target = relativeOrAbsUrl;
+                        if (TextUtils.isEmpty(target)) target = "/download/deskpulse-mobile.apk";
+                        if (target.startsWith("/")) {
+                            Uri base = Uri.parse(currentServerUrl);
+                            target = base.getScheme() + "://" + base.getAuthority() + target;
+                        }
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "⬇️ Lade DeskPulse App-Update…", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                        HttpURLConnection conn = (HttpURLConnection) new URL(target).openConnection();
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setConnectTimeout(15000);
+                        conn.setReadTimeout(45000);
+                        int code = conn.getResponseCode();
+                        if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                        File outFile = new File(getCacheDir(), "deskpulse-update.apk");
+                        InputStream is = conn.getInputStream();
+                        FileOutputStream fos = new FileOutputStream(outFile);
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = is.read(buf)) != -1) {
+                            fos.write(buf, 0, n);
+                        }
+                        fos.flush();
+                        fos.close();
+                        is.close();
+                        conn.disconnect();
+
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    Uri apkUri = Uri.parse("content://com.deskpulse.mobile.apkprovider/update.apk");
+                                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                                    intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    startActivity(intent);
+                                } catch (Exception ex) {
+                                    Toast.makeText(MainActivity.this, "Update-Installation fehlgeschlagen: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    } catch (final Exception e) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "Update-Download fehlgeschlagen", Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }
+            }).start();
         }
 
         @JavascriptInterface
-        public String getAppVersion() {
-            return "2.0.1";
+        public boolean getKeepAwake() { return keepAwake; }
+
+        @JavascriptInterface
+        public void setKeepAwake(final boolean enabled) {
+            keepAwake = enabled;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_KEEP_AWAKE, enabled).apply();
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() { applyKeepAwake(); }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean getVolumeRockerPc() { return volumeRockerPc; }
+
+        @JavascriptInterface
+        public void setVolumeRockerPc(final boolean enabled) {
+            volumeRockerPc = enabled;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(KEY_VOL_ROCKER, enabled).apply();
         }
 
         @JavascriptInterface
         public void connect(final String url) {
             runOnUiThread(new Runnable() {
                 @Override
-                public void run() {
-                    connectToUrl(url, true);
-                }
+                public void run() { connectToUrl(url, true); }
             });
         }
 
@@ -335,9 +617,7 @@ public class MainActivity extends Activity {
         public void openServerSettings() {
             runOnUiThread(new Runnable() {
                 @Override
-                public void run() {
-                    showSetupPage(currentServerUrl, "");
-                }
+                public void run() { showSetupPage(currentServerUrl, ""); }
             });
         }
 
@@ -363,7 +643,7 @@ public class MainActivity extends Activity {
             try {
                 Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
                 if (v == null || !v.hasVibrator()) return;
-                long dur = Math.max(50, Math.min(3000, ms));
+                long dur = Math.max(20, Math.min(3000, ms));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     v.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE));
                 } else {

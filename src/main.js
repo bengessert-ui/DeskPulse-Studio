@@ -2693,7 +2693,7 @@ function handleCliAction(argv) {
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   if (!store || !store.state.settings.deskPulseActive) return;
-  const { hotkeyToggleFences, hotkeyDrawFence, hotkeyControlCenter, hotkeySpotlight, hotkeyShelf, hotkeySnap } = store.state.settings;
+  const { hotkeyToggleFences, hotkeyDrawFence, hotkeyControlCenter, hotkeySpotlight, hotkeyShelf, hotkeySnap, hotkeyAiAssist } = store.state.settings;
 
   const tryRegister = (accelerator, handler) => {
     if (!accelerator) return;
@@ -2748,6 +2748,14 @@ function registerShortcuts() {
     tryRegister(snapKey, () => {
       if (!store.state.settings.deskPulseActive || fullscreenActive || store.state.settings.snapZonesEnabled === false) return;
       if (modulesMgr) modulesMgr.openSnapOverlay().catch(() => {});
+    });
+  }
+
+  const aiAssistKey = hotkeyAiAssist === undefined ? 'Alt+A' : hotkeyAiAssist;
+  if (aiAssistKey) {
+    tryRegister(aiAssistKey, () => {
+      if (!store.state.settings.deskPulseActive || fullscreenActive || store.state.settings.aiEnabled === false) return;
+      if (modulesMgr) modulesMgr.toggleAiAssist();
     });
   }
 }
@@ -2854,6 +2862,7 @@ function setupIpc() {
       'perAppMixerEnabled', 'audioDeviceSwitcherEnabled',
       'dynamicShelfEnabled', 'dynamicShelfPinned', 'hotkeyShelf',
       'snapZonesEnabled', 'snapZonesLayoutId', 'snapZonesGap', 'hotkeySnap',
+      'hotkeyAiAssist', 'dockShowAiAssist', 'liveWallpaperSlideshowMin', 'autoCheckUpdates',
       'screenshotHubEnabled', 'screenshotCustomDirs'
     ]);
     const needsStructuralSync = keys.some((k) => !visualOnlyKeys.has(k));
@@ -2881,7 +2890,8 @@ function setupIpc() {
       p.hotkeyControlCenter !== undefined ||
       p.hotkeySpotlight !== undefined ||
       p.hotkeyShelf !== undefined ||
-      p.hotkeySnap !== undefined
+      p.hotkeySnap !== undefined ||
+      p.hotkeyAiAssist !== undefined
     ) {
       registerShortcuts();
     }
@@ -4181,6 +4191,7 @@ if (gotTheLock) app.whenReady().then(async () => {
     shell,
     clipboard,
     nativeImage,
+    desktopCapturer,
     store,
     getEnrichedState,
     broadcastState,
@@ -4193,6 +4204,12 @@ if (gotTheLock) app.whenReady().then(async () => {
     pinWallpaperToDesktop,
     unpinWallpaperFromDesktop,
     getLastMediaInfo: () => lastMediaInfo,
+    getProTelemetry,
+    getAudioState,
+    toggleMasterMute,
+    getRunningApps,
+    focusAppWindow,
+    closeAppWindow,
     getLastClipboardText: () => lastClipboardText,
     setLastClipboardText: (t) => { lastClipboardText = String(t || ''); },
     pushClipboardHistoryItem: (text) => {

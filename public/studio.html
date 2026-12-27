@@ -226,9 +226,15 @@
               <div class="btn-row" style="align-items:center;">
                 <select id="selAnimStyle">
                   <option value="fluid">Fluid & Smooth (Standard)</option>
+                  <option value="spring-glide">Spring Glide (iOS / macOS Feder)</option>
                   <option value="bouncy">Elastic Bounce (Federnd)</option>
                   <option value="liquid-morph">Liquid Morph (Dynamic Island)</option>
+                  <option value="glass-bloom">Glass Bloom (Licht-Aufblühen)</option>
+                  <option value="gravity-drop">Gravity Drop (Dynamischer Fall)</option>
                   <option value="flip-3d">3D Perspective Flip (Kino-3D)</option>
+                  <option value="vortex-spin">Vortex Scale (Dreh-Zoom)</option>
+                  <option value="silk-reveal">Silk Reveal (Seiden-Clip)</option>
+                  <option value="hologram-glitch">Hologram Glitch (Sci-Fi Scan)</option>
                   <option value="aurora-wave">Aurora Shimmer (Leucht-Welle)</option>
                   <option value="zoom-pop">Zoom-Pop (Dynamisch)</option>
                   <option value="slide-glide">Sanftes Gleiten (Elegant)</option>
@@ -269,6 +275,17 @@
               </div>
               <label class="switch">
                 <input type="checkbox" id="chkAnimHover" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Gestaffelte Element-Animationen (Stagger)</strong>
+                <span>Lässt Icons, Karten & Einträge in Menüs und Kacheln nacheinander sanft einfliegen</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAnimStagger" />
                 <span class="switch-slider"></span>
               </label>
             </div>
@@ -381,6 +398,17 @@
 
             <div class="control-row">
               <div class="control-label">
+                <strong>✨ KI Computer-Assist Button in der Taskleiste</strong>
+                <span>Zeigt den integrierten KI-Assistenten (mit Stimme & PC-Befehlen) direkt in der Taskleiste (Alt+A)</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkDockAiAssist" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
                 <strong>Arbeitsbereich reservieren (Fenster nicht überdecken)</strong>
                 <span>Maximierte Fenster enden sauber über der DeskPulse-Taskleiste statt dahinter</span>
               </div>
@@ -451,6 +479,20 @@
                 <input type="checkbox" id="chkWpPauseFs" />
                 <span class="switch-slider"></span>
               </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🎞️ Live-Wallpaper Auto-Diashow</strong>
+                <span>Wechselt automatisch zwischen deinen lokalen Live-Wallpapern & 60fps Shadern</span>
+              </div>
+              <select id="selWpSlideshow">
+                <option value="0">Aus (Fester Hintergrund)</option>
+                <option value="5">Alle 5 Minuten</option>
+                <option value="15">Alle 15 Minuten</option>
+                <option value="30">Alle 30 Minuten</option>
+                <option value="60">Jede Stunde</option>
+              </select>
             </div>
 
             <div class="control-row">
@@ -541,6 +583,10 @@
           </div>
           <div class="wp-cat-bar" id="wpCatBar"></div>
           <div class="wp-grid" id="wpGalleryGrid"></div>
+          <div id="wpPaginationRow" style="display:none; justify-content:center; align-items:center; gap:12px; margin-top:12px;">
+            <span id="wpPageInfo" style="font-size:12px; color:#94a3b8;">Seite 1</span>
+            <button class="btn btn-primary" id="btnWpLoadMore">➕ Mehr Live-Wallpaper laden</button>
+          </div>
         </section>
 
         <!-- SNAP ZONES, DYNAMIC SHELF, FOLDER PORTALS & RULES, SCREENSHOT HUB -->
@@ -623,6 +669,7 @@
               <div class="btn-row" style="align-items:center;">
                 <button class="btn" id="btnRulesAddPresets">+ Standard-Regeln</button>
                 <button class="btn btn-primary" id="btnRulesRunNow">Jetzt anwenden</button>
+                <button class="btn" id="btnRulesUndoSort" style="display:none;">↩️ Rückgängig</button>
                 <label class="switch">
                   <input type="checkbox" id="chkRulesEnabled" />
                   <span class="switch-slider"></span>
@@ -734,11 +781,13 @@
                   <option value="local">Lokal (Offline, gratis)</option>
                   <option value="gemini">Google Gemini API</option>
                   <option value="openai">OpenAI / Kompatibel</option>
+                  <option value="openrouter">OpenRouter (Alle Modelle)</option>
                 </select>
                 <input class="text-input" id="inpAiKey" type="password" placeholder="Optionaler API-Key..." style="width:190px;" />
                 <button class="btn" id="btnAiSaveKey">Speichern</button>
               </div>
             </div>
+            <div id="aiKeyHelpBox" style="padding:10px 12px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.24); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:12px; color:#cbd5e1;"></div>
 
             <div class="control-row">
               <div class="control-label">
@@ -748,6 +797,7 @@
               <div class="btn-row">
                 <button class="btn btn-primary" id="btnAiScanDesktop">✨ Desktop analysieren</button>
                 <button class="btn" id="btnAiApplyPlan" style="display:none;">Plan anwenden</button>
+                <button class="btn" id="btnAiUndoSort" style="display:none;">↩️ Rückgängig</button>
               </div>
             </div>
             <div id="aiSortPreview" class="ai-output-box" style="display:none;"></div>
@@ -956,8 +1006,38 @@
               <input class="text-input" id="hkShelf" style="width: 140px;" />
             </div>
 
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Shortcut: ✨ KI Computer-Assistent (Taskleiste)</strong>
+                <span>Standard: Alt+A</span>
+              </div>
+              <input class="text-input" id="hkAiAssist" style="width: 140px;" />
+            </div>
+
             <div class="btn-row" style="justify-content: flex-end;">
               <button class="btn btn-primary" id="btnSaveHotkeys">Shortcuts speichern</button>
+            </div>
+          </div>
+
+          <div class="panel-box" style="border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.06);">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🔄 Automatische Updates (Desktop-App & Android-App)</strong>
+                <span id="updaterStatusText">Aktuelle Version wird geladen… · Prüft GitHub-Releases & installiert direkt ohne Browser</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <button class="btn" id="btnCheckUpdates">Nach Updates suchen</button>
+                <button class="btn btn-primary" id="btnInstallUpdate" style="display:none;">⬇️ Jetzt updaten & neu starten</button>
+              </div>
+            </div>
+            <div id="updaterProgressWrap" style="display:none; margin-top:6px;">
+              <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7dd3fc; margin-bottom:4px;">
+                <span id="updaterProgressLabel">Lade Update herunter…</span>
+                <span id="updaterProgressPct">0%</span>
+              </div>
+              <div style="height:6px; border-radius:999px; background:rgba(255,255,255,0.1); overflow:hidden;">
+                <div id="updaterProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, #38bdf8, #818cf8); transition:width .15s;"></div>
+              </div>
             </div>
           </div>
 

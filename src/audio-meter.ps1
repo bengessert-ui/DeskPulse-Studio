@@ -7,6 +7,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 
 Add-Type -TypeDefinition @"
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -18,8 +19,14 @@ public static class DeskPulseAudioMeter {
 
   [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   private interface IMMDeviceEnumerator {
-    int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+    int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IMMDeviceCollection ppDevices);
     int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppEndpoint);
+  }
+
+  [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IMMDeviceCollection {
+    int GetCount(out int pcDevices);
+    int Item(int nDevice, out IMMDevice ppDevice);
   }
 
   [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -35,21 +42,51 @@ public static class DeskPulseAudioMeter {
     int QueryHardwareSupport(out int pdwHardwareSupportMask);
   }
 
-  private static IAudioMeterInformation GetMeter() {
+  private static List<IAudioMeterInformation> GetAllActiveMeters() {
+    List<IAudioMeterInformation> meters = new List<IAudioMeterInformation>();
     try {
       Type enumType = Type.GetTypeFromCLSID(CLSID_MMDeviceEnumerator);
       IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(enumType);
-      IMMDevice dev;
-      if (enumerator.GetDefaultAudioEndpoint(0, 1, out dev) != 0 || dev == null) {
-        if (enumerator.GetDefaultAudioEndpoint(0, 0, out dev) != 0 || dev == null) return null;
+      // Enumerate ALL active playback endpoints (eRender = 0, DEVICE_STATE_ACTIVE = 1)
+      // so audio routed to Opera/Chrome/YouTube on FxSound, Voicemeeter, Headset, Speakers, or HDMI is ALWAYS captured!
+      IMMDeviceCollection col;
+      if (enumerator.EnumAudioEndpoints(0, 1, out col) == 0 && col != null) {
+        int count = 0;
+        if (col.GetCount(out count) == 0 && count > 0) {
+          for (int i = 0; i < count; i++) {
+            try {
+              IMMDevice dev;
+              if (col.Item(i, out dev) == 0 && dev != null) {
+                Guid iid = IID_IAudioMeterInformation;
+                object obj;
+                if (dev.Activate(ref iid, 23, IntPtr.Zero, out obj) == 0) {
+                  IAudioMeterInformation m = obj as IAudioMeterInformation;
+                  if (m != null) meters.Add(m);
+                }
+              }
+            } catch {}
+          }
+        }
       }
-      Guid iid = IID_IAudioMeterInformation;
-      object obj;
-      if (dev.Activate(ref iid, 23, IntPtr.Zero, out obj) == 0) {
-        return obj as IAudioMeterInformation;
+      // Fallback to default endpoints if collection was empty
+      if (meters.Count == 0) {
+        int[] roles = new int[] { 1, 0, 2 };
+        for (int r = 0; r < roles.Length; r++) {
+          try {
+            IMMDevice dev;
+            if (enumerator.GetDefaultAudioEndpoint(0, roles[r], out dev) == 0 && dev != null) {
+              Guid iid = IID_IAudioMeterInformation;
+              object obj;
+              if (dev.Activate(ref iid, 23, IntPtr.Zero, out obj) == 0) {
+                IAudioMeterInformation m = obj as IAudioMeterInformation;
+                if (m != null) { meters.Add(m); break; }
+              }
+            }
+          } catch {}
+        }
       }
     } catch {}
-    return null;
+    return meters;
   }
 
   public static void RunLoop(int parentPid, int intervalMs) {
@@ -58,7 +95,7 @@ public static class DeskPulseAudioMeter {
     if (parentPid > 0) {
       try { parent = Process.GetProcessById(parentPid); } catch { return; }
     }
-    IAudioMeterInformation meter = GetMeter();
+    List<IAudioMeterInformation> meters = GetAllActiveMeters();
     int tick = 0;
     float smoothPeak = 0f;
     float prevPeak = 0f;
@@ -68,45 +105,67 @@ public static class DeskPulseAudioMeter {
         try { if (parent.HasExited) break; } catch { break; }
       }
       tick++;
-      // Refresh default endpoint every ~3 seconds so device switches (Headset/FxSound/Voicemeeter) track seamlessly
-      if (meter == null || (tick % 90 == 0)) {
-        meter = GetMeter();
+      // Refresh all active render endpoints every ~3 seconds so hot-plugged headsets / device switches work seamlessly
+      if (meters.Count == 0 || (tick % 90 == 0)) {
+        meters = GetAllActiveMeters();
       }
-      float peak = 0f;
-      float left = 0f;
-      float right = 0f;
-      if (meter != null) {
+      float maxPeak = 0f;
+      float maxLeft = 0f;
+      float maxRight = 0f;
+      bool anyFailed = false;
+
+      for (int i = 0; i < meters.Count; i++) {
+        IAudioMeterInformation meter = meters[i];
+        if (meter == null) continue;
         try {
-          if (meter.GetPeakValue(out peak) != 0) {
-            meter = null;
-            peak = 0f;
-          } else {
+          float p = 0f;
+          if (meter.GetPeakValue(out p) != 0) {
+            anyFailed = true;
+            continue;
+          }
+          if (p > maxPeak) {
+            maxPeak = p;
             int chCount = 0;
-            if (meter.GetMeteringChannelCount(out chCount) == 0 && chCount >= 2) {
+            if (meter.GetMeteringChannelCount(out chCount) == 0 && chCount >= 2 && chCount <= 16) {
               float[] ch = new float[chCount];
               if (meter.GetChannelsPeakValues(chCount, ch) == 0) {
-                left = ch[0];
-                right = ch[1];
+                maxLeft = ch[0];
+                maxRight = ch[1];
+              } else {
+                maxLeft = p;
+                maxRight = p;
               }
             } else {
-              left = peak;
-              right = peak;
+              maxLeft = p;
+              maxRight = p;
             }
           }
         } catch {
-          meter = null;
+          anyFailed = true;
         }
       }
-      if (peak < 0f) peak = 0f;
-      if (peak > 1f) peak = 1f;
-      smoothPeak = smoothPeak * 0.65f + peak * 0.35f;
-      float beat = (peak - prevPeak > 0.08f && peak > 0.15f) ? Math.Min(1f, (peak - prevPeak) * 3.5f) : 0f;
-      prevPeak = peak;
+
+      if (anyFailed) {
+        meters = GetAllActiveMeters();
+      }
+
+      if (maxPeak < 0f) maxPeak = 0f;
+      if (maxPeak > 1f) maxPeak = 1f;
+      if (maxLeft < 0f) maxLeft = 0f;
+      if (maxLeft > 1f) maxLeft = 1f;
+      if (maxRight < 0f) maxRight = 0f;
+      if (maxRight > 1f) maxRight = 1f;
+
+      // Boost subtle YouTube / browser audio curves smoothly while keeping peaks punchy
+      float boosted = (float)Math.Min(1.0, Math.Pow(maxPeak, 0.72) * 1.15);
+      smoothPeak = smoothPeak * 0.62f + boosted * 0.38f;
+      float beat = (boosted - prevPeak > 0.065f && boosted > 0.12f) ? Math.Min(1f, (boosted - prevPeak) * 3.8f) : 0f;
+      prevPeak = boosted;
 
       Console.WriteLine(string.Format(
         CultureInfo.InvariantCulture,
-        "{{\"p\":{0:0.000},\"s\":{1:0.000},\"l\":{2:0.000},\"r\":{3:0.000},\"b\":{4:0.000}}}",
-        peak, smoothPeak, left, right, beat
+        "{{\"p\":{0:0.000},\"s\":{1:0.000},\"l\":{2:0.000},\"r\":{3:0.000},\"b\":{4:0.000},\"n\":{5}}}",
+        boosted, smoothPeak, maxLeft, maxRight, beat, meters.Count
       ));
       Console.Out.Flush();
       Thread.Sleep(sleepMs);

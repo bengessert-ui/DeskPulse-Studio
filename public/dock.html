@@ -557,6 +557,11 @@
         <span>RAM <strong id="ramVal">0%</strong></span>
       </div>
 
+      <button class="tb-pill-btn" id="btnAiAssist" title="DeskPulse KI Computer-Assistent (Alt+A)" style="padding: 0 10px; border-color: color-mix(in srgb, var(--dp-accent) 42%, var(--dp-border)); background: color-mix(in srgb, var(--dp-accent) 14%, var(--dp-tint-1));">
+        <span style="font-size:14px; line-height:1;">✨</span>
+        <span class="hide-in-floating">KI</span>
+      </button>
+
       <div class="tb-sys-tray" id="sysTrayCluster">
         <button class="tb-tray-ico" id="btnTrayOverflow" title="Ausgeblendete Symbole anzeigen (aktive Hintergrund-Apps)">
           <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
@@ -595,6 +600,12 @@
     const btnClean = document.getElementById('btnClean');
     const cleanLabel = document.getElementById('cleanLabel');
     const btnControlCenter = document.getElementById('btnControlCenter');
+    const btnAiAssist = document.getElementById('btnAiAssist');
+    if (btnAiAssist) {
+      btnAiAssist.addEventListener('click', () => {
+        if (window.deskpulse.toggleAiAssist) window.deskpulse.toggleAiAssist();
+      });
+    }
     const btnTrayMic = document.getElementById('btnTrayMic');
     const btnTrayNet = document.getElementById('btnTrayNet');
     const btnTrayOverflow = document.getElementById('btnTrayOverflow');
@@ -1139,6 +1150,7 @@
       btnClean.classList.toggle('active', !s.fencesVisible);
       cleanLabel.textContent = s.fencesVisible ? 'Clean' : 'Einblenden';
       statsPill.style.display = s.showSystemStats ? 'flex' : 'none';
+      if (btnAiAssist) btnAiAssist.style.display = (s.dockShowAiAssist !== false && s.aiEnabled !== false) ? 'flex' : 'none';
       renderApps();
     }
 

@@ -43,6 +43,10 @@ const {
   clearThumbnailCache,
   ScreenshotHubWatcher
 } = require('./screenshot-hub');
+const {
+  checkForUpdates,
+  downloadAndLaunchInstaller
+} = require('./updater');
 
 function createModulesManager(ctx) {
   const {
@@ -54,6 +58,7 @@ function createModulesManager(ctx) {
     shell,
     clipboard,
     nativeImage,
+    desktopCapturer,
     store,
     getEnrichedState,
     broadcastState,
@@ -66,6 +71,12 @@ function createModulesManager(ctx) {
     pinWallpaperToDesktop,
     unpinWallpaperFromDesktop,
     getLastMediaInfo,
+    getProTelemetry,
+    getAudioState,
+    toggleMasterMute,
+    getRunningApps,
+    focusAppWindow,
+    closeAppWindow,
     getLastClipboardText,
     setLastClipboardText,
     pushClipboardHistoryItem,
@@ -90,6 +101,9 @@ function createModulesManager(ctx) {
   const wallpaperWindows = new Map(); // displayId -> BrowserWindow
   let wallpaperPaused = false;
   let audioMeterProc = null;
+  let remoteInputProc = null;
+  let sleepTimerHandle = null;
+  let sleepTimerEndsAt = null;
   let voiceProc = null;
   let autoThemeTimer = null;
   let folderPortalManager = null;
@@ -98,6 +112,11 @@ function createModulesManager(ctx) {
   let shelfWindow = null;
   let shelfIsOpen = false;
   let shelfOpenSeq = 0;
+  let aiAssistWindow = null;
+  let aiAssistIsOpen = false;
+  let aiAssistOpenSeq = 0;
+  let wallpaperSlideshowTimer = null;
+  const autoSortUndoStack = [];
   let snapOverlayWindow = null;
   let snapOverlayOpen = false;
   let activeSnapTarget = null;
@@ -146,7 +165,8 @@ function createModulesManager(ctx) {
         } catch {}
       },
       onFileFromPhone: (info) => {
-        if (!info || !info.filePath) return;
+        const receivedPath = info && (info.savedPath || info.filePath);
+        if (!receivedPath) return;
         const settings = store.state.settings || {};
         if (settings.phoneSyncDropTarget === 'fence') {
           let targetFence = (store.state.fences || []).find(
@@ -161,7 +181,7 @@ function createModulesManager(ctx) {
               height: 260
             });
           }
-          const desc = describePath(info.filePath);
+          const desc = describePath(receivedPath);
           if (desc) {
             store.addItemsToFence(targetFence.id, [desc]);
             syncFenceWindows();
@@ -171,7 +191,11 @@ function createModulesManager(ctx) {
         }
       },
       onMediaAction: (action) => {
-        if (action) sendMediaKey(action).catch(() => {});
+        if (action === 'mute' && typeof toggleMasterMute === 'function') {
+          toggleMasterMute().catch(() => {});
+        } else if (action) {
+          sendMediaKey(action).catch(() => {});
+        }
       },
       onVolumeChange: (val) => {
         if (typeof val === 'number') setMasterVolume(val).catch(() => {});
@@ -180,6 +204,225 @@ function createModulesManager(ctx) {
         if (action === 'lock') runSystemAction('lock').catch(() => {});
         else if (action === 'clean-desktop') toggleCleanDesktop().catch(() => {});
         else if (action === 'screenshot') runSystemAction('screenshot').catch(() => {});
+      },
+      onGetTelemetry: async () => {
+        const s = store.state.settings || {};
+        const [tel, audio] = await Promise.all([
+          typeof getProTelemetry === 'function' ? getProTelemetry().catch(() => null) : Promise.resolve(null),
+          typeof getAudioState === 'function' ? getAudioState().catch(() => null) : Promise.resolve(null)
+        ]);
+        if (audio && typeof audio.volume === 'number' && phoneSyncServer) {
+          phoneSyncServer.volume = Math.max(0, Math.min(100, Math.round(audio.volume)));
+        }
+        return {
+          telemetry: tel || {},
+          media: typeof getLastMediaInfo === 'function' ? (getLastMediaInfo() || {}) : {},
+          audio: audio || { volume: phoneSyncServer ? phoneSyncServer.volume : 50, muted: false },
+          states: {
+            fencesVisible: s.fencesVisible !== false,
+            gamingMode: !!s.gamingMode,
+            liveWallpaperEnabled: !!s.liveWallpaperEnabled,
+            audioVisualizerEnabled: !!s.audioVisualizerEnabled,
+            sleepTimerEndsAt: sleepTimerEndsAt || null
+          }
+        };
+      },
+      onGetAudioMixer: async () => {
+        return runAudioMixerPs(['-Mode', 'all']);
+      },
+      onSetAudioDevice: async (deviceId) => {
+        if (!deviceId) return { ok: false };
+        return runAudioMixerPs(['-Mode', 'set-device', '-DeviceId', String(deviceId)]);
+      },
+      onSetAppVolume: async (pid, percent) => {
+        const p = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+        return runAudioMixerPs(['-Mode', 'set-app-volume', '-ProcessId', String(Number(pid) || 0), '-Volume', String(p)]);
+      },
+      onSetAppMute: async (pid, muted) => {
+        return runAudioMixerPs(['-Mode', 'set-app-mute', '-ProcessId', String(Number(pid) || 0), '-Muted', muted ? '1' : '0']);
+      },
+      onGetAppsAndWindows: async () => {
+        const pinned = (store.state.dockItems || []).map((it) => ({
+          id: it.id,
+          name: it.name || path.basename(it.path || '', path.extname(it.path || '')),
+          path: it.path || ''
+        }));
+        let windows = [];
+        try {
+          if (typeof getRunningApps === 'function') {
+            const running = await getRunningApps();
+            if (Array.isArray(running)) {
+              for (const appItem of running) {
+                const winList = Array.isArray(appItem.windows) && appItem.windows.length
+                  ? appItem.windows
+                  : (appItem.hwnd ? [{ hwnd: appItem.hwnd, title: appItem.title || appItem.name }] : []);
+                for (const w of winList) {
+                  if (!w.hwnd) continue;
+                  windows.push({
+                    hwnd: Number(w.hwnd),
+                    name: appItem.name || w.title || 'Fenster',
+                    title: w.title || appItem.name || 'Fenster'
+                  });
+                }
+              }
+            }
+          }
+        } catch {}
+        return { pinned, windows: windows.slice(0, 35) };
+      },
+      onLaunchApp: async (targetPath) => {
+        if (!targetPath) return { ok: false };
+        try {
+          const err = await shell.openPath(String(targetPath));
+          return { ok: !err, error: err || '' };
+        } catch (e) {
+          return { ok: false, error: e.message };
+        }
+      },
+      onFocusWindow: async (hwnd) => {
+        const h = Number(hwnd) || 0;
+        if (!h) return { ok: false };
+        const reqId = nextAppBarReqId();
+        const rpc = await sendAppBarRpc(`FOCUS ${reqId} ${h}`, reqId, 1200);
+        if (rpc && rpc.ok) return { ok: true };
+        if (typeof focusAppWindow === 'function') {
+          await focusAppWindow(h).catch(() => {});
+          return { ok: true };
+        }
+        return { ok: false };
+      },
+      onCloseWindow: async (hwnd) => {
+        const h = Number(hwnd) || 0;
+        if (!h) return { ok: false };
+        if (typeof closeAppWindow === 'function') {
+          await closeAppWindow(h).catch(() => {});
+          return { ok: true };
+        }
+        return { ok: false };
+      },
+      onMouseInput: (payload) => {
+        const p = payload || {};
+        if (p.action === 'move') {
+          const dx = Math.max(-400, Math.min(400, Math.round(Number(p.dx) || 0)));
+          const dy = Math.max(-400, Math.min(400, Math.round(Number(p.dy) || 0)));
+          if (dx !== 0 || dy !== 0) sendRemoteInputLine(`MOVE ${dx} ${dy}`);
+        } else if (p.action === 'click') {
+          const btn = ['left', 'right', 'middle', 'double'].includes(p.button) ? p.button : 'left';
+          sendRemoteInputLine(`CLICK ${btn}`);
+        } else if (p.action === 'scroll') {
+          const delta = Math.max(-1200, Math.min(1200, Math.round(Number(p.delta) || 0)));
+          if (delta !== 0) sendRemoteInputLine(`SCROLL ${delta}`);
+        }
+      },
+      onKeyboardInput: (payload) => {
+        const p = payload || {};
+        if (typeof p.text === 'string' && p.text.length > 0) {
+          const b64 = Buffer.from(p.text.slice(0, 400), 'utf8').toString('base64');
+          sendRemoteInputLine(`TEXTB64 ${b64}`);
+        } else if (typeof p.key === 'string' && p.key.trim()) {
+          const safeKey = p.key.trim().toLowerCase().replace(/[^a-z0-9+_]/g, '');
+          if (safeKey) sendRemoteInputLine(`KEY ${safeKey}`);
+        }
+      },
+      onScreenPreview: async () => {
+        if (!desktopCapturer) return null;
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ['screen'],
+            thumbnailSize: { width: 854, height: 480 }
+          });
+          if (!sources || !sources.length) return null;
+          const primaryId = String(screen.getPrimaryDisplay().id);
+          const src = sources.find((s) => String(s.display_id) === primaryId) || sources[0];
+          if (!src || !src.thumbnail || src.thumbnail.isEmpty()) return null;
+          return src.thumbnail.toJPEG(68);
+        } catch {
+          return null;
+        }
+      },
+      onPowerAction: async (action) => {
+        if (action === 'lock') return runSystemAction('lock').catch(() => {});
+        if (action === 'sleep') return runSystemAction('sleep').catch(() => {});
+        if (action === 'restart') return runSystemAction('restart').catch(() => {});
+        if (action === 'shutdown') return runSystemAction('shutdown').catch(() => {});
+      },
+      onSleepTimer: (minutes) => {
+        if (sleepTimerHandle) {
+          clearTimeout(sleepTimerHandle);
+          sleepTimerHandle = null;
+        }
+        const mins = Number(minutes) || 0;
+        if (mins <= 0) {
+          sleepTimerEndsAt = null;
+          return { active: false, endsAt: null };
+        }
+        const clamped = Math.max(1, Math.min(480, Math.round(mins)));
+        sleepTimerEndsAt = Date.now() + clamped * 60 * 1000;
+        sleepTimerHandle = setTimeout(() => {
+          sleepTimerHandle = null;
+          sleepTimerEndsAt = null;
+          runSystemAction('shutdown').catch(() => {});
+        }, clamped * 60 * 1000);
+        return { active: true, minutes: clamped, endsAt: sleepTimerEndsAt };
+      },
+      onDeskPulseToggle: async (key) => {
+        const s = store.state.settings || {};
+        if (key === 'clean') {
+          await toggleCleanDesktop().catch(() => {});
+          return { key, active: store.state.settings.fencesVisible !== false };
+        }
+        if (key === 'gaming') {
+          const next = !s.gamingMode;
+          store.updateSettings({ gamingMode: next });
+          broadcastState();
+          return { key, active: next };
+        }
+        if (key === 'wallpaper') {
+          const next = !s.liveWallpaperEnabled;
+          store.updateSettings({ liveWallpaperEnabled: next });
+          await syncWallpaperWindows(false);
+          broadcastState();
+          return { key, active: next };
+        }
+        if (key === 'visualizer') {
+          const next = !s.audioVisualizerEnabled;
+          store.updateSettings({ audioVisualizerEnabled: next, liveWallpaperEnabled: next ? true : s.liveWallpaperEnabled });
+          await syncWallpaperWindows(false);
+          broadcastState();
+          return { key, active: next };
+        }
+        if (key === 'snap') {
+          await openSnapOverlay().catch(() => {});
+          return { key, active: true };
+        }
+        if (key === 'shelf') {
+          toggleShelf();
+          return { key, active: shelfIsOpen };
+        }
+        if (key === 'screenshot') {
+          await runSystemAction('screenshot').catch(() => {});
+          return { key, active: true };
+        }
+        return { key, active: false };
+      },
+      onAiAsk: async (prompt) => {
+        const s = store.state.settings || {};
+        const context = {
+          clipboard: (() => { try { return clipboard.readText().slice(0, 1500); } catch { return ''; } })(),
+          media: typeof getLastMediaInfo === 'function' ? getLastMediaInfo() : null,
+          fenceCount: (store.state.fences || []).length,
+          dockCount: (store.state.dockItems || []).length
+        };
+        const res = await askAssistant({ prompt, context, settings: s });
+        if (res && res.action && res.action.type) {
+          const aType = res.action.type;
+          if (aType === 'clean-desktop' || aType === 'toggle-fences') toggleCleanDesktop().catch(() => {});
+          else if (aType === 'new-fence' || aType === 'draw-fence') createFenceNearCursor();
+          else if (aType === 'open-studio') openStudio(res.action.tab || 'dashboard');
+          else if (aType === 'open-snap') openSnapOverlay().catch(() => {});
+          else if (aType === 'open-shelf') toggleShelf(true);
+        }
+        return res;
       },
       onStatusChange: (status) => {
         sendToAllUiWindows('phone-sync:status-changed', status);
@@ -191,10 +434,40 @@ function createModulesManager(ctx) {
     return phoneSyncServer;
   }
 
+  function stopRemoteInputProc() {
+    if (remoteInputProc) {
+      try {
+        if (remoteInputProc.stdin && remoteInputProc.stdin.writable) {
+          remoteInputProc.stdin.write('EXIT\n');
+          remoteInputProc.stdin.end();
+        }
+      } catch {}
+      try { remoteInputProc.kill(); } catch {}
+      remoteInputProc = null;
+    }
+  }
+
+  function sendRemoteInputLine(line) {
+    if (!line) return;
+    if (!remoteInputProc || remoteInputProc.killed || !remoteInputProc.stdin || !remoteInputProc.stdin.writable) {
+      const scriptPath = resolveHelperScript('remote-input.ps1');
+      remoteInputProc = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath, '-ParentPid', String(process.pid)],
+        { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] }
+      );
+      remoteInputProc.on('exit', () => { remoteInputProc = null; });
+    }
+    try {
+      remoteInputProc.stdin.write(line + '\n');
+    } catch {}
+  }
+
   async function syncPhoneSync() {
     const s = store.state.settings || {};
     const wantRun = !!(s.deskPulseActive && s.phoneSyncEnabled);
     if (!wantRun) {
+      stopRemoteInputProc();
       if (phoneSyncServer && phoneSyncServer.running) {
         await phoneSyncServer.stop().catch(() => {});
       }
@@ -506,6 +779,34 @@ function createModulesManager(ctx) {
     }
   }
 
+  function syncWallpaperSlideshow() {
+    if (wallpaperSlideshowTimer) {
+      clearInterval(wallpaperSlideshowTimer);
+      wallpaperSlideshowTimer = null;
+    }
+    const s = store.state.settings || {};
+    const mins = Number(s.liveWallpaperSlideshowMin) || 0;
+    if (!s.deskPulseActive || !s.liveWallpaperEnabled || mins <= 0) return;
+    wallpaperSlideshowTimer = setInterval(async () => {
+      if (wallpaperPaused) return;
+      const curS = store.state.settings || {};
+      if (!curS.deskPulseActive || !curS.liveWallpaperEnabled) return;
+      const pool = getWallpaperCatalog(app.getPath('userData')).filter(
+        (w) => w.cached || w.type === 'shader' || w.type === 'custom-video' || w.type === 'custom-image'
+      );
+      if (pool.length < 2) return;
+      const curIdx = pool.findIndex((w) => w.id === curS.liveWallpaperId);
+      const nextItem = pool[(curIdx + 1) % pool.length];
+      if (!nextItem) return;
+      const perMap = parsePerMonitorWallpaperMap();
+      for (const monKey of parseSelectedMonitorIds()) perMap[monKey] = nextItem.id;
+      store.updateSettings({ liveWallpaperId: nextItem.id, liveWallpaperPerMonitorMap: JSON.stringify(perMap) });
+      await syncWallpaperWindows(false);
+      if (store.state.settings.autoThemeWallpaperSync) runAutoThemeEvaluation(true);
+      broadcastState();
+    }, Math.max(1, mins) * 60 * 1000);
+  }
+
   // =========================================================================
   // 4. DYNAMISCHE AUTO-THEMES (Tag/Nacht & Wallpaper-Farb-Sync)
   // =========================================================================
@@ -745,6 +1046,91 @@ function createModulesManager(ctx) {
     win.focus();
     win.webContents.send('panel:open');
     broadcastShelfState();
+    return true;
+  }
+
+  // =========================================================================
+  // 7B. TASKBAR KI COMPUTER-ASSIST DRAWER (Alt+A / Taskbar ✨ Button)
+  // =========================================================================
+  function computeAiAssistBounds() {
+    const primary = screen.getPrimaryDisplay();
+    const wa = primary.workArea;
+    const width = 410;
+    const height = Math.min(560, Math.max(420, wa.height - 40));
+    const isTop = (store.state.settings && store.state.settings.dockPosition) === 'top';
+    const x = Math.round(wa.x + wa.width - width - 14);
+    const y = isTop ? (wa.y + 12) : Math.round(wa.y + wa.height - height - 12);
+    return { x, y, width, height };
+  }
+
+  function closeAiAssistSmooth() {
+    if (!aiAssistWindow || aiAssistWindow.isDestroyed() || !aiAssistIsOpen) return;
+    aiAssistIsOpen = false;
+    const mySeq = ++aiAssistOpenSeq;
+    const delay = getCloseFadeDelayMs();
+    if (delay > 0) {
+      aiAssistWindow.webContents.send('panel:close');
+      setTimeout(() => {
+        if (aiAssistOpenSeq === mySeq && !aiAssistIsOpen && aiAssistWindow && !aiAssistWindow.isDestroyed()) {
+          aiAssistWindow.hide();
+        }
+      }, delay);
+    } else {
+      aiAssistWindow.hide();
+    }
+  }
+
+  function ensureAiAssistWindow() {
+    if (aiAssistWindow && !aiAssistWindow.isDestroyed()) return aiAssistWindow;
+    const bounds = computeAiAssistBounds();
+    aiAssistWindow = new BrowserWindow({
+      ...bounds,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+    aiAssistWindow.setAlwaysOnTop(true, 'screen-saver');
+    aiAssistWindow.loadFile(path.join(__dirname, '..', 'public', 'ai-assist.html'));
+    aiAssistWindow.on('blur', () => {
+      if (aiAssistIsOpen) closeAiAssistSmooth();
+    });
+    aiAssistWindow.on('closed', () => {
+      aiAssistWindow = null;
+      aiAssistIsOpen = false;
+    });
+    return aiAssistWindow;
+  }
+
+  function toggleAiAssist(forceOpen = null) {
+    if (!store.state.settings.deskPulseActive) return false;
+    const win = ensureAiAssistWindow();
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !aiAssistIsOpen;
+    if (!shouldOpen) {
+      closeAiAssistSmooth();
+      return false;
+    }
+    const bounds = computeAiAssistBounds();
+    win.setBounds(bounds);
+    aiAssistIsOpen = true;
+    aiAssistOpenSeq++;
+    const showNow = () => {
+      if (!win || win.isDestroyed()) return;
+      win.show();
+      win.focus();
+      win.webContents.send('panel:open');
+    };
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', showNow);
+    else showNow();
     return true;
   }
 
@@ -1046,6 +1432,7 @@ function createModulesManager(ctx) {
 
     ipcMain.handle('ai:apply-sort-plan', async (_e, assignments = []) => {
       if (!Array.isArray(assignments) || !assignments.length) return { ok: true, moved: 0 };
+      const preSnapshot = JSON.parse(JSON.stringify(store.state.fences || []));
       let moved = 0;
       const createdByTitle = new Map();
       const primary = screen.getPrimaryDisplay().workArea;
@@ -1089,11 +1476,40 @@ function createModulesManager(ctx) {
       }
 
       if (moved > 0) {
+        autoSortUndoStack.push({
+          label: `KI-Sortierung (${moved} Icons)`,
+          ts: Date.now(),
+          fences: preSnapshot
+        });
+        if (autoSortUndoStack.length > 8) autoSortUndoStack.shift();
         syncFenceWindows();
         await syncDesktopCleanState();
         broadcastState();
       }
-      return { ok: true, moved, state: getEnrichedState() };
+      return { ok: true, moved, canUndo: autoSortUndoStack.length > 0, state: getEnrichedState() };
+    });
+
+    ipcMain.handle('ai:can-undo-sort', () => {
+      const top = autoSortUndoStack[autoSortUndoStack.length - 1];
+      return { canUndo: !!top, count: autoSortUndoStack.length, label: top ? top.label : '' };
+    });
+
+    ipcMain.handle('ai:undo-sort', async () => {
+      const snap = autoSortUndoStack.pop();
+      if (!snap || !Array.isArray(snap.fences)) {
+        return { ok: false, error: 'Keine automatische Sortierung zum Rückgängigmachen vorhanden.' };
+      }
+      store.state.fences = JSON.parse(JSON.stringify(snap.fences));
+      store.save();
+      syncFenceWindows();
+      await syncDesktopCleanState();
+      broadcastState();
+      return {
+        ok: true,
+        undoneLabel: snap.label,
+        remaining: autoSortUndoStack.length,
+        state: getEnrichedState()
+      };
     });
 
     ipcMain.handle('ai:context-suggestions', () => {
@@ -1102,6 +1518,36 @@ function createModulesManager(ctx) {
         fences: store.state.fences || [],
         recentFiles: getRecentFiles(12)
       });
+    });
+
+    // 2B. Taskbar KI Computer-Assist Drawer IPCs
+    ipcMain.handle('ai-assist:toggle', () => toggleAiAssist());
+    ipcMain.handle('ai-assist:close', () => { closeAiAssistSmooth(); return true; });
+
+    // 2C. Seamless In-App Auto-Updater (Desktop & Android)
+    ipcMain.handle('updater:version', () => ({
+      version: app.getVersion(),
+      androidApkVersion: '2.2.0',
+      androidVersionCode: 3
+    }));
+    ipcMain.handle('updater:check', async () => {
+      return checkForUpdates(app.getVersion());
+    });
+    ipcMain.handle('updater:install', async (_e, info = {}) => {
+      try {
+        return await downloadAndLaunchInstaller({
+          downloadUrl: info.downloadUrl,
+          fileName: info.fileName,
+          currentVersion: app.getVersion(),
+          onProgress: (prog) => sendToAllUiWindows('updater:progress', prog),
+          onBeforeExit: () => {
+            try { stopAllModulesSync(); } catch {}
+            app.exit(0);
+          }
+        });
+      } catch (err) {
+        return { ok: false, error: err && err.message ? err.message : 'Update fehlgeschlagen' };
+      }
     });
 
     // 3. Live Wallpaper, Per-Monitor & Online Library IPCs
@@ -1327,6 +1773,7 @@ function createModulesManager(ctx) {
       const matches = evaluateFenceRules(desktopItems, store.state.fenceRules || [], {
         fences: store.state.fences || []
       });
+      const preSnapshot = JSON.parse(JSON.stringify(store.state.fences || []));
       let moved = 0;
       for (const m of matches) {
         const target = (store.state.fences || []).find((f) => f.id === m.targetFenceId && !f.portalPath);
@@ -1338,11 +1785,17 @@ function createModulesManager(ctx) {
         }
       }
       if (moved > 0) {
+        autoSortUndoStack.push({
+          label: `Kachel-Regeln (${moved} Dateien)`,
+          ts: Date.now(),
+          fences: preSnapshot
+        });
+        if (autoSortUndoStack.length > 8) autoSortUndoStack.shift();
         syncFenceWindows();
         await syncDesktopCleanState();
         broadcastState();
       }
-      return { ok: true, matched: matches.length, moved };
+      return { ok: true, matched: matches.length, moved, canUndo: autoSortUndoStack.length > 0 };
     });
 
     // 6. Per-App Audio Mixer & Device Switcher IPCs
@@ -1555,11 +2008,13 @@ function createModulesManager(ctx) {
   async function syncAllModules(forceWallpaperRepin = false) {
     await syncPhoneSync();
     await syncWallpaperWindows(forceWallpaperRepin);
+    syncWallpaperSlideshow();
     syncAutoThemeTimer();
     syncFolderPortalsAndRules();
     syncScreenshotWatcher();
     if (!store.state.settings.deskPulseActive) {
       hidePanelImmediate(shelfWindow, (v) => { shelfIsOpen = v; });
+      hidePanelImmediate(aiAssistWindow, (v) => { aiAssistIsOpen = v; });
       closeSnapOverlay();
     }
   }
@@ -1568,6 +2023,10 @@ function createModulesManager(ctx) {
     if (autoThemeTimer) {
       clearInterval(autoThemeTimer);
       autoThemeTimer = null;
+    }
+    if (wallpaperSlideshowTimer) {
+      clearInterval(wallpaperSlideshowTimer);
+      wallpaperSlideshowTimer = null;
     }
     if (folderPortalManager) {
       try { folderPortalManager.stopAll(); } catch {}
@@ -1581,6 +2040,8 @@ function createModulesManager(ctx) {
     if (phoneSyncServer && phoneSyncServer.running) {
       await phoneSyncServer.stop().catch(() => {});
     }
+    stopRemoteInputProc();
+    if (sleepTimerHandle) { clearTimeout(sleepTimerHandle); sleepTimerHandle = null; sleepTimerEndsAt = null; }
     hidePanelImmediate(shelfWindow, (v) => { shelfIsOpen = v; });
     closeSnapOverlay();
     await destroyAllWallpapers();
@@ -1588,10 +2049,16 @@ function createModulesManager(ctx) {
 
   function stopAllModulesSync() {
     stopAudioMeter();
+    stopRemoteInputProc();
+    if (sleepTimerHandle) { clearTimeout(sleepTimerHandle); sleepTimerHandle = null; sleepTimerEndsAt = null; }
     if (voiceProc) { try { voiceProc.kill(); } catch {} voiceProc = null; }
     if (autoThemeTimer) {
       clearInterval(autoThemeTimer);
       autoThemeTimer = null;
+    }
+    if (wallpaperSlideshowTimer) {
+      clearInterval(wallpaperSlideshowTimer);
+      wallpaperSlideshowTimer = null;
     }
     if (folderPortalManager) { try { folderPortalManager.stopAll(); } catch {} }
     if (desktopRulesWatcher) { try { desktopRulesWatcher.stop(); } catch {} }
@@ -1622,11 +2089,13 @@ function createModulesManager(ctx) {
       p.liveWallpaperEnabled !== undefined || p.liveWallpaperId !== undefined ||
       p.liveWallpaperMonitor !== undefined || p.liveWallpaperSelectedMonitors !== undefined ||
       p.liveWallpaperPerMonitorMap !== undefined || p.liveWallpaperPauseFullscreen !== undefined ||
+      p.liveWallpaperSlideshowMin !== undefined ||
       p.liveWallpaperDim !== undefined || p.audioVisualizerEnabled !== undefined ||
       p.audioVisualizerStyle !== undefined || p.audioVisualizerOpacity !== undefined ||
       p.audioVisualizerSensitivity !== undefined || p.accentColor !== undefined || p.themeId !== undefined
     ) {
       promises.push(syncWallpaperWindows(p.liveWallpaperMonitor !== undefined || p.liveWallpaperSelectedMonitors !== undefined));
+      syncWallpaperSlideshow();
     }
     if (
       p.autoThemeWallpaperSync !== undefined || p.autoThemeScheduleEnabled !== undefined ||
@@ -1653,6 +2122,7 @@ function createModulesManager(ctx) {
   function getOverlayWindows() {
     const list = [];
     if (shelfWindow && !shelfWindow.isDestroyed()) list.push(shelfWindow);
+    if (aiAssistWindow && !aiAssistWindow.isDestroyed()) list.push(aiAssistWindow);
     if (snapOverlayWindow && !snapOverlayWindow.isDestroyed()) list.push(snapOverlayWindow);
     for (const w of wallpaperWindows.values()) {
       if (w && !w.isDestroyed()) list.push(w);
@@ -1672,6 +2142,8 @@ function createModulesManager(ctx) {
     onPcClipboardChanged,
     toggleShelf,
     closeShelfSmooth,
+    toggleAiAssist,
+    closeAiAssistSmooth,
     openSnapOverlay,
     closeSnapOverlay,
     getOverlayWindows

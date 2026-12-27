@@ -53,6 +53,11 @@ contextBridge.exposeInMainWorld('deskpulse', {
   showTrayAppMenu: (appInfo) => ipcRenderer.invoke('tray-overflow:app-menu', appInfo),
   toggleSpotlight: () => ipcRenderer.invoke('spotlight:toggle'),
   closeSpotlight: () => ipcRenderer.invoke('spotlight:close'),
+  toggleAiAssist: () => ipcRenderer.invoke('ai-assist:toggle'),
+  closeAiAssist: () => ipcRenderer.invoke('ai-assist:close'),
+  updaterGetVersion: () => ipcRenderer.invoke('updater:version'),
+  updaterCheck: () => ipcRenderer.invoke('updater:check'),
+  updaterDownloadAndInstall: (info) => ipcRenderer.invoke('updater:install', info),
   openExternalUrl: (url) => ipcRenderer.invoke('spotlight:open-url', url),
   copyToClipboard: (text) => ipcRenderer.invoke('spotlight:copy', text),
 
@@ -119,6 +124,8 @@ contextBridge.exposeInMainWorld('deskpulse', {
   aiVoiceListen: (timeoutSec) => ipcRenderer.invoke('ai:voice-listen', timeoutSec),
   aiClassifyDesktop: () => ipcRenderer.invoke('ai:classify-desktop'),
   aiApplySortPlan: (assignments) => ipcRenderer.invoke('ai:apply-sort-plan', assignments),
+  aiCanUndoSort: () => ipcRenderer.invoke('ai:can-undo-sort'),
+  aiUndoSort: () => ipcRenderer.invoke('ai:undo-sort'),
   aiGetContextSuggestions: () => ipcRenderer.invoke('ai:context-suggestions'),
 
   // 3. Animierte Live-Wallpaper, Online-Bibliothek, Multi-Monitor & Audio-Visualizer
@@ -291,5 +298,10 @@ contextBridge.exposeInMainWorld('deskpulse', {
     const handler = (_event, items) => callback(items);
     ipcRenderer.on('screenshots:changed', handler);
     return () => ipcRenderer.removeListener('screenshots:changed', handler);
+  },
+  onUpdaterProgress: (callback) => {
+    const handler = (_event, info) => callback(info);
+    ipcRenderer.on('updater:progress', handler);
+    return () => ipcRenderer.removeListener('updater:progress', handler);
   }
 });

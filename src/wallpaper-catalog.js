@@ -142,6 +142,78 @@ const BUILT_IN_SHADERS = [
     previewGradient: 'linear-gradient(180deg, #1d1135 0%, #6d2849 38%, #f97316 70%, #fbbf24 100%)',
     resolution: '60fps Live',
     zeroDownload: true
+  },
+  {
+    id: 'shader-synthwave-drive',
+    name: 'Synthwave Outrun Highway',
+    category: 'Cyberpunk',
+    type: 'shader',
+    shaderId: 'synthwave-drive',
+    description: 'Endloser Nacht-Highway mit pulsierenden Neon-Leitlinien, Retro-Bergen und beat-reaktiver Horizont-Sonne.',
+    accentHint: '#e879f9',
+    previewGradient: 'linear-gradient(180deg, #0b0520 0%, #3b0764 45%, #e879f9 72%, #22d3ee 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
+  },
+  {
+    id: 'shader-fireflies-forest',
+    name: 'Mystic Fireflies Forest',
+    category: 'Natur',
+    type: 'shader',
+    shaderId: 'fireflies-forest',
+    description: 'Verzauberter Nachtwald mit sanft schwebenden goldenen Gluehwuermchen und Tiefen-Nebel.',
+    accentHint: '#a3e635',
+    previewGradient: 'linear-gradient(180deg, #040d0a 0%, #0d2b1d 52%, #3f6212 84%, #bef264 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
+  },
+  {
+    id: 'shader-galaxy-vortex',
+    name: 'Spiral Galaxy Vortex',
+    category: 'Weltraum',
+    type: 'shader',
+    shaderId: 'galaxy-vortex',
+    description: 'Rotierende Spiralgalaxie mit tausenden leuchtenden Sternenarmen und pulsierendem Quasar-Kern.',
+    accentHint: '#818cf8',
+    previewGradient: 'radial-gradient(circle at 50% 50%, #e0e7ff 0%, #6366f1 28%, #1e1b4b 64%, #020617 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
+  },
+  {
+    id: 'shader-neon-hexgrid',
+    name: 'Neon Cyber Hexgrid',
+    category: 'Neon',
+    type: 'shader',
+    shaderId: 'neon-hexgrid',
+    description: 'Futuristisches OLED-Wabenraster mit wandernden Energie-Impulsen und Musik-Reaktion.',
+    accentHint: '#06b6d4',
+    previewGradient: 'linear-gradient(135deg, #020617 0%, #083344 48%, #06b6d4 82%, #38bdf8 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
+  },
+  {
+    id: 'shader-audio-tunnel',
+    name: 'Hyper Audio Tunnel',
+    category: 'Abstract',
+    type: 'shader',
+    shaderId: 'audio-tunnel',
+    description: 'Hypnotischer 3D-Lichttunnel aus leuchtenden Ringen, der direkt im Takt deiner Musik pulsiert.',
+    accentHint: '#f43f5e',
+    previewGradient: 'radial-gradient(circle at 50% 50%, #38bdf8 0%, #8b5cf6 36%, #be123c 70%, #090512 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
+  },
+  {
+    id: 'shader-sakura-breeze',
+    name: 'Sakura Night Breeze',
+    category: 'Natur',
+    type: 'shader',
+    shaderId: 'sakura-breeze',
+    description: 'Schwebende Kirschbluetenblaetter vor einer ruhigen japanischen Mondnacht mit warmem Laternen-Schimmer.',
+    accentHint: '#f472b6',
+    previewGradient: 'linear-gradient(160deg, #0d081d 0%, #3b1345 48%, #be185d 80%, #fbcfe8 100%)',
+    resolution: '60fps Live',
+    zeroDownload: true
   }
 ];
 
@@ -1004,6 +1076,7 @@ function fetchTextFollow(targetUrl, maxRedirects = 5, timeoutMs = 8000) {
 }
 
 const MB_CATEGORY_ACCENTS = {
+  popular: '#38bdf8',
   cyberpunk: '#f43f5e',
   anime: '#a855f7',
   gaming: '#22c55e',
@@ -1012,8 +1085,13 @@ const MB_CATEGORY_ACCENTS = {
   nature: '#10b981',
   lofi: '#fb923c',
   'sci-fi': '#38bdf8',
+  fantasy: '#c084fc',
   abstract: '#ec4899',
-  dark: '#94a3b8'
+  dark: '#94a3b8',
+  neon: '#22d3ee',
+  city: '#60a5fa',
+  minimal: '#cbd5e1',
+  retro: '#e879f9'
 };
 
 function parseMotionBgsHtml(html, categoryLabel = 'Live') {
@@ -1092,28 +1170,38 @@ async function browseOnlineWallpapers({ source = 'motionbgs', category = 'cyberp
     }
   }
 
-  // Default: MotionBGs (Real animated MP4 live wallpapers!)
-  const slugTag = encodeURIComponent((safeQuery || safeCat || 'cyberpunk').toLowerCase().replace(/\s+/g, '-'));
-  const urlsToTry = safeQuery
-    ? [`https://motionbgs.com/tag:${slugTag}/`, `https://motionbgs.com/search?q=${encodeURIComponent(safeQuery)}`]
-    : [`https://motionbgs.com/tag:${slugTag}/`];
+  // Default: MotionBGs (Real animated MP4 live wallpapers with verified /<page>/ pagination!)
+  const pageSuffix = safePage > 1 ? `${safePage}/` : '';
+  const slugTag = encodeURIComponent((safeQuery || safeCat || 'popular').toLowerCase().replace(/\s+/g, '-'));
+  let urlsToTry;
+  if (safeQuery) {
+    urlsToTry = [
+      `https://motionbgs.com/tag:${slugTag}/${pageSuffix}`,
+      `https://motionbgs.com/search?q=${encodeURIComponent(safeQuery)}${safePage > 1 ? `&page=${safePage}` : ''}`
+    ];
+  } else if (safeCat === 'popular' || safeCat === 'trending') {
+    urlsToTry = [`https://motionbgs.com/popular/${pageSuffix}`, `https://motionbgs.com/${pageSuffix}`];
+  } else {
+    urlsToTry = [`https://motionbgs.com/tag:${slugTag}/${pageSuffix}`];
+  }
 
   for (const url of urlsToTry) {
     try {
       const { body } = await fetchTextFollow(url, 5, 9000);
       const items = parseMotionBgsHtml(body, safeQuery || safeCat);
       if (items.length > 0) {
-        return { ok: true, source: 'motionbgs', items, page: safePage };
+        return { ok: true, source: 'motionbgs', items, page: safePage, hasMore: items.length >= 12 };
       }
     } catch {}
   }
 
-  // Fallback to curated MotionBGs + Pexels videos if site search had no tag match
+  // Fallback to curated MotionBGs + Pexels videos on page 1 if site search had no tag match
   return {
     ok: true,
     source: 'motionbgs',
-    items: ONLINE_WALLPAPERS.filter((w) => w.thumbnailUrl),
-    page: safePage
+    items: safePage === 1 ? ONLINE_WALLPAPERS.filter((w) => w.thumbnailUrl) : [],
+    page: safePage,
+    hasMore: false
   };
 }
 

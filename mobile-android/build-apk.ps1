@@ -34,8 +34,8 @@ $UnalignedApk = "$BuildDir\deskpulse-unaligned.apk"
   --java $GenDir `
   --min-sdk-version 24 `
   --target-sdk-version 34 `
-  --version-code 2 `
-  --version-name "2.0.1" `
+  --version-code 3 `
+  --version-name "2.2.0" `
   $ResZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
