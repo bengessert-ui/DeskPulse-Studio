@@ -3,6 +3,8 @@ node_modules/
 dist/
 out/
 mobile-android/build/
+src-tauri/target/
+src-tauri/gen/
 *.exe
 *.blockmap
 *.yml

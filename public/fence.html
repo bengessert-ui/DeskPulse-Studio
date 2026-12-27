@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
+  <script src="tauri-bridge.js"></script>
   <title>DeskPulse Fence</title>
   <link rel="stylesheet" href="theme.css" />
   <style>
@@ -291,6 +292,36 @@
       transform: scale(0.96);
     }
 
+    .fence-item.dragging {
+      opacity: 0.35;
+      transform: scale(0.92);
+    }
+
+    .drag-out-banner {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 45;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: rgba(var(--dp-header-rgb), 0.96);
+      border: 1px solid var(--dp-accent);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    .drag-out-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
     .fence-item-icon {
       width: var(--dp-icon-size);
       height: var(--dp-icon-size);
@@ -478,6 +509,7 @@
       <div class="items-grid" id="itemsGrid"></div>
     </div>
     <div class="portal-drop-hint" id="portalDropHint">📂 Live-Portal spiegelt automatisch seinen Ordner (schreibgeschützt)</div>
+    <div class="drag-out-banner" id="dragOutBanner">↗ Auf Desktop oder andere Kachel ziehen zum Verschieben</div>
     <div class="resize-grip"></div>
   </div>
 
@@ -499,6 +531,7 @@
     const titleEl = document.getElementById('fenceTitle');
     const portalBadge = document.getElementById('portalBadge');
     const portalDropHint = document.getElementById('portalDropHint');
+    const dragOutBanner = document.getElementById('dragOutBanner');
     const itemsGrid = document.getElementById('itemsGrid');
     const btnPortalRefresh = document.getElementById('btnPortalRefresh');
     const btnPortalOpen = document.getElementById('btnPortalOpen');
@@ -778,11 +811,78 @@
         card.appendChild(img);
         card.appendChild(label);
 
-        card.addEventListener('dragstart', (e) => {
-          e.preventDefault();
-          if (item.path && window.deskpulse.startItemDrag) {
-            window.deskpulse.startItemDrag(fenceId, item.id, item.path);
-          }
+        card.draggable = false;
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || !item.path) return;
+          if (currentFence && currentFence.portalPath) return;
+          const startX = e.screenX;
+          const startY = e.screenY;
+          let dragging = false;
+
+          const onMove = (ev) => {
+            const dist = Math.hypot(ev.screenX - startX, ev.screenY - startY);
+            if (!dragging && dist > 8) {
+              dragging = true;
+              try { card.setPointerCapture(e.pointerId); } catch {}
+              card.classList.add('dragging');
+              if (dragOutBanner) {
+                const inside =
+                  ev.screenX >= window.screenX &&
+                  ev.screenX <= window.screenX + window.outerWidth &&
+                  ev.screenY >= window.screenY &&
+                  ev.screenY <= window.screenY + window.outerHeight;
+                dragOutBanner.textContent = inside
+                  ? '↗ Aus der Kachel ziehen → Desktop oder andere Kachel'
+                  : '🖥️ Loslassen → Auf Desktop oder Ziel-Kachel ablegen';
+                dragOutBanner.classList.add('visible');
+              }
+            } else if (dragging && dragOutBanner) {
+              const inside =
+                ev.screenX >= window.screenX &&
+                ev.screenX <= window.screenX + window.outerWidth &&
+                ev.screenY >= window.screenY &&
+                ev.screenY <= window.screenY + window.outerHeight;
+              dragOutBanner.textContent = inside
+                ? '↗ Aus der Kachel ziehen → Desktop oder andere Kachel'
+                : '🖥️ Loslassen → Auf Desktop oder Ziel-Kachel ablegen';
+            }
+          };
+
+          const onUp = async (ev) => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
+            try { card.releasePointerCapture(e.pointerId); } catch {}
+            card.classList.remove('dragging');
+            if (dragOutBanner) dragOutBanner.classList.remove('visible');
+            if (!dragging) return;
+            const screenX = Math.round(ev.screenX);
+            const screenY = Math.round(ev.screenY);
+            const insideSelf =
+              screenX >= window.screenX &&
+              screenX <= window.screenX + window.outerWidth &&
+              screenY >= window.screenY &&
+              screenY <= window.screenY + window.outerHeight;
+            if (insideSelf) return;
+            if (window.deskpulse.finishItemDrag) {
+              await window.deskpulse.finishItemDrag(fenceId, item.id, item.path, screenX, screenY);
+            } else {
+              await window.deskpulse.removeItemFromFence(fenceId, item.id);
+            }
+          };
+
+          const onCancel = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onCancel);
+            try { card.releasePointerCapture(e.pointerId); } catch {}
+            card.classList.remove('dragging');
+            if (dragOutBanner) dragOutBanner.classList.remove('visible');
+          };
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onCancel);
         });
 
         card.ondblclick = () => window.deskpulse.openPath(item.path);
@@ -806,6 +906,22 @@
               }
             );
           } else {
+            const otherFences = ((currentState && currentState.fences) || []).filter(
+              (f) => f.id !== fenceId && !f.portalPath
+            );
+            itemMenu.push({ sep: true });
+            itemMenu.push({
+              label: '↗ Zurück auf Desktop legen',
+              action: () => window.deskpulse.removeItemFromFence(fenceId, item.id)
+            });
+            if (otherFences.length > 0 && window.deskpulse.moveItemBetweenFences) {
+              for (const target of otherFences.slice(0, 8)) {
+                itemMenu.push({
+                  label: `📦 → ${target.title}`,
+                  action: () => window.deskpulse.moveItemBetweenFences(fenceId, target.id, item.id)
+                });
+              }
+            }
             itemMenu.push(
               { sep: true },
               {
@@ -1177,6 +1293,29 @@
         await window.deskpulse.addItemsToFence(fenceId, paths);
       }
     });
+
+    // Native Tauri v2 Drag & Drop support (receives exact absolute file paths from Windows Explorer/Desktop)
+    if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.listen === 'function') {
+      window.__TAURI__.event.listen('tauri://drag-enter', () => {
+        if (currentFence && currentFence.portalPath) showPortalHint(0);
+        else shellEl.classList.add('drag-over');
+      }).catch(() => {});
+      window.__TAURI__.event.listen('tauri://drag-leave', () => {
+        shellEl.classList.remove('drag-over');
+        if (currentFence && currentFence.portalPath) hidePortalHint();
+      }).catch(() => {});
+      window.__TAURI__.event.listen('tauri://drag-drop', async (ev) => {
+        shellEl.classList.remove('drag-over');
+        if (currentFence && currentFence.portalPath) {
+          showPortalHint(2400);
+          return;
+        }
+        const paths = ev && ev.payload && Array.isArray(ev.payload.paths) ? ev.payload.paths : [];
+        if (paths.length) {
+          await window.deskpulse.addItemsToFence(fenceId, paths);
+        }
+      }).catch(() => {});
+    }
 
     window.deskpulse.onPanelOpen(() => {
       if (document.documentElement.getAttribute('data-anim-open') === 'off' || document.documentElement.getAttribute('data-anim') === 'off') return;

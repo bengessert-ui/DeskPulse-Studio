@@ -1,15 +1,17 @@
 {
   "name": "deskpulse-studio",
   "productName": "DeskPulse Studio",
-  "version": "2.5.0",
-  "description": "Modern Windows 11 Desktop Customization Suite — Fences & Folder Portals, Taskbar Replacement, Live Wallpapers & Audio Visualizer, Smartphone LAN Sync, AI Widgets, Per-App Audio Mixer, Window Snap Zones & Dynamic Shelf",
+  "version": "3.0.0",
+  "description": "Ultra-Fast Native Rust & Tauri v2 Windows 11 Desktop Customization Suite — Fences & Folder Portals, Taskbar Replacement, Zero-Gap Live Wallpapers & Native WASAPI Audio Visualizer, Zero-Logout Smartphone LAN Sync, Smart AI & Neural TTS, Per-App Audio Mixer, Window Snap Zones & Dynamic Shelf",
   "author": "bengessert-ui",
   "main": "src/main.js",
   "scripts": {
-    "start": "electron .",
-    "build": "electron-builder --win nsis",
-    "build:portable": "electron-builder --win portable",
-    "build:all": "electron-builder --win nsis portable"
+    "start": "tauri dev",
+    "build": "tauri build",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "electron:start": "electron .",
+    "electron:build": "electron-builder --win nsis portable"
   },
   "build": {
     "appId": "com.deskpulse.studio",
@@ -58,6 +60,7 @@
     ]
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "electron": "^45.1.0",
     "electron-builder": "^26.0.12"
   },

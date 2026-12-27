@@ -80,6 +80,8 @@ public class MainActivity extends Activity {
     private boolean keepAwake = false;
     private boolean volumeRockerPc = false;
     private boolean fullscreenRemoteActive = false;
+    private boolean manualSetupMode = false;
+    private boolean autoConnectRunning = false;
     private String volumeKeyMode = "off"; // "off", "pc-volume", "slides"
 
     @Override
@@ -110,7 +112,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/2.4");
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/3.0");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -130,7 +132,12 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     String failing = request.getUrl() != null ? request.getUrl().toString() : currentServerUrl;
-                    showSetupPage(failing, "PC derzeit nicht erreichbar. Prüfe, ob DeskPulse Studio läuft & Smartphone-Sync aktiv ist.");
+                    if (!manualSetupMode) {
+                        showReconnectPage(failing);
+                        startBackgroundAutoReconnect();
+                    } else {
+                        showSetupPage(failing, "PC derzeit nicht erreichbar. Prüfe, ob DeskPulse Studio läuft & Smartphone-Sync aktiv ist.");
+                    }
                 }
             }
         });
@@ -732,12 +739,164 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private String extractJsonField(String json, String field) {
+        if (json == null || field == null) return "";
+        String key = "\"" + field + "\"";
+        int idx = json.indexOf(key);
+        if (idx < 0) return "";
+        int colon = json.indexOf(':', idx + key.length());
+        if (colon < 0) return "";
+        int pos = colon + 1;
+        while (pos < json.length() && (json.charAt(pos) == ' ' || json.charAt(pos) == '\t')) pos++;
+        if (pos >= json.length()) return "";
+        if (json.charAt(pos) == '"') {
+            int end = json.indexOf('"', pos + 1);
+            return end > pos ? json.substring(pos + 1, end) : "";
+        } else {
+            int end = pos;
+            while (end < json.length() && json.charAt(end) != ',' && json.charAt(end) != '}' && json.charAt(end) != ' ') end++;
+            return json.substring(pos, end).trim();
+        }
+    }
+
+    private String extractSavedToken() {
+        try {
+            if (!TextUtils.isEmpty(currentServerUrl)) {
+                String t = Uri.parse(currentServerUrl).getQueryParameter("token");
+                if (!TextUtils.isEmpty(t)) return t;
+            }
+            String saved = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_SERVER_URL, "");
+            if (!TextUtils.isEmpty(saved)) {
+                String t = Uri.parse(saved).getQueryParameter("token");
+                if (!TextUtils.isEmpty(t)) return t;
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    private void showReconnectPage(String lastUrl) {
+        String safeUrl = escapeJs(lastUrl == null ? "" : lastUrl);
+        String html = "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'/>"
+            + "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'/>"
+            + "<style>"
+            + "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
+            + "body{margin:0;min-height:100vh;background:#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;}"
+            + ".card{width:100%;max-width:380px;background:rgba(15,23,42,.92);border:1px solid rgba(56,189,248,.32);border-radius:22px;padding:24px;text-align:center;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
+            + ".spin{width:46px;height:46px;margin:0 auto 14px;border-radius:50%;border:3px solid rgba(56,189,248,.22);border-top-color:#38bdf8;animation:s 1s linear infinite;}"
+            + "@keyframes s{to{transform:rotate(360deg);}}"
+            + "h2{margin:0 0 6px;font-size:18px;}"
+            + "p{margin:0 0 18px;font-size:13px;color:#94a3b8;line-height:1.45;}"
+            + ".btn{width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer;margin-top:8px;}"
+            + ".btn.pri{background:linear-gradient(135deg,#6366f1,#38bdf8);border:none;}"
+            + "</style></head><body><div class='card'>"
+            + "<div class='spin'></div>"
+            + "<h2>Verbinde automatisch mit PC…</h2>"
+            + "<p>Du bleibst angemeldet. DeskPulse sucht deinen PC im WLAN und verbindet sofort wieder, sobald er erreichbar ist.</p>"
+            + "<button class='btn pri' onclick='DeskPulseAndroid.retryAutoConnect()'>🔄 Jetzt erneut verbinden</button>"
+            + "<button class='btn' onclick='DeskPulseAndroid.openServerSettings()'>🖥️ Anderen PC wählen</button>"
+            + "</div></body></html>";
+        webView.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
+    }
+
+    private void startBackgroundAutoReconnect() {
+        if (autoConnectRunning || manualSetupMode) return;
+        autoConnectRunning = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    for (int attempt = 0; attempt < 24 && !manualSetupMode; attempt++) {
+                        // 1. Try UDP 47822 LAN discovery to pick up live PC IP & token automatically
+                        DatagramSocket socket = null;
+                        String foundUrl = "";
+                        try {
+                            socket = new DatagramSocket();
+                            socket.setBroadcast(true);
+                            socket.setSoTimeout(300);
+                            byte[] probe = "DESKPULSE_DISCOVER".getBytes("UTF-8");
+                            List<InetAddress> targets = new ArrayList<InetAddress>();
+                            try { targets.add(InetAddress.getByName("255.255.255.255")); } catch (Exception ignored) {}
+                            try {
+                                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+                                while (ifaces != null && ifaces.hasMoreElements()) {
+                                    NetworkInterface nif = ifaces.nextElement();
+                                    if (!nif.isUp() || nif.isLoopback()) continue;
+                                    for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                                        InetAddress bc = ia.getBroadcast();
+                                        if (bc instanceof Inet4Address && !targets.contains(bc)) targets.add(bc);
+                                    }
+                                }
+                            } catch (Exception ignored) {}
+                            for (InetAddress addr : targets) {
+                                try { socket.send(new DatagramPacket(probe, probe.length, addr, DISCOVERY_PORT)); } catch (Exception ignored) {}
+                            }
+                            long until = System.currentTimeMillis() + 900;
+                            byte[] buf = new byte[1024];
+                            while (System.currentTimeMillis() < until) {
+                                try {
+                                    DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                                    socket.receive(resp);
+                                    String body = new String(resp.getData(), 0, resp.getLength(), "UTF-8").trim();
+                                    if (body.startsWith("{") && body.contains("deskpulse-pc")) {
+                                        String ip = extractJsonField(body, "ip");
+                                        if (TextUtils.isEmpty(ip)) ip = resp.getAddress().getHostAddress();
+                                        String port = extractJsonField(body, "port");
+                                        if (TextUtils.isEmpty(port)) port = "47821";
+                                        String tok = extractJsonField(body, "token");
+                                        if (TextUtils.isEmpty(tok)) tok = extractSavedToken();
+                                        if (!TextUtils.isEmpty(ip) && !TextUtils.isEmpty(tok)) {
+                                            foundUrl = "http://" + ip + ":" + port + "/?token=" + URLEncoder.encode(tok, "UTF-8");
+                                            break;
+                                        }
+                                    }
+                                } catch (SocketTimeoutException ignored) {
+                                } catch (Exception ignored) { break; }
+                            }
+                        } catch (Exception ignored) {
+                        } finally {
+                            if (socket != null) { try { socket.close(); } catch (Exception ignored) {} }
+                        }
+
+                        // 2. Fallback: probe saved URL directly
+                        String candidate = !TextUtils.isEmpty(foundUrl) ? foundUrl : currentServerUrl;
+                        if (!TextUtils.isEmpty(candidate)) {
+                            try {
+                                Uri u = Uri.parse(candidate);
+                                String tok = u.getQueryParameter("token");
+                                String healthUrl = u.getScheme() + "://" + u.getAuthority() + "/api/app-version" + (TextUtils.isEmpty(tok) ? "" : "?token=" + URLEncoder.encode(tok, "UTF-8"));
+                                HttpURLConnection conn = (HttpURLConnection) new URL(healthUrl).openConnection();
+                                conn.setConnectTimeout(1500);
+                                conn.setReadTimeout(1500);
+                                int code = conn.getResponseCode();
+                                conn.disconnect();
+                                if (code >= 200 && code < 300) {
+                                    final String target = candidate;
+                                    runOnUiThread(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            connectToUrl(target, true);
+                                        }
+                                    });
+                                    return;
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                        try { Thread.sleep(2200); } catch (InterruptedException ie) { break; }
+                    }
+                } finally {
+                    autoConnectRunning = false;
+                }
+            }
+        }).start();
+    }
+
     private void connectToUrl(String url, boolean save) {
         String clean = normalizeUrl(url);
         if (clean.isEmpty()) {
             showSetupPage("", "Bitte eine gültige PC-Adresse eingeben.");
             return;
         }
+        manualSetupMode = false;
         currentServerUrl = clean;
         if (save) {
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -808,7 +967,7 @@ public class MainActivity extends Activity {
             + ".tip{margin-top:14px;padding:11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22);font-size:11.5px;color:#bae6fd;line-height:1.45;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><h1>DeskPulse Mobile v2.4</h1><div class='sub'>WLAN Auto-Scan · Remote Desktop · PC-Dateien · KI</div></div></div>"
+            + "<div><h1>DeskPulse Mobile v3.0</h1><div class='sub'>Instant WLAN-Auto-Login · Remote Desktop · PC-Dateien · KI</div></div></div>"
             + "<div id='errBox' class='err'></div>"
             + "<div class='sec-title'><span id='scanStatus'>🔍 Suche DeskPulse-PCs im WLAN…</span><button class='btn-mini' type='button' onclick='scanLan()'>Neu suchen</button></div>"
             + "<div id='lanList' class='pc-list'></div>"
@@ -825,13 +984,14 @@ public class MainActivity extends Activity {
             + "<div class='tip'><b>Tipp:</b> Im selben WLAN erscheint dein PC oben automatisch — einfach antippen &amp; 6-stelligen Code eingeben! Falls dein PC nicht erscheint, klicke in DeskPulse Studio auf <b>🛡️ Firewall freigeben</b> oder scanne den QR-Code.</div>"
             + "</div><script>"
             + "const inp=document.getElementById('urlInp');inp.value='" + safeSaved + "';"
+            + "window.__dpManualSetup=" + (manualSetupMode ? "true" : "false") + ";"
             + "const savedPcs=" + savedPcsJson + ";"
             + "const err='" + safeErr + "';if(err){const b=document.getElementById('errBox');b.textContent=err;b.style.display='block';}"
             + "let pickedPc=null;"
             + "function renderSaved(){if(!savedPcs||!savedPcs.length)return;document.getElementById('savedWrap').style.display='block';const w=document.getElementById('savedList');w.innerHTML='';savedPcs.forEach(u=>{const b=document.createElement('button');b.className='pc-item saved';b.type='button';let host=u;try{host=new URL(u).host;}catch{}b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+host+'</div><div class=\"pc-ip\">Gespeicherter Zugang</div></div><span class=\"pc-badge\">1-Tap</span>';b.onclick=()=>DeskPulseAndroid.connect(u);w.appendChild(b);});}"
             + "renderSaved();"
             + "function scanLan(){document.getElementById('scanStatus').textContent='🔍 Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
-            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'2.4')+'</div></div><span class=\"pc-badge\">Verbinden</span>';b.onclick=()=>{const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
+            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';if(list.length===1&&list[0].token&&!window.__dpManualSetup){DeskPulseAndroid.connect('http://'+list[0].ip+':'+list[0].port+'/?token='+encodeURIComponent(list[0].token));return;}list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'3.0')+'</div></div><span class=\"pc-badge\">'+(pc.token?'Instant':'Verbinden')+'</span>';b.onclick=()=>{if(pc.token){DeskPulseAndroid.connect('http://'+pc.ip+':'+pc.port+'/?token='+encodeURIComponent(pc.token));return;}const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
             + "function connectWithPin(){if(!pickedPc)return;const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
             + "function go(){if(inp.value.trim())DeskPulseAndroid.connect(inp.value.trim());}"
             + "function pasteClip(){const t=DeskPulseAndroid.readClipboard();if(t){inp.value=t.trim();if(t.includes('token='))go();}}"
@@ -905,10 +1065,16 @@ public class MainActivity extends Activity {
         public boolean isNativeApp() { return true; }
 
         @JavascriptInterface
-        public String getAppVersion() { return "2.4.0"; }
+        public String getAppVersion() { return "3.0.0"; }
 
         @JavascriptInterface
-        public int getVersionCode() { return 5; }
+        public int getVersionCode() { return 6; }
+
+        @JavascriptInterface
+        public void retryAutoConnect() {
+            manualSetupMode = false;
+            startBackgroundAutoReconnect();
+        }
 
         @JavascriptInterface
         public void setFullscreenLandscape(final boolean enabled) {
@@ -1076,6 +1242,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openServerSettings() {
+            manualSetupMode = true;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() { showSetupPage(currentServerUrl, ""); }

@@ -1,13 +1,13 @@
 <div align="center">
 
-# ⚡ DeskPulse Studio v2.5
+# ⚡ DeskPulse Studio v3.0 (Native Rust Edition)
 
-**Die moderne All-in-One Desktop-Customization-Suite für Windows 11 & Android**  
-*Randlose 0-Lag Multi-Monitor Live-Wallpaper & 16 reparierte Shader · WASAPI Loopback 32-Band Echtzeit-FFT Visualizer (12 Stile & 7 Farb-Modi) · ChatGPT-Style KI-Assistent (Gemini Audio-STT, Chat-Memory, Neural-Stimme, 👁️ Screen-Vision & Hintergrund-Call) · Präzise Echtzeit-CPU/RAM/GPU-Sensoren & Medien-/Lautstärkesteuerung · StreamPulse-Style Studio · Monect/AnyDesk Android Remote PC Deck*
+**Die ultraleichte All-in-One Desktop-Customization-Suite für Windows 11 & Android — jetzt 100 % nativer Rust + Tauri v2 Kern**  
+*0-mm Randlose Multi-Monitor Live-Wallpaper & 16 Shader · Nativer Rust WASAPI Loopback 32-Band FFT Visualizer (12 Stile & 7 Farb-Modi) · Smarte Kacheln mit Auto-Prune & Drag-Out · Zero-Logout Android-App v3.0 & Instant-WLAN-Login · ChatGPT-Style KI-Assistent (Gemini Audio-STT, Neural-Stimme & Hintergrund-Call) · Sub-Millisekunden Telemetrie ohne PowerShell*
 
 [![Release](https://img.shields.io/github/v/release/bengessert-ui/DeskPulse-Studio?style=for-the-badge&color=38bdf8&label=Download)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2011%20(x64)-0078D6?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)
-[![Electron](https://img.shields.io/badge/Built%20with-Electron%20%2B%20Win32-6366f1?style=for-the-badge&logo=electron&logoColor=white)](#architektur--tech-stack)
+[![Rust](https://img.shields.io/badge/Core-Native%20Rust%20%2B%20Tauri%20v2-f97316?style=for-the-badge&logo=rust&logoColor=white)](#architektur--selbst-bauen)
 [![Zero Cloud](https://img.shields.io/badge/Privacy-100%25%20Lokal-10b981?style=for-the-badge)](#datenschutz--sicherheit)
 
 </div>
@@ -21,6 +21,17 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 | 🎬 Studio Feature-Tour (Alle Module im Überblick) | 🌌 Live-Wallpaper & Echtzeit-WASAPI-Audio-Visualizer |
 | :---: | :---: |
 | ![DeskPulse Studio Feature-Tour](docs/screenshots/demo-studio-tour.gif) | ![Live-Wallpaper & Echtzeit-Audio-Visualizer](docs/screenshots/demo-live-wallpaper.gif) |
+
+### 🦀 Live-Benchmark: Electron v2.5 vs. Native Rust v3.0
+
+| Metrik (Live gemessen bei 10 Kacheln + Taskleiste + 3 Live-Wallpapern) | Electron v2.5.0 | Rust + Tauri v2 (**v3.0.0**) | Verbesserung |
+| :--- | :---: | :---: | :---: |
+| **App-Kern Prozesse** | 33 Electron-Prozesse | **1 Rust-Kern** (+ System-WebView2) | **Kein eigenes Chromium mehr** |
+| **App-Kern RAM (Private / Working Set)** | ~2.071 MB / 3.972 MB | **30,2 MB / 80,0 MB** | **-98 % Kern-RAM** |
+| **Gesamt-Working-Set (inkl. aller Fenster)** | 3.972,2 MB | **2.519,8 MB** | **-1.452 MB (-37 %)** |
+| **Windows Setup-Installer** | 116,6 MB | **4,33 MB** | **-96,3 % (27× kleiner!)** |
+| **Portable `.exe`** | ~117 MB | **13,26 MB** | **-88,7 %** |
+| **Telemetrie & Audio-Steuerung** | PowerShell-Helfer | **Native Rust (`sysinfo` / COM / WASAPI)** | **< 1 ms · 0 PowerShell** |
 
 ### 🎛️ DeskPulse Studio Dashboard
 ![DeskPulse Studio Dashboard](docs/screenshots/studio-dashboard.png)
@@ -114,7 +125,7 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 ## 📥 Download & Installation (Immer neueste Version)
 
 > **⬇️ [Direkt zur neuesten Release-Version auf GitHub (`releases/latest`)](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest)**  
-> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.5.0` usw. bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
+> *(Alle vorherigen Versionen wie `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.3.0`, `v2.4.0`, `v2.5.0` bleiben dauerhaft unter [**Alle Releases & Tags**](https://github.com/bengessert-ui/DeskPulse-Studio/releases) archiviert.)*
 
 - **Empfohlen (Windows Setup-Installer):** [**Neuestes Setup herunterladen**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest) — installiert DeskPulse Studio mit Startmenü- & Desktop-Verknüpfung (kein Admin-Zwang).
 - **Portable Version (ohne Installation):** [**`DeskPulse-Studio-Portable.exe` (Direkt-Download)**](https://github.com/bengessert-ui/DeskPulse-Studio/releases/latest/download/DeskPulse-Studio-Portable.exe)
@@ -132,25 +143,25 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ## 🛠️ Architektur & Selbst bauen
 
-**Tech-Stack:** Electron 45 · Node.js (Zero Runtime Dependencies!) · Native Win32/DWM/CoreAudio PowerShell/C# Helpers · HTML5 Canvas / WebGL Shader Engine
+**Tech-Stack:** Native Rust 2021 · Tauri v2 (WebView2) · `windows 0.58` (Win32 / DWM / CoreAudio / WASAPI / GDI) · `rustfft` 32-Band Echtzeit-FFT · `axum 0.8` LAN Remote-Server · `sysinfo` Sub-ms Telemetrie · Android Companion APK v3.0
 
 ```bash
 # Repository klonen
 git clone https://github.com/bengessert-ui/DeskPulse-Studio.git
 cd DeskPulse-Studio
 
-# Abhängigkeiten installieren
+# Abhängigkeiten installieren (Rust + Node.js vorausgesetzt)
 npm install
 
-# Im Entwicklungsmodus starten
+# Im Entwicklungsmodus starten (Tauri v2 + Rust)
 npm start
 
-# Windows Setup- & Portable-Installer bauen (Ausgabe in dist/)
-npm run build:all
+# Windows Setup-Installer & Release-Binary bauen
+npm run build
 ```
 
 ---
 
 <div align="center">
-  <sub>Entwickelt für einen aufgeräumten, schnellen & modernen Windows-11-Desktop · <b>DeskPulse Studio v2.2</b></sub>
+  <sub>Entwickelt für einen aufgeräumten, blitzschnellen & modernen Windows-11-Desktop · <b>DeskPulse Studio v3.0 (Rust)</b></sub>
 </div>

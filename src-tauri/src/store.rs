@@ -1,0 +1,2382 @@
+use chrono::Local;
+use parking_lot::RwLock;
+use rand::Rng;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const DEFAULT_ORIGINAL_BACKUP_ID: &str = "bk-original-default";
+
+/// Returns `%APPDATA%\DeskPulse Studio`, matching Electron's `app.getPath('userData')`
+/// so all existing v2.5 user configs, fences, dock pins, widgets, API keys, and backups
+/// are preserved seamlessly.
+pub fn user_data_dir() -> PathBuf {
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let p = PathBuf::from(appdata);
+        if !p.as_os_str().is_empty() {
+            return p.join("DeskPulse Studio");
+        }
+    }
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        let p = PathBuf::from(profile);
+        if !p.as_os_str().is_empty() {
+            return p.join("AppData").join("Roaming").join("DeskPulse Studio");
+        }
+    }
+    PathBuf::from("DeskPulse Studio")
+}
+
+pub fn config_path() -> PathBuf {
+    user_data_dir().join("deskpulse-config.json")
+}
+
+pub fn backups_dir_for(config_path: &Path) -> PathBuf {
+    config_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(user_data_dir)
+        .join("backups")
+}
+
+pub fn backups_dir() -> PathBuf {
+    user_data_dir().join("backups")
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn format_de_timestamp() -> String {
+    Local::now().format("%d.%m.%Y, %H:%M:%S").to_string()
+}
+
+fn format_de_time_hm() -> String {
+    Local::now().format("%H:%M").to_string()
+}
+
+fn strip_bom(raw: &str) -> &str {
+    raw.strip_prefix('\u{FEFF}').unwrap_or(raw)
+}
+
+fn read_json_file(path: &Path) -> Option<Value> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<Value>(strip_bom(&raw)).ok()
+}
+
+fn normalize_path_key(path: &Path) -> String {
+    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    resolved.to_string_lossy().to_lowercase()
+}
+
+/// Atomically writes JSON to `target` via a sibling `.tmp-{pid}` file and rename/replace.
+/// Optionally keeps a `.bak` copy of the previous file when `keep_bak` is true.
+fn atomic_write_json(target: &Path, value: &Value, keep_bak: bool) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create directory {}: {}", parent.display(), e))?;
+    }
+
+    let payload = serde_json::to_string_pretty(value)
+        .map_err(|e| format!("Failed to serialize JSON: {}", e))?;
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data.json");
+    let pid = std::process::id();
+    let tmp_path = target.with_file_name(format!("{file_name}.tmp-{pid}"));
+    let bak_path = target.with_file_name(format!("{file_name}.bak"));
+
+    fs::write(&tmp_path, payload.as_bytes())
+        .map_err(|e| format!("Failed to write temp file {}: {}", tmp_path.display(), e))?;
+
+    if keep_bak && target.exists() {
+        let _ = fs::copy(target, &bak_path);
+    }
+
+    if let Err(_rename_err) = atomic_replace_file(&tmp_path, target) {
+        // Fallback: direct overwrite then clean up temp file
+        fs::write(target, payload.as_bytes())
+            .map_err(|e| format!("Failed to write target file {}: {}", target.display(), e))?;
+        let _ = fs::remove_file(&tmp_path);
+    }
+
+    Ok(())
+}
+
+#[cfg(windows)]
+fn atomic_replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    let src_wide: Vec<u16> = src
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let dst_wide: Vec<u16> = dst
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    unsafe {
+        MoveFileExW(
+            PCWSTR(src_wide.as_ptr()),
+            PCWSTR(dst_wide.as_ptr()),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+    }
+}
+
+#[cfg(not(windows))]
+fn atomic_replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::rename(src, dst)
+}
+
+/// All 8 built-in DeskPulse Studio themes (100% compatible with v2.5 `THEMES`).
+pub fn themes_json() -> Value {
+    json!({
+        "glass-dark": {
+            "id": "glass-dark",
+            "name": "Frosted Glass",
+            "description": "Modernes dunkles Milchglas mit klarem Cyan-Akzent",
+            "mode": "dark",
+            "accentColor": "#38bdf8",
+            "surfaceBg": "15, 23, 42",
+            "headerBg": "30, 41, 59",
+            "textColor": "#f8fafc",
+            "mutedText": "#94a3b8",
+            "borderColor": "rgba(255, 255, 255, 0.14)",
+            "opacity": 0.72,
+            "borderRadius": 16,
+            "blurIntensity": 18,
+            "glow": "0 8px 32px rgba(0, 0, 0, 0.45)"
+        },
+        "midnight-neon": {
+            "id": "midnight-neon",
+            "name": "Midnight Neon",
+            "description": "Tiefes Obsidian mit violettem Studio-Glow",
+            "mode": "dark",
+            "accentColor": "#a855f7",
+            "surfaceBg": "10, 10, 20",
+            "headerBg": "24, 16, 46",
+            "textColor": "#f5f3ff",
+            "mutedText": "#a78bfa",
+            "borderColor": "rgba(168, 85, 247, 0.42)",
+            "opacity": 0.82,
+            "borderRadius": 18,
+            "blurIntensity": 20,
+            "glow": "0 0 24px rgba(168, 85, 247, 0.25), 0 12px 32px rgba(0, 0, 0, 0.6)"
+        },
+        "minimal-clean": {
+            "id": "minimal-clean",
+            "name": "Minimal Clean",
+            "description": "Schlichtes dunkles Matt-Design mit feinen Linien",
+            "mode": "dark",
+            "accentColor": "#10b981",
+            "surfaceBg": "20, 22, 26",
+            "headerBg": "28, 31, 36",
+            "textColor": "#f1f5f9",
+            "mutedText": "#9ca3af",
+            "borderColor": "rgba(255, 255, 255, 0.08)",
+            "opacity": 0.88,
+            "borderRadius": 10,
+            "blurIntensity": 8,
+            "glow": "0 6px 20px rgba(0, 0, 0, 0.35)"
+        },
+        "nordic-light": {
+            "id": "nordic-light",
+            "name": "Nordic Light",
+            "description": "Helles skandinavisches Glas-Design für helle Wallpaper",
+            "mode": "light",
+            "accentColor": "#2563eb",
+            "surfaceBg": "244, 247, 252",
+            "headerBg": "255, 255, 255",
+            "textColor": "#0f172a",
+            "mutedText": "#475569",
+            "borderColor": "rgba(15, 23, 42, 0.12)",
+            "opacity": 0.78,
+            "borderRadius": 16,
+            "blurIntensity": 20,
+            "glow": "0 8px 28px rgba(15, 23, 42, 0.14)"
+        },
+        "studio-warm": {
+            "id": "studio-warm",
+            "name": "Studio Amber",
+            "description": "Warmes dunkles Graphit mit modernem Bernstein-Akzent",
+            "mode": "dark",
+            "accentColor": "#f97316",
+            "surfaceBg": "24, 20, 18",
+            "headerBg": "38, 30, 26",
+            "textColor": "#fff7ed",
+            "mutedText": "#d6b8a2",
+            "borderColor": "rgba(249, 115, 22, 0.28)",
+            "opacity": 0.80,
+            "borderRadius": 14,
+            "blurIntensity": 14,
+            "glow": "0 8px 30px rgba(0, 0, 0, 0.5)"
+        },
+        "cyberpunk-neon": {
+            "id": "cyberpunk-neon",
+            "name": "Cyberpunk Neon",
+            "description": "Tiefes Mitternachts-Violett mit elektrischem Neon-Pink & Cyber-Glow",
+            "mode": "dark",
+            "accentColor": "#f43f5e",
+            "surfaceBg": "12, 10, 28",
+            "headerBg": "26, 14, 46",
+            "textColor": "#fdf2f8",
+            "mutedText": "#f9a8d4",
+            "borderColor": "rgba(244, 63, 94, 0.42)",
+            "opacity": 0.80,
+            "borderRadius": 16,
+            "blurIntensity": 20,
+            "glow": "0 0 26px rgba(244, 63, 94, 0.30), 0 0 12px rgba(139, 92, 246, 0.22), 0 12px 32px rgba(0, 0, 0, 0.65)"
+        },
+        "emerald-carbon": {
+            "id": "emerald-carbon",
+            "name": "Emerald Carbon",
+            "description": "Stealth-Mattschwarz mit präzisem Smaragdgrün-Akzent im Gaming-Look",
+            "mode": "dark",
+            "accentColor": "#22c55e",
+            "surfaceBg": "11, 14, 13",
+            "headerBg": "18, 24, 21",
+            "textColor": "#f0fdf4",
+            "mutedText": "#86efac",
+            "borderColor": "rgba(34, 197, 94, 0.32)",
+            "opacity": 0.86,
+            "borderRadius": 12,
+            "blurIntensity": 12,
+            "glow": "0 0 22px rgba(34, 197, 94, 0.22), 0 10px 28px rgba(0, 0, 0, 0.6)"
+        },
+        "obsidian-oled": {
+            "id": "obsidian-oled",
+            "name": "Obsidian OLED",
+            "description": "Ultra-minimales tiefes OLED-Schwarz mit klarem Eisweiß-Akzent",
+            "mode": "dark",
+            "accentColor": "#e2e8f0",
+            "surfaceBg": "4, 6, 10",
+            "headerBg": "10, 13, 18",
+            "textColor": "#f8fafc",
+            "mutedText": "#94a3b8",
+            "borderColor": "rgba(226, 232, 240, 0.16)",
+            "opacity": 0.92,
+            "borderRadius": 12,
+            "blurIntensity": 10,
+            "glow": "0 8px 28px rgba(0, 0, 0, 0.78)"
+        }
+    })
+}
+
+/// All 4 built-in DeskPulse Studio Quick Setups.
+pub fn quick_setups_json() -> Value {
+    json!([
+        {
+            "id": "creator-pro",
+            "name": "Creator & Gaming Studio",
+            "badge": "Beliebt",
+            "description": "Midnight-Neon-Look mit 3 Kacheln für Games, Streaming & Projekte + schwebendem Dock.",
+            "themeId": "midnight-neon",
+            "dockPosition": "bottom",
+            "dockSize": "normal",
+            "fences": [
+                { "title": "Programme & Games", "x": 36, "y": 40, "width": 320, "height": 280 },
+                { "title": "Streaming & Tools", "x": 36, "y": 344, "width": 320, "height": 260 },
+                { "title": "Ordner & Projekte", "x": 380, "y": 40, "width": 320, "height": 280 }
+            ]
+        },
+        {
+            "id": "glass-workspace",
+            "name": "Modern Glass Workspace",
+            "badge": "Windows 11",
+            "description": "Elegantes Frosted-Glass-Design mit 3 aufgeräumten Kacheln und Glas-Dock.",
+            "themeId": "glass-dark",
+            "dockPosition": "bottom",
+            "dockSize": "normal",
+            "fences": [
+                { "title": "Schnellzugriff", "x": 40, "y": 44, "width": 310, "height": 250 },
+                { "title": "Apps", "x": 40, "y": 318, "width": 310, "height": 270 },
+                { "title": "Dateien & Medien", "x": 374, "y": 44, "width": 310, "height": 250 }
+            ]
+        },
+        {
+            "id": "clean-minimal",
+            "name": "Ultra Clean Minimal",
+            "badge": "Fokus",
+            "description": "Schlichte dunkle Kacheln mit kompaktem Dock – maximal viel freier Desktop.",
+            "themeId": "minimal-clean",
+            "dockPosition": "bottom",
+            "dockSize": "compact",
+            "fences": [
+                { "title": "Wichtigstes", "x": 40, "y": 44, "width": 290, "height": 240 },
+                { "title": "Ablage", "x": 40, "y": 308, "width": 290, "height": 240 }
+            ]
+        },
+        {
+            "id": "nordic-bright",
+            "name": "Nordic Light",
+            "badge": "Hell",
+            "description": "Luftiges helles Milchglas mit 2 offenen Kategorien und sauberem Dock.",
+            "themeId": "nordic-light",
+            "dockPosition": "bottom",
+            "dockSize": "normal",
+            "fences": [
+                { "title": "Arbeitsbereich", "x": 44, "y": 44, "width": 320, "height": 260 },
+                { "title": "Favoriten", "x": 388, "y": 44, "width": 320, "height": 260 }
+            ]
+        }
+    ])
+}
+
+/// All 14 built-in widgets matching `WIDGET_CATALOG` in `src/store.js`.
+pub fn widget_catalog_json() -> Value {
+    json!([
+        {
+            "id": "clock",
+            "type": "clock",
+            "title": "Uhr & Datum",
+            "description": "Digital-, Analog-Glas- oder Minimal-Uhr mit Datum, Kalenderwoche (KW) & Begrüßung.",
+            "minWidth": 220,
+            "minHeight": 130,
+            "defaultBounds": { "x": 1520, "y": 40, "width": 320, "height": 176 }
+        },
+        {
+            "id": "sysmon",
+            "type": "sysmon",
+            "title": "System-Monitor Pro",
+            "description": "Live CPU, GPU (Temp/VRAM/Watt), RAM, Netzwerk-Speed, Speicher & Prozesse mit SVG-Graphen.",
+            "minWidth": 280,
+            "minHeight": 300,
+            "defaultBounds": { "x": 1500, "y": 232, "width": 356, "height": 372 }
+        },
+        {
+            "id": "media",
+            "type": "media",
+            "title": "Medien-Player",
+            "description": "Live Now-Playing (Spotify, Browser & Player), Equalizer, Steuerung & Lautstärke.",
+            "minWidth": 260,
+            "minHeight": 156,
+            "defaultBounds": { "x": 1520, "y": 620, "width": 336, "height": 192 }
+        },
+        {
+            "id": "notes",
+            "type": "notes",
+            "title": "Notizen & To-Do",
+            "description": "Farbcodierte Desktop-Notizen & Checkliste mit Fortschrittsbalken und Auto-Save.",
+            "minWidth": 260,
+            "minHeight": 210,
+            "defaultBounds": { "x": 1520, "y": 828, "width": 336, "height": 288 }
+        },
+        {
+            "id": "weather",
+            "type": "weather",
+            "title": "Wetter",
+            "description": "Dynamischer Wetter-Look mit Gefühlter Temperatur, 3-Tage-Vorschau & Stadt-Wechsel.",
+            "minWidth": 260,
+            "minHeight": 224,
+            "defaultBounds": { "x": 1168, "y": 40, "width": 336, "height": 244 }
+        },
+        {
+            "id": "calendar",
+            "type": "calendar",
+            "title": "Monatskalender",
+            "description": "Interaktiver deutscher Monatskalender mit Kalenderwochen (KW) & Heute-Button.",
+            "minWidth": 260,
+            "minHeight": 248,
+            "defaultBounds": { "x": 1168, "y": 300, "width": 336, "height": 296 }
+        },
+        {
+            "id": "pomodoro",
+            "type": "pomodoro",
+            "title": "Fokus-Timer & Stoppuhr",
+            "description": "Pomodoro-Timer (25/5/15m + Custom) mit SVG-Fortschrittsring, Signalton & Stoppuhr.",
+            "minWidth": 256,
+            "minHeight": 250,
+            "defaultBounds": { "x": 1168, "y": 612, "width": 336, "height": 286 }
+        },
+        {
+            "id": "storage",
+            "type": "storage",
+            "title": "Laufwerke & Speicher",
+            "description": "Live-Übersicht aller lokalen Laufwerke (C:, D:, ...) mit Warn-Anzeige & 1-Klick-Explorer.",
+            "minWidth": 250,
+            "minHeight": 150,
+            "defaultBounds": { "x": 816, "y": 40, "width": 336, "height": 216 }
+        },
+        {
+            "id": "quickactions",
+            "type": "quickactions",
+            "title": "Schnell-Aktionen",
+            "description": "Kompaktes Kommandodeck für Screenshot, Task-Manager, Clean Desktop, Rechner & Sperren.",
+            "minWidth": 260,
+            "minHeight": 180,
+            "defaultBounds": { "x": 816, "y": 272, "width": 336, "height": 224 }
+        },
+        {
+            "id": "clipboard",
+            "type": "clipboard",
+            "title": "Zwischenablage-Verlauf",
+            "description": "Speichert die letzten 15 kopierten Texte mit 1-Klick-Kopie, Anpinnen & schnellem Leeren.",
+            "minWidth": 260,
+            "minHeight": 210,
+            "defaultBounds": { "x": 816, "y": 512, "width": 336, "height": 296 }
+        },
+        {
+            "id": "netping",
+            "type": "netping",
+            "title": "Gaming-Ping & Netzwerk",
+            "description": "Live Download/Upload-Sparkline, Gaming-Ping (1.1.1.1 & 8.8.8.8), Jitter & Paketverlust.",
+            "minWidth": 270,
+            "minHeight": 250,
+            "defaultBounds": { "x": 464, "y": 40, "width": 336, "height": 276 }
+        },
+        {
+            "id": "ai-assistant",
+            "type": "ai-assistant",
+            "title": "KI-Assistent & Sortierer",
+            "description": "Schnellfragen, Zwischenablage-Analyse, Kontext-Shortcuts & 1-Klick-Desktop-Sortier-Assistent.",
+            "minWidth": 280,
+            "minHeight": 250,
+            "defaultBounds": { "x": 464, "y": 332, "width": 344, "height": 310 }
+        },
+        {
+            "id": "phone-sync",
+            "type": "phone-sync",
+            "title": "Smartphone-Sync & QR",
+            "description": "Lokaler WLAN-Sync per QR-Code inkl. Android-APK Download, Zwischenablage, Datei-Drop & Handy anklingeln.",
+            "minWidth": 280,
+            "minHeight": 310,
+            "defaultBounds": { "x": 464, "y": 658, "width": 348, "height": 390 }
+        },
+        {
+            "id": "screenshot-hub",
+            "type": "screenshot-hub",
+            "title": "Screenshot- & Clip-Hub",
+            "description": "Große HD-Vorschau für Windows-Screenshots & NVIDIA-Clips mit 1-Klick-Kopie, Lightbox & Drag-Out.",
+            "minWidth": 300,
+            "minHeight": 280,
+            "defaultBounds": { "x": 816, "y": 824, "width": 390, "height": 360 }
+        }
+    ])
+}
+
+pub fn default_widgets_json() -> Value {
+    let catalog = widget_catalog_json();
+    let arr = catalog.as_array().cloned().unwrap_or_default();
+    let widgets: Vec<Value> = arr
+        .into_iter()
+        .map(|meta| {
+            let id = meta["id"].as_str().unwrap_or("");
+            let wtype = meta["type"].as_str().unwrap_or(id);
+            let title = meta["title"].as_str().unwrap_or(id);
+            let bounds = &meta["defaultBounds"];
+            let config = match wtype {
+                "clock" => json!({
+                    "style": "modern-digital",
+                    "showSeconds": true,
+                    "use24h": true,
+                    "showGreeting": true,
+                    "showWeek": true
+                }),
+                "sysmon" => json!({ "viewMode": "sparkline" }),
+                "notes" => json!({ "text": "", "todos": [], "noteAccent": "cyan" }),
+                "weather" => json!({ "city": "Berlin", "unit": "C" }),
+                "calendar" => json!({ "showWeekNumbers": true }),
+                "pomodoro" => json!({
+                    "focusMin": 25,
+                    "shortBreakMin": 5,
+                    "longBreakMin": 15,
+                    "soundEnabled": true
+                }),
+                "storage" => json!({ "warnThreshold": 85 }),
+                _ => json!({}),
+            };
+            json!({
+                "id": format!("widget-{id}"),
+                "type": wtype,
+                "title": title,
+                "enabled": false,
+                "x": bounds["x"],
+                "y": bounds["y"],
+                "width": bounds["width"],
+                "height": bounds["height"],
+                "locked": false,
+                "opacityOverride": Value::Null,
+                "accentOverride": Value::Null,
+                "config": config
+            })
+        })
+        .collect();
+    Value::Array(widgets)
+}
+
+pub fn default_pinned_apps_json() -> Value {
+    // First attempt to scan real Windows Taskbar pins (.lnk files)
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let pin_dir = PathBuf::from(appdata)
+            .join("Microsoft")
+            .join("Internet Explorer")
+            .join("Quick Launch")
+            .join("User Pinned")
+            .join("TaskBar");
+        if let Ok(entries) = fs::read_dir(&pin_dir) {
+            let mut pins = Vec::new();
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let is_lnk = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("lnk"))
+                    .unwrap_or(false);
+                if !is_lnk {
+                    continue;
+                }
+                let name = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("App")
+                    .to_string();
+                let full_str = p.to_string_lossy().to_string();
+                pins.push(json!({
+                    "id": format!("pin-tb-{}", pins.len()),
+                    "name": name,
+                    "path": full_str
+                }));
+            }
+            if !pins.is_empty() {
+                return Value::Array(pins);
+            }
+        }
+    }
+
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".to_string());
+    let win_path = PathBuf::from(&windir);
+    let sys32 = win_path.join("System32");
+    json!([
+        {
+            "id": "pin-explorer",
+            "name": "Explorer",
+            "path": win_path.join("explorer.exe").to_string_lossy().to_string()
+        },
+        {
+            "id": "pin-notepad",
+            "name": "Editor",
+            "path": sys32.join("notepad.exe").to_string_lossy().to_string()
+        },
+        {
+            "id": "pin-calc",
+            "name": "Rechner",
+            "path": sys32.join("calc.exe").to_string_lossy().to_string()
+        },
+        {
+            "id": "pin-cmd",
+            "name": "Terminal",
+            "path": sys32.join("cmd.exe").to_string_lossy().to_string()
+        }
+    ])
+}
+
+fn insert_json_object(target: &mut Map<String, Value>, source: Value) {
+    if let Value::Object(map) = source {
+        for (k, v) in map {
+            target.insert(k, v);
+        }
+    }
+}
+
+/// Creates the complete default DeskPulse Studio v2.5.0 / v3.0 config schema.
+pub fn default_config_json() -> Value {
+    let mut settings = Map::new();
+
+    // Appearance & Animations
+    insert_json_object(
+        &mut settings,
+        json!({
+            "themeId": "glass-dark",
+            "accentColor": "#38bdf8",
+            "opacity": 0.72,
+            "borderRadius": 16,
+            "blurIntensity": 18,
+            "animationStyle": "fluid",
+            "animationSpeed": 1,
+            "animWindowOpen": true,
+            "animHoverEffects": true,
+            "animStagger": true,
+            "iconSize": 40,
+            "fontScale": 1
+        }),
+    );
+
+    // Fences, Backups & Master Mode
+    insert_json_object(
+        &mut settings,
+        json!({
+            "fencesVisible": true,
+            "fencesLocked": false,
+            "snapToGrid": true,
+            "snapToFences": true,
+            "gridSize": 16,
+            "deskPulseActive": true,
+            "lastDesktopBackup": Value::Null,
+            "originalWindowsBackupId": Value::Null,
+            "defaultBackupId": Value::Null
+        }),
+    );
+
+    // Dock & System Shell
+    insert_json_object(
+        &mut settings,
+        json!({
+            "dockEnabled": true,
+            "replaceWindowsTaskbar": true,
+            "reserveTaskbarSpace": true,
+            "hideDockInFullscreen": true,
+            "gamingMode": false,
+            "dockStyle": "full",
+            "dockAlign": "center",
+            "startMenuAlign": "left",
+            "dockPosition": "bottom",
+            "dockSize": "large",
+            "desktopContextMenu": true,
+            "directContextMenu": false,
+            "showSystemStats": true,
+            "launchAtStartup": false,
+            "startInTray": true
+        }),
+    );
+
+    // Hotkeys & Updates
+    insert_json_object(
+        &mut settings,
+        json!({
+            "hotkeyToggleFences": "Alt+D",
+            "hotkeyDrawFence": "Alt+N",
+            "hotkeyControlCenter": "Alt+C",
+            "hotkeySpotlight": "Alt+Space",
+            "hotkeyShelf": "Alt+S",
+            "hotkeySnap": "Alt+Z",
+            "hotkeyAiAssist": "Alt+A",
+            "dockShowAiAssist": true,
+            "autoCheckUpdates": true
+        }),
+    );
+
+    // 1. Smartphone-Sync (Local LAN) & 2. Smarte KI-Widgets
+    insert_json_object(
+        &mut settings,
+        json!({
+            "phoneSyncEnabled": false,
+            "phoneSyncPort": 47821,
+            "phoneSyncToken": "",
+            "phoneSyncClipboard": true,
+            "phoneSyncFileDrop": true,
+            "phoneSyncRemoteControl": true,
+            "phoneSyncNotifications": true,
+            "phoneSyncDropTarget": "desktop",
+
+            "aiEnabled": true,
+            "aiProvider": "local",
+            "aiApiKey": "",
+            "aiEndpoint": "",
+            "aiModel": "gemini-flash-latest",
+            "aiContextSuggestions": true,
+            "aiScreenVisionDefault": true,
+            "aiTtsVoice": "auto",
+            "aiTtsRate": 1.04
+        }),
+    );
+
+    // 3. Animierte Live-Wallpaper & Audio-Visualizer
+    insert_json_object(
+        &mut settings,
+        json!({
+            "liveWallpaperEnabled": false,
+            "liveWallpaperId": "online-cyberpunk-tokyo-rain",
+            "liveWallpaperMonitor": "primary",
+            "liveWallpaperSelectedMonitors": "",
+            "liveWallpaperPerMonitorMap": "",
+            "liveWallpaperPerIndexMap": "",
+            "liveWallpaperPauseFullscreen": true,
+            "liveWallpaperSlideshowMin": 0,
+            "liveWallpaperDim": 0.08,
+            "audioVisualizerEnabled": false,
+            "audioVisualizerStyle": "bars",
+            "audioVisualizerPosition": "bottom",
+            "audioVisualizerHeight": 220,
+            "audioVisualizerOpacity": 0.9,
+            "audioVisualizerSensitivity": 1.35,
+            "audioVisualizerColorMode": "accent",
+            "audioVisualizerCustomColor": "#38bdf8",
+            "audioVisualizerSmoothing": 0.55,
+            "audioVisualizerBarCount": 64,
+            "audioVisualizerGlow": 16,
+            "audioVisualizerMirror": false
+        }),
+    );
+
+    // 4-9. Auto-Themes, Portals, Audio Mixer, Shelf, Snap Zones, Screenshot Hub
+    insert_json_object(
+        &mut settings,
+        json!({
+            "autoThemeWallpaperSync": false,
+            "autoThemeScheduleEnabled": false,
+            "autoThemeDayHour": 7,
+            "autoThemeNightHour": 19,
+            "autoThemeDayThemeId": "nordic-light",
+            "autoThemeNightThemeId": "obsidian-oled",
+
+            "folderPortalsEnabled": true,
+            "fenceRulesEnabled": false,
+
+            "perAppMixerEnabled": true,
+            "audioDeviceSwitcherEnabled": true,
+
+            "dynamicShelfEnabled": false,
+            "dynamicShelfPinned": false,
+
+            "snapZonesEnabled": true,
+            "snapZonesLayoutId": "halves",
+            "snapZonesGap": 8,
+
+            "screenshotHubEnabled": true,
+            "screenshotCustomDirs": ""
+        }),
+    );
+
+    json!({
+        "version": 1,
+        "settings": Value::Object(settings),
+        "fences": [],
+        "fenceRules": [],
+        "shelfItems": [],
+        "wallpaperHistory": [],
+        "widgets": default_widgets_json(),
+        "dockItems": default_pinned_apps_json()
+    })
+}
+
+/// Deep-merges a parsed config JSON with default values, preserving ALL unknown/future keys
+/// at the top level, in `settings`, in `widgets`, and in `widgets[].config`.
+fn merge_with_defaults(parsed: Value) -> Value {
+    let defaults = default_config_json();
+    let parsed_obj = match parsed {
+        Value::Object(map) => map,
+        _ => return defaults,
+    };
+
+    let mut out = defaults.as_object().cloned().unwrap_or_default();
+
+    // Preserve ALL top-level keys from parsed (including unknown/future keys)
+    for (k, v) in &parsed_obj {
+        out.insert(k.clone(), v.clone());
+    }
+
+    // Deep-merge settings: defaults underneath, parsed settings on top (preserving unknown keys)
+    let mut merged_settings = defaults["settings"].as_object().cloned().unwrap_or_default();
+    if let Some(saved_settings) = parsed_obj.get("settings").and_then(Value::as_object) {
+        for (k, v) in saved_settings {
+            merged_settings.insert(k.clone(), v.clone());
+        }
+    }
+    // Keep `defaultBackupId` and `originalWindowsBackupId` synchronized if only one is populated
+    let orig_id = merged_settings
+        .get("originalWindowsBackupId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let def_id = merged_settings
+        .get("defaultBackupId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if orig_id.is_some() && def_id.is_none() {
+        merged_settings.insert("defaultBackupId".to_string(), Value::String(orig_id.unwrap()));
+    } else if def_id.is_some() && orig_id.is_none() {
+        merged_settings.insert(
+            "originalWindowsBackupId".to_string(),
+            Value::String(def_id.unwrap()),
+        );
+    }
+    out.insert("settings".to_string(), Value::Object(merged_settings));
+
+    // Merge widgets by `id`, deep-merging `config` and preserving extra widgets & fields
+    let saved_widgets = parsed_obj
+        .get("widgets")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut saved_map: HashMap<String, Value> = HashMap::new();
+    for w in &saved_widgets {
+        if let Some(id) = w.get("id").and_then(Value::as_str) {
+            saved_map.insert(id.to_string(), w.clone());
+        }
+    }
+
+    let mut merged_widgets: Vec<Value> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    if let Some(def_widgets) = defaults["widgets"].as_array() {
+        for def_w in def_widgets {
+            let id = def_w.get("id").and_then(Value::as_str).unwrap_or("");
+            if !id.is_empty() {
+                seen_ids.insert(id.to_string());
+            }
+            if let Some(existing) = saved_map.get(id) {
+                let mut merged = def_w.as_object().cloned().unwrap_or_default();
+                if let Some(ex_obj) = existing.as_object() {
+                    for (k, v) in ex_obj {
+                        merged.insert(k.clone(), v.clone());
+                    }
+                }
+                let mut merged_cfg = def_w
+                    .get("config")
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(ex_cfg) = existing.get("config").and_then(Value::as_object) {
+                    for (k, v) in ex_cfg {
+                        merged_cfg.insert(k.clone(), v.clone());
+                    }
+                }
+                merged.insert("config".to_string(), Value::Object(merged_cfg));
+                merged_widgets.push(Value::Object(merged));
+            } else {
+                merged_widgets.push(def_w.clone());
+            }
+        }
+    }
+    for extra in saved_widgets {
+        let id = extra.get("id").and_then(Value::as_str).unwrap_or("");
+        if id.is_empty() || !seen_ids.contains(id) {
+            if !id.is_empty() {
+                seen_ids.insert(id.to_string());
+            }
+            merged_widgets.push(extra);
+        }
+    }
+    out.insert("widgets".to_string(), Value::Array(merged_widgets));
+
+    // Ensure array collections stay valid arrays if missing or corrupt
+    for key in ["fences", "fenceRules", "shelfItems", "wallpaperHistory", "dockItems"] {
+        let valid = parsed_obj.get(key).map(Value::is_array).unwrap_or(false);
+        if valid {
+            if let Some(arr) = parsed_obj.get(key) {
+                out.insert(key.to_string(), arr.clone());
+            }
+        } else {
+            out.insert(key.to_string(), defaults[key].clone());
+        }
+    }
+
+    Value::Object(out)
+}
+
+fn load_config_from_disk(path: &Path) -> Value {
+    let bak_path = path.with_file_name(format!(
+        "{}.bak",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("deskpulse-config.json")
+    ));
+
+    if path.exists() {
+        if let Some(parsed) = read_json_file(path) {
+            if parsed.is_object() {
+                return merge_with_defaults(parsed);
+            }
+        }
+        // Preserve corrupt file for user recovery
+        let corrupt_path = path.with_file_name(format!(
+            "{}.corrupt-{}.json",
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("deskpulse-config.json"),
+            now_ms()
+        ));
+        let _ = fs::copy(path, &corrupt_path);
+
+        if bak_path.exists() {
+            if let Some(bak_parsed) = read_json_file(&bak_path) {
+                if bak_parsed.is_object() {
+                    let recovered = merge_with_defaults(bak_parsed);
+                    let _ = atomic_write_json(path, &recovered, false);
+                    return recovered;
+                }
+            }
+        }
+    } else if bak_path.exists() {
+        if let Some(bak_parsed) = read_json_file(&bak_path) {
+            if bak_parsed.is_object() {
+                let recovered = merge_with_defaults(bak_parsed);
+                let _ = atomic_write_json(path, &recovered, false);
+                return recovered;
+            }
+        }
+    }
+
+    let fresh = default_config_json();
+    let _ = atomic_write_json(path, &fresh, false);
+    fresh
+}
+
+/// Thread-safe persistent configuration & backup store for DeskPulse Studio v3.0.
+#[derive(Clone)]
+pub struct AppStore {
+    pub config_path: PathBuf,
+    state: Arc<RwLock<Value>>,
+}
+
+impl Default for AppStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AppStore {
+    pub fn new() -> Self {
+        Self::with_path(config_path())
+    }
+
+    pub fn with_path(path: PathBuf) -> Self {
+        let initial = load_config_from_disk(&path);
+        Self {
+            config_path: path,
+            state: Arc::new(RwLock::new(initial)),
+        }
+    }
+
+    pub fn backups_dir(&self) -> PathBuf {
+        backups_dir_for(&self.config_path)
+    }
+
+    pub fn backups_index_path(&self) -> PathBuf {
+        self.backups_dir().join("index.json")
+    }
+
+    pub fn desktop_backup_path(&self) -> PathBuf {
+        self.backups_dir().join("desktop-layout-backup.json")
+    }
+
+    /// Reloads configuration from disk, deep-merging any missing default settings.
+    pub fn load(&self) -> Value {
+        let loaded = load_config_from_disk(&self.config_path);
+        let mut guard = self.state.write();
+        *guard = loaded.clone();
+        loaded
+    }
+
+    /// Atomically persists the current state to `deskpulse-config.json` via `.tmp` + rename.
+    pub fn save(&self) -> Result<(), String> {
+        let snapshot = self.state.read().clone();
+        atomic_write_json(&self.config_path, &snapshot, true)
+    }
+
+    /// Returns a clone of the raw persisted state JSON.
+    pub fn get_state(&self) -> Value {
+        self.state.read().clone()
+    }
+
+    /// Returns the enriched state consumed by the UI (`themes`, `quickSetups`, `widgetCatalog`,
+    /// `settings`, `fences`, `widgets`, `dockItems`, `wallpaperHistory`, `fenceRules`, `shelfItems`,
+    /// `backups`, plus all unknown/future keys).
+    pub fn get_enriched_state(&self) -> Value {
+        let mut st = self.state.read().clone();
+        let backups = Value::Array(self.list_backups());
+        if let Some(obj) = st.as_object_mut() {
+            obj.insert("themes".to_string(), themes_json());
+            obj.insert("quickSetups".to_string(), quick_setups_json());
+            obj.insert("widgetCatalog".to_string(), widget_catalog_json());
+            obj.insert("backups".to_string(), backups);
+        }
+        st
+    }
+
+    /// Merges a partial settings object into `state.settings`, saves atomically, and returns enriched state.
+    pub fn update_settings(&self, patch: Value) -> Value {
+        if let Some(patch_obj) = patch.as_object() {
+            let mut guard = self.state.write();
+            if !guard["settings"].is_object() {
+                guard["settings"] = Value::Object(Map::new());
+            }
+            if let Some(settings) = guard["settings"].as_object_mut() {
+                for (k, v) in patch_obj {
+                    settings.insert(k.clone(), v.clone());
+                }
+                // Keep backup ID aliases synchronized
+                if let Some(v) = patch_obj.get("defaultBackupId") {
+                    if !patch_obj.contains_key("originalWindowsBackupId") {
+                        settings.insert("originalWindowsBackupId".to_string(), v.clone());
+                    }
+                } else if let Some(v) = patch_obj.get("originalWindowsBackupId") {
+                    if !patch_obj.contains_key("defaultBackupId") {
+                        settings.insert("defaultBackupId".to_string(), v.clone());
+                    }
+                }
+            }
+        }
+        let _ = self.save();
+        self.get_enriched_state()
+    }
+
+    /// Applies one of the 8 built-in themes by `theme_id`, saves, and returns enriched state.
+    pub fn apply_theme(&self, theme_id: &str) -> Value {
+        let themes = themes_json();
+        let Some(theme) = themes.get(theme_id) else {
+            return self.get_enriched_state();
+        };
+
+        {
+            let mut guard = self.state.write();
+            if let Some(settings) = guard["settings"].as_object_mut() {
+                settings.insert("themeId".to_string(), theme["id"].clone());
+                settings.insert("accentColor".to_string(), theme["accentColor"].clone());
+                settings.insert("opacity".to_string(), theme["opacity"].clone());
+                settings.insert("borderRadius".to_string(), theme["borderRadius"].clone());
+                settings.insert("blurIntensity".to_string(), theme["blurIntensity"].clone());
+            }
+        }
+        let _ = self.save();
+        self.get_enriched_state()
+    }
+
+    /// Applies one of the built-in Quick Setups, preserving existing fenced items by default.
+    pub fn apply_quick_setup(&self, setup_id: &str) -> Value {
+        self.apply_quick_setup_with_options(setup_id, true)
+    }
+
+    pub fn apply_quick_setup_with_options(&self, setup_id: &str, keep_existing_items: bool) -> Value {
+        let setups = quick_setups_json();
+        let Some(setup) = setups
+            .as_array()
+            .and_then(|arr| arr.iter().find(|s| s["id"].as_str() == Some(setup_id)))
+        else {
+            return self.get_enriched_state();
+        };
+
+        let themes = themes_json();
+        let theme_id = setup["themeId"].as_str().unwrap_or("glass-dark");
+        let theme = themes
+            .get(theme_id)
+            .or_else(|| themes.get("glass-dark"))
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        {
+            let mut guard = self.state.write();
+            let existing_items: Vec<Value> = if keep_existing_items {
+                guard["fences"]
+                    .as_array()
+                    .map(|fences| {
+                        fences
+                            .iter()
+                            .filter_map(|f| f["items"].as_array())
+                            .flatten()
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+
+            if let Some(settings) = guard["settings"].as_object_mut() {
+                settings.insert("themeId".to_string(), theme["id"].clone());
+                settings.insert("accentColor".to_string(), theme["accentColor"].clone());
+                settings.insert("opacity".to_string(), theme["opacity"].clone());
+                settings.insert("borderRadius".to_string(), theme["borderRadius"].clone());
+                settings.insert("blurIntensity".to_string(), theme["blurIntensity"].clone());
+                settings.insert("dockEnabled".to_string(), Value::Bool(true));
+                settings.insert(
+                    "dockPosition".to_string(),
+                    Value::String(
+                        setup["dockPosition"]
+                            .as_str()
+                            .unwrap_or("bottom")
+                            .to_string(),
+                    ),
+                );
+                settings.insert(
+                    "dockSize".to_string(),
+                    Value::String(setup["dockSize"].as_str().unwrap_or("normal").to_string()),
+                );
+                settings.insert("fencesVisible".to_string(), Value::Bool(true));
+            }
+
+            let ts = now_ms();
+            let new_fences: Vec<Value> = setup["fences"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .enumerate()
+                .map(|(idx, f)| {
+                    json!({
+                        "id": format!("fence-{ts}-{idx}"),
+                        "title": f["title"].as_str().unwrap_or("Kachel"),
+                        "x": f["x"],
+                        "y": f["y"],
+                        "width": f["width"],
+                        "height": f["height"],
+                        "collapsed": false,
+                        "locked": false,
+                        "dockGroupId": Value::Null,
+                        "accentOverride": Value::Null,
+                        "opacityOverride": Value::Null,
+                        "items": if idx == 0 { Value::Array(existing_items.clone()) } else { Value::Array(Vec::new()) }
+                    })
+                })
+                .collect();
+
+            guard["fences"] = Value::Array(new_fences);
+        }
+
+        let _ = self.save();
+        self.get_enriched_state()
+    }
+
+    // -------------------------------------------------------------------------
+    // Fence CRUD
+    // -------------------------------------------------------------------------
+
+    pub fn create_fence(&self, spec: Value) -> Value {
+        let mut rng = rand::thread_rng();
+        let rand_suffix: u16 = rng.gen_range(0..1000);
+        let id = spec
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("fence-{}-{rand_suffix}", now_ms()));
+
+        let title = spec
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Neue Kachel")
+            .to_string();
+
+        let x = spec
+            .get("x")
+            .and_then(Value::as_f64)
+            .map(|n| n.round() as i64)
+            .unwrap_or(120);
+        let y = spec
+            .get("y")
+            .and_then(Value::as_f64)
+            .map(|n| n.round() as i64)
+            .unwrap_or(120);
+        let width = spec
+            .get("width")
+            .and_then(Value::as_f64)
+            .map(|n| (n.round() as i64).max(220))
+            .unwrap_or(320);
+        let height = spec
+            .get("height")
+            .and_then(Value::as_f64)
+            .map(|n| (n.round() as i64).max(160))
+            .unwrap_or(260);
+        let items = spec
+            .get("items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let portal_path = spec
+            .get("portalPath")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(|s| Value::String(s.to_string()))
+            .unwrap_or(Value::Null);
+
+        let mut fence_obj = json!({
+            "id": id,
+            "title": title,
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height,
+            "collapsed": false,
+            "locked": false,
+            "dockGroupId": Value::Null,
+            "accentOverride": Value::Null,
+            "opacityOverride": Value::Null,
+            "portalPath": portal_path,
+            "items": items
+        });
+
+        // Preserve any additional custom fields supplied in `spec`
+        if let (Some(dst), Some(src)) = (fence_obj.as_object_mut(), spec.as_object()) {
+            for (k, v) in src {
+                if !dst.contains_key(k) {
+                    dst.insert(k.clone(), v.clone());
+                }
+            }
+        }
+
+        {
+            let mut guard = self.state.write();
+            if !guard["fences"].is_array() {
+                guard["fences"] = Value::Array(Vec::new());
+            }
+            if let Some(fences) = guard["fences"].as_array_mut() {
+                fences.push(fence_obj.clone());
+            }
+            if let Some(settings) = guard["settings"].as_object_mut() {
+                settings.insert("fencesVisible".to_string(), Value::Bool(true));
+            }
+        }
+
+        let _ = self.save();
+        fence_obj
+    }
+
+    pub fn update_fence(&self, fence_id: &str, patch: Value) -> Option<Value> {
+        let updated = {
+            let mut guard = self.state.write();
+            let fences = guard["fences"].as_array_mut()?;
+            let fence = fences
+                .iter_mut()
+                .find(|f| f.get("id").and_then(Value::as_str) == Some(fence_id))?;
+            if let (Some(dst), Some(src)) = (fence.as_object_mut(), patch.as_object()) {
+                for (k, v) in src {
+                    dst.insert(k.clone(), v.clone());
+                }
+            }
+            fence.clone()
+        };
+        let _ = self.save();
+        Some(updated)
+    }
+
+    pub fn delete_fence(&self, fence_id: &str) -> Value {
+        {
+            let mut guard = self.state.write();
+            if let Some(fences) = guard["fences"].as_array_mut() {
+                fences.retain(|f| f.get("id").and_then(Value::as_str) != Some(fence_id));
+            }
+        }
+        let _ = self.save();
+        self.get_enriched_state()
+    }
+
+    pub fn clear_fences(&self) -> Value {
+        {
+            let mut guard = self.state.write();
+            guard["fences"] = Value::Array(Vec::new());
+        }
+        let _ = self.save();
+        self.get_enriched_state()
+    }
+
+    /// Adds either a single item object or an array of item objects to a fence,
+    /// deduplicating by lowercase `path`.
+    pub fn add_item_to_fence(&self, fence_id: &str, item_or_items: Value) -> Option<Value> {
+        let incoming: Vec<Value> = match item_or_items {
+            Value::Array(arr) => arr,
+            Value::Object(_) => vec![item_or_items],
+            _ => return None,
+        };
+
+        let updated = {
+            let mut guard = self.state.write();
+            let fences = guard["fences"].as_array_mut()?;
+            let fence = fences
+                .iter_mut()
+                .find(|f| f.get("id").and_then(Value::as_str) == Some(fence_id))?;
+
+            if !fence["items"].is_array() {
+                fence["items"] = Value::Array(Vec::new());
+            }
+            let items = fence["items"].as_array_mut()?;
+
+            let mut existing_paths: HashSet<String> = items
+                .iter()
+                .filter_map(|i| i.get("path").and_then(Value::as_str))
+                .map(|s| s.to_lowercase())
+                .collect();
+
+            let mut rng = rand::thread_rng();
+            let ts = now_ms();
+
+            for item in incoming {
+                let Some(path_str) = item.get("path").and_then(Value::as_str) else {
+                    continue;
+                };
+                if path_str.is_empty() {
+                    continue;
+                }
+                let lower = path_str.to_lowercase();
+                if existing_paths.contains(&lower) {
+                    continue;
+                }
+
+                let item_id = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("item-{ts}-{}", rng.gen_range(0..10000)));
+                let name = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(path_str)
+                    .to_string();
+                let original_path = item
+                    .get("originalPath")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(path_str)
+                    .to_string();
+                let moved_from_desktop = item
+                    .get("movedFromDesktop")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let is_directory = item
+                    .get("isDirectory")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+
+                let mut normalized = json!({
+                    "id": item_id,
+                    "name": name,
+                    "path": path_str,
+                    "originalPath": original_path,
+                    "movedFromDesktop": moved_from_desktop,
+                    "isDirectory": is_directory
+                });
+
+                // Preserve any extra fields on the item
+                if let (Some(dst), Some(src)) = (normalized.as_object_mut(), item.as_object()) {
+                    for (k, v) in src {
+                        if !dst.contains_key(k) {
+                            dst.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+
+                items.push(normalized);
+                existing_paths.insert(lower);
+            }
+
+            fence.clone()
+        };
+
+        let _ = self.save();
+        Some(updated)
+    }
+
+    pub fn remove_item_from_fence(&self, fence_id: &str, item_id: &str) -> Option<Value> {
+        let updated = {
+            let mut guard = self.state.write();
+            let fences = guard["fences"].as_array_mut()?;
+            let fence = fences
+                .iter_mut()
+                .find(|f| f.get("id").and_then(Value::as_str) == Some(fence_id))?;
+            if let Some(items) = fence["items"].as_array_mut() {
+                items.retain(|i| i.get("id").and_then(Value::as_str) != Some(item_id));
+            }
+            fence.clone()
+        };
+        let _ = self.save();
+        Some(updated)
+    }
+
+    pub fn move_item_between_fences(
+        &self,
+        from_fence_id: &str,
+        to_fence_id: &str,
+        item_id: &str,
+    ) -> Option<Value> {
+        if from_fence_id == to_fence_id {
+            return Some(self.get_enriched_state());
+        }
+
+        let moved = {
+            let mut guard = self.state.write();
+            let fences = guard["fences"].as_array_mut()?;
+
+            let from_idx = fences
+                .iter()
+                .position(|f| f.get("id").and_then(Value::as_str) == Some(from_fence_id))?;
+            let to_idx = fences
+                .iter()
+                .position(|f| f.get("id").and_then(Value::as_str) == Some(to_fence_id))?;
+
+            let extracted = {
+                let from_items = fences[from_idx]["items"].as_array_mut()?;
+                let pos = from_items
+                    .iter()
+                    .position(|i| i.get("id").and_then(Value::as_str) == Some(item_id))?;
+                from_items.remove(pos)
+            };
+
+            if !fences[to_idx]["items"].is_array() {
+                fences[to_idx]["items"] = Value::Array(Vec::new());
+            }
+            let to_items = fences[to_idx]["items"].as_array_mut()?;
+            let lower_path = extracted
+                .get("path")
+                .and_then(Value::as_str)
+                .map(|s| s.to_lowercase());
+            let already_exists = lower_path
+                .as_ref()
+                .map(|lp| {
+                    to_items.iter().any(|i| {
+                        i.get("path")
+                            .and_then(Value::as_str)
+                            .map(|p| p.to_lowercase() == *lp)
+                            .unwrap_or(false)
+                    })
+                })
+                .unwrap_or(false);
+
+            if !already_exists {
+                to_items.push(extracted);
+            }
+            true
+        };
+
+        if moved {
+            let _ = self.save();
+            Some(self.get_enriched_state())
+        } else {
+            None
+        }
+    }
+
+    /// Automatically prunes items whose files/shortcuts were deleted or uninstalled from disk.
+    /// Skips Live Folder Portals (which mirror their directory directly).
+    /// Returns the number of removed ghost items.
+    pub fn prune_missing_fence_items(&self) -> usize {
+        let removed_count = {
+            let mut guard = self.state.write();
+            let Some(fences) = guard["fences"].as_array_mut() else {
+                return 0;
+            };
+            let mut removed = 0usize;
+            for fence in fences.iter_mut() {
+                let is_portal = fence
+                    .get("portalPath")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if is_portal {
+                    continue;
+                }
+                if let Some(items) = fence["items"].as_array_mut() {
+                    let before = items.len();
+                    items.retain(|item| {
+                        let Some(path_str) = item.get("path").and_then(Value::as_str) else {
+                            return false;
+                        };
+                        if path_str.trim().is_empty() {
+                            return false;
+                        }
+                        let p = Path::new(path_str);
+                        if !p.exists() {
+                            return false;
+                        }
+                        // If it's a .lnk file, verify its local target (if any) wasn't uninstalled
+                        if p.extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.eq_ignore_ascii_case("lnk"))
+                            .unwrap_or(false)
+                        {
+                            if let Some(target) = resolve_lnk_local_target(p) {
+                                // Only prune if target looks like a local drive path and is gone
+                                let bytes = target.as_bytes();
+                                if bytes.len() >= 3
+                                    && bytes[0].is_ascii_alphabetic()
+                                    && bytes[1] == b':'
+                                    && (bytes[2] == b'\\' || bytes[2] == b'/')
+                                    && !Path::new(&target).exists()
+                                {
+                                    return false;
+                                }
+                            }
+                        }
+                        true
+                    });
+                    removed += before.saturating_sub(items.len());
+                }
+            }
+            removed
+        };
+
+        if removed_count > 0 {
+            let _ = self.save();
+        }
+        removed_count
+    }
+
+    /// Finds the item's path inside a fence before removing it, so the caller can unhide it on Desktop.
+    pub fn get_fence_item_path(&self, fence_id: &str, item_id: &str) -> Option<String> {
+        let guard = self.state.read();
+        let fences = guard["fences"].as_array()?;
+        let fence = fences
+            .iter()
+            .find(|f| f.get("id").and_then(Value::as_str) == Some(fence_id))?;
+        let items = fence["items"].as_array()?;
+        let item = items
+            .iter()
+            .find(|i| i.get("id").and_then(Value::as_str) == Some(item_id))?;
+        item.get("path")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    }
+
+    /// Finds which non-portal fence (if any) contains screen coordinates `(x, y)` excluding `exclude_fence_id`.
+    pub fn find_fence_at_point(&self, x: i64, y: i64, exclude_fence_id: &str) -> Option<String> {
+        let guard = self.state.read();
+        let fences = guard["fences"].as_array()?;
+        for fence in fences {
+            let id = fence.get("id").and_then(Value::as_str).unwrap_or("");
+            if id.is_empty() || id == exclude_fence_id {
+                continue;
+            }
+            let is_portal = fence
+                .get("portalPath")
+                .and_then(Value::as_str)
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            if is_portal {
+                continue;
+            }
+            let fx = fence.get("x").and_then(Value::as_i64).unwrap_or(0);
+            let fy = fence.get("y").and_then(Value::as_i64).unwrap_or(0);
+            let fw = fence.get("width").and_then(Value::as_i64).unwrap_or(320);
+            let collapsed = fence.get("collapsed").and_then(Value::as_bool).unwrap_or(false);
+            let fh = if collapsed {
+                44
+            } else {
+                fence.get("height").and_then(Value::as_i64).unwrap_or(260)
+            };
+            if x >= fx && x <= fx + fw && y >= fy && y <= fy + fh {
+                return Some(id.to_string());
+            }
+        }
+        None
+    }
+
+    // -------------------------------------------------------------------------
+    // Widget CRUD
+    // -------------------------------------------------------------------------
+
+    pub fn update_widget(&self, widget_id: &str, patch: Value) -> Option<Value> {
+        let updated = {
+            let mut guard = self.state.write();
+            let widgets = guard["widgets"].as_array_mut()?;
+            let widget = widgets
+                .iter_mut()
+                .find(|w| w.get("id").and_then(Value::as_str) == Some(widget_id))?;
+
+            if let (Some(dst), Some(src)) = (widget.as_object_mut(), patch.as_object()) {
+                for (k, v) in src {
+                    if k == "config" {
+                        if let Some(patch_cfg) = v.as_object() {
+                            let mut merged_cfg = dst
+                                .get("config")
+                                .and_then(Value::as_object)
+                                .cloned()
+                                .unwrap_or_default();
+                            for (ck, cv) in patch_cfg {
+                                merged_cfg.insert(ck.clone(), cv.clone());
+                            }
+                            dst.insert("config".to_string(), Value::Object(merged_cfg));
+                        }
+                    } else {
+                        dst.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+            widget.clone()
+        };
+        let _ = self.save();
+        Some(updated)
+    }
+
+    pub fn toggle_widget(&self, widget_id: &str, enabled: Option<bool>) -> Option<Value> {
+        let updated = {
+            let mut guard = self.state.write();
+            let widgets = guard["widgets"].as_array_mut()?;
+            let widget = widgets
+                .iter_mut()
+                .find(|w| w.get("id").and_then(Value::as_str) == Some(widget_id))?;
+            let current = widget
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let next = enabled.unwrap_or(!current);
+            if let Some(obj) = widget.as_object_mut() {
+                obj.insert("enabled".to_string(), Value::Bool(next));
+            }
+            widget.clone()
+        };
+        let _ = self.save();
+        Some(updated)
+    }
+
+    pub fn reset_widgets(&self) -> Value {
+        let defaults = default_widgets_json();
+        {
+            let mut guard = self.state.write();
+            guard["widgets"] = defaults.clone();
+        }
+        let _ = self.save();
+        defaults
+    }
+
+    // -------------------------------------------------------------------------
+    // Dock CRUD
+    // -------------------------------------------------------------------------
+
+    pub fn set_dock_items(&self, items: Value) -> Value {
+        let arr = if items.is_array() {
+            items
+        } else {
+            Value::Array(Vec::new())
+        };
+        {
+            let mut guard = self.state.write();
+            guard["dockItems"] = arr.clone();
+        }
+        let _ = self.save();
+        arr
+    }
+
+    pub fn add_dock_item(&self, item: Value) -> Value {
+        let Some(path_str) = item.get("path").and_then(Value::as_str) else {
+            return self.state.read()["dockItems"].clone();
+        };
+        if path_str.is_empty() {
+            return self.state.read()["dockItems"].clone();
+        }
+
+        let mut added = false;
+        let result = {
+            let mut guard = self.state.write();
+            if !guard["dockItems"].is_array() {
+                guard["dockItems"] = Value::Array(Vec::new());
+            }
+            let dock_items = guard["dockItems"].as_array_mut().unwrap();
+            let lower = path_str.to_lowercase();
+            let exists = dock_items.iter().any(|i| {
+                i.get("path")
+                    .and_then(Value::as_str)
+                    .map(|p| p.to_lowercase() == lower)
+                    .unwrap_or(false)
+            });
+
+            if !exists {
+                let mut rng = rand::thread_rng();
+                let id = item
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("pin-{}-{}", now_ms(), rng.gen_range(0..1000)));
+                let name = item
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(path_str)
+                    .to_string();
+
+                let mut entry = json!({
+                    "id": id,
+                    "name": name,
+                    "path": path_str
+                });
+                if let (Some(dst), Some(src)) = (entry.as_object_mut(), item.as_object()) {
+                    for (k, v) in src {
+                        if !dst.contains_key(k) {
+                            dst.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+                dock_items.push(entry);
+                added = true;
+            }
+            Value::Array(dock_items.clone())
+        };
+
+        if added {
+            let _ = self.save();
+        }
+        result
+    }
+
+    pub fn remove_dock_item(&self, item_id: &str) -> Value {
+        let result = {
+            let mut guard = self.state.write();
+            if let Some(dock_items) = guard["dockItems"].as_array_mut() {
+                dock_items.retain(|i| i.get("id").and_then(Value::as_str) != Some(item_id));
+            }
+            guard["dockItems"].clone()
+        };
+        let _ = self.save();
+        result
+    }
+
+    pub fn reorder_dock_items(&self, from_id: &str, to_id: &str) -> Value {
+        if from_id.is_empty() || to_id.is_empty() || from_id == to_id {
+            return self.state.read()["dockItems"].clone();
+        }
+
+        let mut changed = false;
+        let result = {
+            let mut guard = self.state.write();
+            if let Some(dock_items) = guard["dockItems"].as_array_mut() {
+                let from_idx = dock_items
+                    .iter()
+                    .position(|i| i.get("id").and_then(Value::as_str) == Some(from_id));
+                let to_idx = dock_items
+                    .iter()
+                    .position(|i| i.get("id").and_then(Value::as_str) == Some(to_id));
+                if let (Some(f), Some(t)) = (from_idx, to_idx) {
+                    let moved = dock_items.remove(f);
+                    let insert_idx = t.min(dock_items.len());
+                    dock_items.insert(insert_idx, moved);
+                    changed = true;
+                }
+            }
+            guard["dockItems"].clone()
+        };
+
+        if changed {
+            let _ = self.save();
+        }
+        result
+    }
+
+    // -------------------------------------------------------------------------
+    // Wallpaper History
+    // -------------------------------------------------------------------------
+
+    pub fn record_wallpaper_history(&self, item: Value, monitor_label: &str) -> Value {
+        let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+            return self.state.read()["wallpaperHistory"].clone();
+        };
+
+        let cached = item
+            .get("cached")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || item
+                .get("filePath")
+                .and_then(Value::as_str)
+                .map(|s| !s.is_empty())
+                .unwrap_or(false);
+
+        let category = item.get("category").and_then(Value::as_str).unwrap_or("Live");
+        let source = item.get("source").and_then(Value::as_str).unwrap_or(category);
+
+        let entry = json!({
+            "id": id,
+            "name": item.get("name").and_then(Value::as_str).unwrap_or(id),
+            "type": item.get("type").and_then(Value::as_str).unwrap_or("online-video"),
+            "shaderId": item.get("shaderId").and_then(Value::as_str).unwrap_or(""),
+            "fallbackShaderId": item.get("fallbackShaderId").and_then(Value::as_str).unwrap_or("aurora-borealis"),
+            "source": source,
+            "category": category,
+            "resolution": item.get("resolution").and_then(Value::as_str).unwrap_or("HD"),
+            "accentHint": item.get("accentHint").and_then(Value::as_str).unwrap_or("#38bdf8"),
+            "previewGradient": item.get("previewGradient").and_then(Value::as_str).unwrap_or(""),
+            "thumbnailUrl": item.get("thumbnailUrl").and_then(Value::as_str).unwrap_or(""),
+            "previewVideoUrl": item.get("previewVideoUrl").and_then(Value::as_str).unwrap_or(""),
+            "videoUrl": item.get("videoUrl").and_then(Value::as_str).unwrap_or(""),
+            "imageUrl": item.get("imageUrl").and_then(Value::as_str).unwrap_or(""),
+            "filePath": item.get("filePath").and_then(Value::as_str).unwrap_or(""),
+            "cached": cached,
+            "monitorLabel": monitor_label,
+            "usedAt": now_ms()
+        });
+
+        let result = {
+            let mut guard = self.state.write();
+            let mut next = vec![entry];
+            if let Some(existing) = guard["wallpaperHistory"].as_array() {
+                for h in existing {
+                    if h.get("id").and_then(Value::as_str) != Some(id) && next.len() < 48 {
+                        next.push(h.clone());
+                    }
+                }
+            }
+            guard["wallpaperHistory"] = Value::Array(next.clone());
+            Value::Array(next)
+        };
+
+        let _ = self.save();
+        result
+    }
+
+    pub fn clear_wallpaper_history(&self) -> Value {
+        {
+            let mut guard = self.state.write();
+            guard["wallpaperHistory"] = Value::Array(Vec::new());
+        }
+        let _ = self.save();
+        Value::Array(Vec::new())
+    }
+
+    // -------------------------------------------------------------------------
+    // Named Backups (backups/index.json + backups/*.json — NEVER auto-delete!)
+    // -------------------------------------------------------------------------
+
+    fn read_backups_index_raw(&self) -> Vec<Value> {
+        let idx_path = self.backups_index_path();
+        if let Some(Value::Array(arr)) = read_json_file(&idx_path) {
+            return arr;
+        }
+        Vec::new()
+    }
+
+    fn write_backups_index_raw(&self, list: &[Value]) -> Result<(), String> {
+        atomic_write_json(&self.backups_index_path(), &Value::Array(list.to_vec()), false)
+    }
+
+    pub fn list_backups(&self) -> Vec<Value> {
+        let mut list = self.read_backups_index_raw();
+        let mut known_ids: HashSet<String> = list
+            .iter()
+            .filter_map(|b| b.get("id").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect();
+
+        // Also discover any standalone backup *.json files not yet in index.json (read-only)
+        let dir = self.backups_dir();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                let Some(fname) = p.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let lower = fname.to_lowercase();
+                if !lower.ends_with(".json")
+                    || lower == "index.json"
+                    || lower == "desktop-layout-backup.json"
+                    || lower.ends_with(".icons.json")
+                    || lower.contains(".tmp")
+                {
+                    continue;
+                }
+                let stem = fname.trim_end_matches(".json");
+                if known_ids.contains(stem) {
+                    continue;
+                }
+                if let Some(parsed) = read_json_file(&p) {
+                    if parsed.is_object() {
+                        let id = parsed
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or(stem)
+                            .to_string();
+                        if known_ids.contains(&id) {
+                            continue;
+                        }
+                        let icons_candidate = dir.join(format!("{id}.icons.json"));
+                        let icons_val = if icons_candidate.exists() {
+                            Value::String(icons_candidate.to_string_lossy().to_string())
+                        } else {
+                            Value::Null
+                        };
+                        let name = parsed
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&id)
+                            .to_string();
+                        let created_at = parsed
+                            .get("createdAt")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let fence_count = parsed
+                            .get("fences")
+                            .and_then(Value::as_array)
+                            .map(|a| a.len())
+                            .unwrap_or(0);
+                        let dock_count = parsed
+                            .get("dockItems")
+                            .and_then(Value::as_array)
+                            .map(|a| a.len())
+                            .unwrap_or(0);
+                        let theme_id = parsed["settings"]["themeId"]
+                            .as_str()
+                            .unwrap_or("glass-dark")
+                            .to_string();
+                        list.push(json!({
+                            "id": id,
+                            "name": name,
+                            "createdAt": created_at,
+                            "fenceCount": fence_count,
+                            "dockCount": dock_count,
+                            "themeId": theme_id,
+                            "iconsFile": icons_val,
+                            "cfgFile": p.to_string_lossy().to_string()
+                        }));
+                        known_ids.insert(stem.to_string());
+                    }
+                }
+            }
+        }
+
+        list
+    }
+
+    pub fn create_backup(&self, name: &str, icon_positions: Value) -> Result<Value, String> {
+        let dir = self.backups_dir();
+        fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to create backups directory: {}", e))?;
+
+        let id = format!("bk-{}", now_ms());
+        let label = {
+            let trimmed = name.trim();
+            if trimmed.is_empty() {
+                format!("Desktop-Backup {}", format_de_time_hm())
+            } else {
+                trimmed.to_string()
+            }
+        };
+
+        let icons_file = dir.join(format!("{id}.icons.json"));
+        let cfg_file = dir.join(format!("{id}.json"));
+        let created_at = format_de_timestamp();
+
+        let state_snap = self.state.read().clone();
+        let fence_count = state_snap["fences"]
+            .as_array()
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let dock_count = state_snap["dockItems"]
+            .as_array()
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let theme_id = state_snap["settings"]["themeId"]
+            .as_str()
+            .unwrap_or("glass-dark")
+            .to_string();
+
+        if !icon_positions.is_null() {
+            atomic_write_json(&icons_file, &icon_positions, false)?;
+        }
+
+        let snapshot = json!({
+            "id": id,
+            "name": label,
+            "createdAt": created_at,
+            "settings": state_snap["settings"],
+            "fences": state_snap["fences"],
+            "dockItems": state_snap["dockItems"],
+            "widgets": state_snap["widgets"],
+            "fenceRules": state_snap["fenceRules"],
+            "shelfItems": state_snap["shelfItems"],
+            "iconPositions": icon_positions
+        });
+        atomic_write_json(&cfg_file, &snapshot, false)?;
+
+        let entry = json!({
+            "id": id,
+            "name": label,
+            "createdAt": created_at,
+            "fenceCount": fence_count,
+            "dockCount": dock_count,
+            "themeId": theme_id,
+            "iconsFile": icons_file.to_string_lossy().to_string(),
+            "cfgFile": cfg_file.to_string_lossy().to_string()
+        });
+
+        let mut list = self.read_backups_index_raw();
+        list.insert(0, entry.clone());
+        self.write_backups_index_raw(&list)?;
+
+        self.update_settings(json!({ "lastDesktopBackup": created_at }));
+        Ok(entry)
+    }
+
+    /// Loads a named backup's metadata, config snapshot, and saved desktop icon positions.
+    pub fn load_backup(&self, id: &str) -> Result<Value, String> {
+        if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
+            return Err("Invalid backup ID".to_string());
+        }
+
+        let list = self.list_backups();
+        let entry = list
+            .into_iter()
+            .find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+            .ok_or_else(|| format!("Backup '{id}' not found"))?;
+
+        let cfg_path = entry
+            .get("cfgFile")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.backups_dir().join(format!("{id}.json")));
+
+        let config = if cfg_path.exists() {
+            read_json_file(&cfg_path).unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        };
+
+        let icons_path_opt = entry
+            .get("iconsFile")
+            .or_else(|| entry.get("regFile"))
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .filter(|p| p.exists());
+
+        let icon_positions = if let Some(ref ip) = icons_path_opt {
+            read_json_file(ip).unwrap_or_else(|| config.get("iconPositions").cloned().unwrap_or(Value::Null))
+        } else {
+            config.get("iconPositions").cloned().unwrap_or(Value::Null)
+        };
+
+        Ok(json!({
+            "ok": true,
+            "entry": entry,
+            "config": config,
+            "iconPositions": icon_positions,
+            "iconsFile": icons_path_opt.map(|p| p.to_string_lossy().to_string())
+        }))
+    }
+
+    /// Restores a named backup's config snapshot into `AppStore` safely (preserving host-specific
+    /// startup/context-menu/default-backup settings) and returns the loaded backup bundle.
+    pub fn restore_backup(&self, id: &str) -> Result<Value, String> {
+        let loaded = self.load_backup(id)?;
+        let snap = &loaded["config"];
+        if snap.is_object() {
+            {
+                let mut guard = self.state.write();
+                let prev_backup_stamp = guard["settings"]["lastDesktopBackup"].clone();
+                let prev_orig_id = guard["settings"]["originalWindowsBackupId"].clone();
+                let prev_def_id = guard["settings"]["defaultBackupId"].clone();
+                let prev_launch = guard["settings"]["launchAtStartup"].clone();
+                let prev_tray = guard["settings"]["startInTray"].clone();
+                let prev_ctx = guard["settings"]["desktopContextMenu"].clone();
+                let prev_direct = guard["settings"]["directContextMenu"].clone();
+
+                if let (Some(dst), Some(src)) = (
+                    guard["settings"].as_object_mut(),
+                    snap.get("settings").and_then(Value::as_object),
+                ) {
+                    for (k, v) in src {
+                        dst.insert(k.clone(), v.clone());
+                    }
+                    if !prev_backup_stamp.is_null() {
+                        dst.insert("lastDesktopBackup".to_string(), prev_backup_stamp);
+                    }
+                    if !prev_orig_id.is_null() {
+                        dst.insert("originalWindowsBackupId".to_string(), prev_orig_id);
+                    }
+                    if !prev_def_id.is_null() {
+                        dst.insert("defaultBackupId".to_string(), prev_def_id);
+                    }
+                    dst.insert("launchAtStartup".to_string(), prev_launch);
+                    dst.insert("startInTray".to_string(), prev_tray);
+                    dst.insert("desktopContextMenu".to_string(), prev_ctx);
+                    dst.insert("directContextMenu".to_string(), prev_direct);
+                    dst.insert("fencesVisible".to_string(), Value::Bool(true));
+                    dst.insert("deskPulseActive".to_string(), Value::Bool(true));
+                }
+
+                if let Some(fences) = snap.get("fences").and_then(Value::as_array) {
+                    if !fences.is_empty() {
+                        guard["fences"] = Value::Array(fences.clone());
+                    }
+                }
+                if let Some(dock) = snap.get("dockItems").and_then(Value::as_array) {
+                    let cur_empty = guard["dockItems"]
+                        .as_array()
+                        .map(|a| a.is_empty())
+                        .unwrap_or(true);
+                    if !dock.is_empty() && cur_empty {
+                        guard["dockItems"] = Value::Array(dock.clone());
+                    }
+                }
+            }
+            self.save()?;
+        }
+        Ok(loaded)
+    }
+
+    /// Deletes a named backup. Protects the sole remaining default/original backup from deletion.
+    pub fn delete_backup(&self, id: &str) -> Result<Vec<Value>, String> {
+        let list = self.read_backups_index_raw();
+        let current_default = self.get_default_backup_id();
+
+        if current_default.as_deref() == Some(id) && list.len() <= 1 {
+            return Ok(list);
+        }
+
+        let target = list
+            .iter()
+            .find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+            .cloned();
+        let next: Vec<Value> = list
+            .into_iter()
+            .filter(|b| b.get("id").and_then(Value::as_str) != Some(id))
+            .collect();
+
+        let default_backup_key = normalize_path_key(&self.desktop_backup_path());
+        let mut still_used: HashSet<String> = HashSet::new();
+        for b in &next {
+            for field in ["iconsFile", "regFile", "cfgFile"] {
+                if let Some(p) = b.get(field).and_then(Value::as_str) {
+                    if !p.is_empty() {
+                        still_used.insert(normalize_path_key(Path::new(p)));
+                    }
+                }
+            }
+        }
+
+        let safe_unlink = |file_opt: Option<&str>| {
+            let Some(f) = file_opt else { return };
+            if f.is_empty() {
+                return;
+            }
+            let p = Path::new(f);
+            let key = normalize_path_key(p);
+            if key == default_backup_key || still_used.contains(&key) {
+                return;
+            }
+            if p.exists() {
+                let _ = fs::remove_file(p);
+            }
+        };
+
+        if let Some(ref t) = target {
+            safe_unlink(t.get("iconsFile").and_then(Value::as_str));
+            safe_unlink(t.get("regFile").and_then(Value::as_str));
+            safe_unlink(t.get("cfgFile").and_then(Value::as_str));
+        }
+
+        self.write_backups_index_raw(&next)?;
+
+        if current_default.as_deref() == Some(id) {
+            let replacement = resolve_fallback_default_backup(&next);
+            let val = replacement
+                .map(Value::String)
+                .unwrap_or(Value::Null);
+            self.update_settings(json!({
+                "originalWindowsBackupId": val,
+                "defaultBackupId": val
+            }));
+        }
+
+        Ok(next)
+    }
+
+    pub fn set_default_backup(&self, id: &str) -> Result<Value, String> {
+        let list = self.list_backups();
+        let target = list
+            .into_iter()
+            .find(|b| b.get("id").and_then(Value::as_str) == Some(id))
+            .ok_or_else(|| format!("Backup '{id}' not found"))?;
+
+        let name = target
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(id)
+            .to_string();
+
+        self.update_settings(json!({
+            "originalWindowsBackupId": id,
+            "defaultBackupId": id
+        }));
+
+        Ok(json!({
+            "ok": true,
+            "id": id,
+            "name": name
+        }))
+    }
+
+    pub fn get_default_backup_id(&self) -> Option<String> {
+        let guard = self.state.read();
+        guard["settings"]
+            .get("defaultBackupId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                guard["settings"]
+                    .get("originalWindowsBackupId")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+            })
+            .map(str::to_string)
+    }
+
+    // -------------------------------------------------------------------------
+    // Shelf & Auto-Sort Rules
+    // -------------------------------------------------------------------------
+
+    pub fn set_shelf_items(&self, items: Value) -> Value {
+        let arr = if items.is_array() {
+            items
+        } else {
+            Value::Array(Vec::new())
+        };
+        {
+            let mut guard = self.state.write();
+            guard["shelfItems"] = arr.clone();
+        }
+        let _ = self.save();
+        arr
+    }
+
+    pub fn set_fence_rules(&self, rules: Value) -> Value {
+        let arr = if rules.is_array() {
+            rules
+        } else {
+            Value::Array(Vec::new())
+        };
+        {
+            let mut guard = self.state.write();
+            guard["fenceRules"] = arr.clone();
+        }
+        let _ = self.save();
+        arr
+    }
+}
+
+fn has_valid_layout_file(entry: &Value) -> bool {
+    for key in ["iconsFile", "regFile"] {
+        if let Some(p) = entry.get(key).and_then(Value::as_str) {
+            if !p.is_empty() && Path::new(p).exists() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn resolve_fallback_default_backup(list: &[Value]) -> Option<String> {
+    if let Some(found) = list.iter().find(|b| {
+        b.get("id")
+            .and_then(Value::as_str)
+            .map(|id| id.starts_with("bk-orig-"))
+            .unwrap_or(false)
+            && has_valid_layout_file(b)
+    }) {
+        return found.get("id").and_then(Value::as_str).map(str::to_string);
+    }
+    if let Some(found) = list.iter().find(|b| {
+        b.get("id").and_then(Value::as_str) == Some(DEFAULT_ORIGINAL_BACKUP_ID)
+            && has_valid_layout_file(b)
+    }) {
+        return found.get("id").and_then(Value::as_str).map(str::to_string);
+    }
+    // Fall back to oldest valid backup
+    list.iter()
+        .rev()
+        .find(|b| has_valid_layout_file(b))
+        .or_else(|| list.last())
+        .and_then(|b| b.get("id").and_then(Value::as_str))
+        .map(str::to_string)
+}
+
+/// Pure-Rust MS-SHLLINK (.lnk) local target path parser (zero COM, zero PowerShell, < 0.02 ms).
+/// Returns `Some("C:\\...")` only when the shortcut explicitly encodes a local filesystem base path
+/// (VolumeIDAndLocalBasePath). Returns `None` for UWP/MSI/virtual shortcuts so they are never falsely pruned.
+fn resolve_lnk_local_target(path: &Path) -> Option<String> {
+    let data = fs::read(path).ok()?;
+    if data.len() < 76 {
+        return None;
+    }
+    // HeaderSize must be 0x4C (76)
+    let header_size = u32::from_le_bytes(data[0..4].try_into().ok()?);
+    if header_size != 0x4C {
+        return None;
+    }
+    let link_flags = u32::from_le_bytes(data[20..24].try_into().ok()?);
+    let has_id_list = (link_flags & 0x01) != 0;
+    let has_link_info = (link_flags & 0x02) != 0;
+    if !has_link_info {
+        return None;
+    }
+
+    let mut pos: usize = 76;
+    if has_id_list {
+        if pos + 2 > data.len() {
+            return None;
+        }
+        let id_list_size = u16::from_le_bytes(data[pos..pos + 2].try_into().ok()?) as usize;
+        pos = pos.checked_add(2)?.checked_add(id_list_size)?;
+    }
+    if pos + 28 > data.len() {
+        return None;
+    }
+    let link_info_size = u32::from_le_bytes(data[pos..pos + 4].try_into().ok()?) as usize;
+    let link_info_header_size = u32::from_le_bytes(data[pos + 4..pos + 8].try_into().ok()?) as usize;
+    let link_info_flags = u32::from_le_bytes(data[pos + 8..pos + 12].try_into().ok()?);
+    let local_base_offset = u32::from_le_bytes(data[pos + 16..pos + 20].try_into().ok()?) as usize;
+    let common_suffix_offset = u32::from_le_bytes(data[pos + 24..pos + 28].try_into().ok()?) as usize;
+
+    // Bit 0 = VolumeIDAndLocalBasePath
+    if (link_info_flags & 0x01) == 0 || link_info_size < 28 || pos + link_info_size > data.len() {
+        return None;
+    }
+
+    // Prefer Unicode offsets if LinkInfoHeaderSize >= 0x24 (36)
+    if link_info_header_size >= 0x24 && pos + 36 <= data.len() {
+        let local_uni_off = u32::from_le_bytes(data[pos + 28..pos + 32].try_into().ok()?) as usize;
+        let suffix_uni_off = u32::from_le_bytes(data[pos + 32..pos + 36].try_into().ok()?) as usize;
+        if local_uni_off > 0 && local_uni_off < link_info_size {
+            if let Some(base) = read_utf16le_z(&data[pos + local_uni_off..pos + link_info_size]) {
+                let suffix = if suffix_uni_off > 0 && suffix_uni_off < link_info_size {
+                    read_utf16le_z(&data[pos + suffix_uni_off..pos + link_info_size]).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let full = format!("{base}{suffix}");
+                if !full.is_empty() {
+                    return Some(full);
+                }
+            }
+        }
+    }
+
+    if local_base_offset > 0 && local_base_offset < link_info_size {
+        let slice = &data[pos + local_base_offset..pos + link_info_size];
+        let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+        let base = String::from_utf8_lossy(&slice[..end]).into_owned();
+        let suffix = if common_suffix_offset > 0 && common_suffix_offset < link_info_size {
+            let s = &data[pos + common_suffix_offset..pos + link_info_size];
+            let send = s.iter().position(|&b| b == 0).unwrap_or(s.len());
+            String::from_utf8_lossy(&s[..send]).into_owned()
+        } else {
+            String::new()
+        };
+        let full = format!("{base}{suffix}");
+        if !full.is_empty() {
+            return Some(full);
+        }
+    }
+    None
+}
+
+fn read_utf16le_z(slice: &[u8]) -> Option<String> {
+    let mut units = Vec::new();
+    let mut i = 0;
+    while i + 1 < slice.len() {
+        let u = u16::from_le_bytes([slice[i], slice[i + 1]]);
+        if u == 0 {
+            break;
+        }
+        units.push(u);
+        i += 2;
+    }
+    if units.is_empty() {
+        None
+    } else {
+        String::from_utf16(&units).ok()
+    }
+}
