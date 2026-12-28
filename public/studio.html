@@ -1408,17 +1408,30 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.0.3 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.0.4 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.0.3</span>
-                  <strong>Tiefen-Bug-Hunt &amp; Feinschliff — Startmenü-Ausrichtung, Fokusverlust-Auto-Close, 100% unsichtbare Kachel-Icons &amp; Panel-Fixes</strong>
+                  <span class="changelog-ver-badge emerald">v3.0.4</span>
+                  <strong>Native Rust 120-FPS Win32 Fenster-Animationen für alle Windows-Apps &amp; Startmenü-Ausrichtung</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>✨ Echte 120-FPS Win32 Fenster-Animationen für externe Programme:</strong> Neuer nativer Rust <code>SetWinEventHook</code>-Animator für Opera GX, Chrome, Discord, Explorer, Steam, VS Code &amp; alle anderen Windows-Apps beim Öffnen und Wiederherstellen — alle 16 DeskPulse-Stile (inkl. <em>Hologram Glitch</em>, <em>Spring Glide</em>, <em>Elastic Bounce</em>, <em>Gravity Drop</em>, <em>3D Flip</em>, <em>Vortex Spin</em> u. v. m.) + Geschwindigkeit wirken jetzt direkt auf echte Windows-Fenster!</li>
+                <li><strong>🪟 Startmenü-Ausrichtung (<code>startMenuAlign</code>) korrigiert:</strong> Liest jetzt exakt deine Startmenü-Ausrichtung (Links / Mitte / Rechts) unabhängig von der Taskleisten-Symbol-Zentrierung.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.0.3</span>
+                  <strong>Tiefen-Bug-Hunt &amp; Feinschliff — Startmenü-Ausrichtung, Fokusverlust-Auto-Close, 100% unsichtbare Kachel-Icons &amp; Panel-Fixes</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🪟 Startmenü, Kontrollfeld &amp; Auto-Close:</strong> Startmenü richtet sich exakt nach deiner Taskleisten-Ausrichtung (Links/Mitte), öffnet niemals gleichzeitig das Kontrollfeld und schließt sich — genau wie Kontrollfeld, Tray-Überlauf &amp; Spotlight — automatisch beim Klick auf den Desktop oder daneben.</li>

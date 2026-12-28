@@ -7,6 +7,7 @@ pub mod telemetry;
 pub mod updater;
 pub mod wallpapers;
 pub mod win32_shell;
+pub mod win_anim;
 
 use chrono::Timelike;
 use notify::{RecursiveMode, Watcher};
@@ -41,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.3";
+const APP_VERSION: &str = "3.0.4";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1553,7 +1554,19 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
     }
 }
 
+fn sync_win_anim_config(state: &AppState) {
+    let st = state.store.get_state();
+    let s = &st["settings"];
+    let active = s["deskPulseActive"].as_bool().unwrap_or(true);
+    let gaming = s["gamingMode"].as_bool().unwrap_or(false);
+    let anim_open = s["animWindowOpen"].as_bool().unwrap_or(true);
+    let style = s["animationStyle"].as_str().unwrap_or("fluid");
+    let speed = s["animationSpeed"].as_f64().unwrap_or(1.0);
+    win_anim::update_config(active && !gaming && anim_open, style, speed);
+}
+
 fn sync_all_windows(app: &AppHandle, state: &AppState) {
+    sync_win_anim_config(state);
     sync_wallpaper_windows(app, state);
     sync_fences_windows(app, state);
     sync_widgets_windows(app, state);
@@ -1933,6 +1946,7 @@ async fn dp_invoke(
                 }
             }
             sync_all_windows(&app, &st);
+            sync_win_anim_config(&st);
             st.broadcast_state();
             if patch.get("animationStyle").is_some() || patch.get("animWindowOpen").is_some() {
                 let app_c = app.clone();
@@ -1956,6 +1970,7 @@ async fn dp_invoke(
             let theme_id = arg(0).as_str().unwrap_or("glass-dark").to_string();
             let updated = st.store.apply_theme(&theme_id);
             sync_all_windows(&app, &st);
+            sync_win_anim_config(&st);
             st.broadcast_state();
             Ok(updated)
         }
@@ -1965,6 +1980,7 @@ async fn dp_invoke(
             let keep = arg(1).as_bool().unwrap_or(true);
             let updated = st.store.apply_quick_setup_with_options(&setup_id, keep);
             sync_all_windows(&app, &st);
+            sync_win_anim_config(&st);
             st.broadcast_state();
             Ok(updated)
         }
@@ -2483,11 +2499,16 @@ async fn dp_invoke(
 
         "start-menu:toggle" => {
             let s = st.store.get_state()["settings"].clone();
-            let dock_align = s["dockAlignment"]
+            let start_align = s["startMenuAlign"]
                 .as_str()
                 .or_else(|| s["dockAlign"].as_str())
-                .unwrap_or("center");
-            let align = if dock_align == "left" { "left" } else { "center" };
+                .or_else(|| s["dockAlignment"].as_str())
+                .unwrap_or("left");
+            let align = match start_align {
+                "left" => "left",
+                "right" => "right",
+                _ => "center",
+            };
             let (x, y) = popup_dock_coords(&st, 640.0, 680.0, align);
             let open = open_or_toggle_popup(
                 &app,
@@ -2731,6 +2752,7 @@ async fn dp_invoke(
             let next = arg(0).as_bool().unwrap_or(!cur);
             let updated = st.store.update_settings(json!({ "deskPulseActive": next }));
             sync_all_windows(&app, &st);
+            sync_win_anim_config(&st);
             st.broadcast_state();
             Ok(updated)
         }
@@ -2771,6 +2793,7 @@ async fn dp_invoke(
             let id = arg(0).as_str().unwrap_or("").to_string();
             let res = st.store.restore_backup(&id);
             sync_all_windows(&app, &st);
+            sync_win_anim_config(&st);
             st.broadcast_state();
             res
         }
@@ -4523,6 +4546,8 @@ pub fn run() {
 
             // 4. Spawn all desktop windows (Wallpapers, Fences, Widgets, Taskbar/Dock) + Show Studio
             sync_all_windows(&handle, &state_for_setup);
+            sync_win_anim_config(&state_for_setup);
+            win_anim::start_window_animator();
             open_studio_window(&handle, None);
 
             // 5. Fullscreen / Gaming Detector + Foreground Tracker + Auto-Prune Background Thread
