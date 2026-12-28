@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.6";
+const APP_VERSION: &str = "3.0.7";
 
 pub struct AppState {
     pub store: Arc<AppStore>,

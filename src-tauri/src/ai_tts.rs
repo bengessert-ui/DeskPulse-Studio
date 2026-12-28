@@ -21,17 +21,25 @@ use uuid::Uuid;
 // Constants & Shared HTTP Client
 // ============================================================================
 
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 pub const GEMINI_FALLBACK_MODELS: &[&str] = &[
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-flash-lite-latest",
     "gemini-flash-latest",
 ];
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
 
 const API_TIMEOUT_SECS: u64 = 28;
-const GEMINI_TTS_MODELS: &[&str] = &["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts"];
+const GEMINI_TTS_MODELS: &[&str] = &[
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.8-flash-tts",
+    "gemini-3.1-flash-tts-preview",
+    "gemini-2.5-flash-preview-tts",
+];
 const DEFAULT_EDGE_VOICE: &str = "de-DE-SeraphinaMultilingualNeural";
 const DEFAULT_GEMINI_VOICE: &str = "Aoede";
 const EDGE_TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
@@ -2148,7 +2156,11 @@ fn normalize_history(history: &[ChatTurn], max_turns: usize) -> Vec<(String, Str
 fn build_gemini_candidate_models(settings: &AiSettings) -> Vec<String> {
     let mut models = Vec::new();
     if let Some(cfg) = settings.ai_model.as_deref().map(str::trim) {
-        if !cfg.is_empty() {
+        let deprecated = matches!(
+            cfg,
+            "gemini-2.5-flash" | "gemini-2.5-flash-lite" | "gemini-2.0-flash" | "gemini-2.0-flash-lite"
+        );
+        if !cfg.is_empty() && !deprecated {
             models.push(cfg.to_string());
         }
     }

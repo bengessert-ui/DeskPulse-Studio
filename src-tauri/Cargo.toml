@@ -1,6 +1,6 @@
 [package]
 name = "deskpulse-studio"
-version = "3.0.6"
+version = "3.0.7"
 description = "DeskPulse Studio v3.0 — Ultra-Fast Native Rust & Tauri v2 Windows 11 Desktop Suite"
 authors = ["bengessert-ui"]
 edition = "2021"

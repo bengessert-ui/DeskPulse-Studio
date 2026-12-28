@@ -1423,17 +1423,29 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.0.6 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.0.7 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.0.6</span>
-                  <strong>Pixelgenaue Multi-Monitor-Wallpaper (0 px Rand-Überstand zwischen Monitoren)</strong>
+                  <span class="changelog-ver-badge emerald">v3.0.7</span>
+                  <strong>Gemini 3.5 / 3.1 Flash Lite Fix — Kein HTTP 503/404 mehr für neue API-Keys</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>⚡ Sofortige Gemini-Antworten (~650 ms, 0× HTTP 503/404):</strong> Google hat <code>gemini-2.5-flash</code> und <code>gemini-2.0-flash</code> für neue API-Keys abgeschaltet, wodurch bisher ein Fallback auf überlastetes <code>gemini-flash-latest</code> (HTTP 503) erfolgte. April nutzt jetzt direkt <code>gemini-3.5-flash-lite</code> → <code>gemini-3.1-flash-lite</code> → <code>gemini-3-flash-preview</code> sowie <code>gemini-3.8-flash-lite-tts</code>.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.0.6</span>
+                  <strong>Pixelgenaue Multi-Monitor-Wallpaper (0 px Rand-Überstand zwischen Monitoren)</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🖥️ 0-px Naht-Fix für Multi-Monitor-Wallpaper:</strong> Der 2-px-Overscan-Überstand aus <code>pin_wallpaper_window</code> wurde auf exakt <code>0 px</code> (physische Monitorgrenzen) korrigiert — damit blitzt kein Streifen des Nachbar-Wallpapers mehr am linken oder rechten Bildschirmrand durch.</li>
