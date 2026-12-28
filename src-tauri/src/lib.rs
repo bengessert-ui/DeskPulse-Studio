@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.7";
+const APP_VERSION: &str = "3.0.8";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1285,13 +1285,14 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
 fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
+    let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
     let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
     let widgets = st["widgets"].as_array().cloned().unwrap_or_default();
     let monitors = win32_shell::get_monitors();
 
     let mut expected_labels = HashSet::new();
 
-    if active && !gaming {
+    if active && visible && !gaming {
         for w in &widgets {
             let enabled = w.get("enabled").and_then(Value::as_bool).unwrap_or(false);
             let Some(wid) = w.get("id").and_then(Value::as_str) else {
@@ -2280,6 +2281,7 @@ async fn dp_invoke(
                 .unwrap_or(true);
             let updated = st.store.update_settings(json!({ "fencesVisible": !cur }));
             sync_fences_windows(&app, &st);
+            sync_widgets_windows(&app, &st);
             st.broadcast_state();
             Ok(updated)
         }
@@ -4489,6 +4491,7 @@ pub fn run() {
                             .unwrap_or(true);
                         st.store.update_settings(json!({ "fencesVisible": !cur }));
                         sync_fences_windows(app, &st);
+                        sync_widgets_windows(app, &st);
                         st.broadcast_state();
                     } else if s.contains("alt") && s.contains("keyc") {
                         let (x, y) = popup_dock_coords(&st, 380.0, 560.0, "right");
@@ -4583,6 +4586,7 @@ pub fn run() {
                             .unwrap_or(true);
                         st_tray.store.update_settings(json!({ "fencesVisible": !cur }));
                         sync_fences_windows(app, &st_tray);
+                        sync_widgets_windows(app, &st_tray);
                         st_tray.broadcast_state();
                     }
                     "tray_ai" => {
