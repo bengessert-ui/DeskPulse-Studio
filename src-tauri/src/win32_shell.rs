@@ -285,46 +285,58 @@ pub fn get_monitors() -> Vec<MonitorInfo> {
 
 /// Shows or hides the native Windows Taskbar (`Shell_TrayWnd` and secondary `Shell_SecondaryTrayWnd`).
 /// Toggles the real native Windows 11 Hidden Icons Tray Flyout (`TopLevelWindowForOverflowXamlIsland`).
+/// Briefly unhides `Shell_TrayWnd` BEHIND our DeskPulse Taskbar so Explorer wakes its XAML chevron,
+/// triggers `Win+B` + `Enter`, and immediately re-hides `Shell_TrayWnd` while the native flyout stays open.
 pub fn toggle_native_tray_overflow() -> bool {
     #[cfg(windows)]
     unsafe {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_B, VK_LWIN, VK_RETURN,
+        };
+
         let mut target = FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), PCWSTR::null())
             .unwrap_or_default();
         if target.is_invalid() {
             target = FindWindowW(w!("NotifyIconOverflowWindow"), PCWSTR::null()).unwrap_or_default();
         }
-        if target.is_invalid() {
-            return false;
-        }
-        if IsWindowVisible(target).as_bool() {
+        if !target.is_invalid() && IsWindowVisible(target).as_bool() {
             let _ = ShowWindow(target, SW_HIDE);
             return true;
         }
-        let mon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-        let mut mi = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        let mut r = RECT::default();
-        if GetMonitorInfoW(mon, &mut mi).as_bool() && GetWindowRect(target, &mut r).is_ok() {
-            let w = (r.right - r.left).max(200);
-            let h = (r.bottom - r.top).max(120);
-            let nx = (mi.rcMonitor.right - w - 96).max(mi.rcMonitor.left + 8);
-            let ny = (mi.rcMonitor.bottom - h - 60).max(mi.rcMonitor.top + 8);
-            let _ = SetWindowPos(
-                target,
-                HWND_TOPMOST,
-                nx,
-                ny,
-                0,
-                0,
-                SWP_NOSIZE | SWP_SHOWWINDOW,
-            );
-        } else {
-            let _ = ShowWindow(target, SW_SHOW);
+
+        let tray = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).unwrap_or_default();
+        if tray.is_invalid() {
+            return false;
         }
-        let _ = AllowSetForegroundWindow(ASFW_ANY);
-        let _ = SetForegroundWindow(target);
+        let dock = FindWindowW(PCWSTR::null(), w!("DeskPulse Taskleiste")).unwrap_or_default();
+        let was_hidden = !IsWindowVisible(tray).as_bool();
+
+        if was_hidden {
+            let insert_after = if !dock.is_invalid() { dock } else { HWND_BOTTOM };
+            let _ = SetWindowPos(
+                tray,
+                insert_after,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_B.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_B.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        std::thread::sleep(Duration::from_millis(90));
+        keybd_event(VK_RETURN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_RETURN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        std::thread::sleep(Duration::from_millis(160));
+
+        if was_hidden {
+            let _ = ShowWindow(tray, SW_HIDE);
+        }
         true
     }
     #[cfg(not(windows))]

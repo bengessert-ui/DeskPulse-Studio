@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.10";
+const APP_VERSION: &str = "3.0.11";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -2791,7 +2791,10 @@ async fn dp_invoke(
         }
 
         "tray-overflow:toggle" => {
-            if win32_shell::toggle_native_tray_overflow() {
+            if tokio::task::spawn_blocking(win32_shell::toggle_native_tray_overflow)
+                .await
+                .unwrap_or(false)
+            {
                 return Ok(json!({ "open": true, "native": true }));
             }
             let anchor_x = arg(0).as_f64();
