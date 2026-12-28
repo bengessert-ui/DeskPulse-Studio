@@ -1408,17 +1408,32 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.0.2 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.0.3 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.0.2</span>
-                  <strong>3-Agenten Qualitäts-Update — Strikte Monitor-Trennung, perfektes Drag-and-Drop, Backups &amp; 20-FPS Remote</strong>
+                  <span class="changelog-ver-badge emerald">v3.0.3</span>
+                  <strong>Tiefen-Bug-Hunt &amp; Feinschliff — Startmenü-Ausrichtung, Fokusverlust-Auto-Close, 100% unsichtbare Kachel-Icons &amp; Panel-Fixes</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🪟 Startmenü, Kontrollfeld &amp; Auto-Close:</strong> Startmenü richtet sich exakt nach deiner Taskleisten-Ausrichtung (Links/Mitte), öffnet niemals gleichzeitig das Kontrollfeld und schließt sich — genau wie Kontrollfeld, Tray-Überlauf &amp; Spotlight — automatisch beim Klick auf den Desktop oder daneben.</li>
+                <li><strong>👻 100% unsichtbare Kachel-Icons auf dem Desktop:</strong> In Kacheln verschobene Dateien &amp; Ordner werden jetzt mit <code>Hidden + System</code> + <code>SHChangeNotify</code> ausgeblendet — selbst wenn im Windows-Explorer „Ausgeblendete Elemente anzeigen“ aktiv ist, bleiben keine verblassten Geister-Icons mehr sichtbar.</li>
+                <li><strong>⚡ Sekundär-Panels &amp; Studio IPC-Fixes:</strong> Spotlight, Tray-Überlauf, Dynamic Shelf, Snap-Zonen (exakte Monitor-Koordinaten) und Draw-Overlay öffnen sofort sichtbar ohne Hänger; Ordner-Portals, Backups, Auto-Themes, Neural-TTS-Stimmenwahl, Regeln &amp; Datei-Freigabe im Studio komplett repariert.</li>
+                <li><strong>🦀 Rust-Kern &amp; Win32-Stabilität:</strong> Gaming-Modus blendet alle Overlays sauber aus, GPU-Telemetrie &amp; Shell-Notifications laufen zuverlässig und ohne globale Event-Leaks.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.0.2</span>
+                  <strong>3-Agenten Qualitäts-Update — Strikte Monitor-Trennung, perfektes Drag-and-Drop, Backups &amp; 20-FPS Remote</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🖥️ Echte Pro-Monitor Live-Wallpaper:</strong> Gezielte Fenster-Events (`emit_to`) und strikte Monitor-ID-Isolation sorgen dafür, dass jeder deiner 3 Monitore sein eigenes Wallpaper unabhängig wechselt — inkl. Tauri `convertFileSrc` für lokale Videos &amp; Bilder.</li>
@@ -1540,7 +1555,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge">v3.0.2 · Rust</span>
+                  <span class="version-gradient-badge">v3.0.3 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>

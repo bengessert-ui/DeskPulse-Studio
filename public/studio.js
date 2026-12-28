@@ -135,12 +135,21 @@ btnToggleMasterMode.onclick = async () => {
   }
 };
 document.getElementById('btnBackupNow').onclick = async () => {
-  const res = await window.deskpulse.backupDesktopNow();
-  showToast(res.ok ? 'Desktop-Abbild gespeichert!' : 'Backup fehlgeschlagen');
+  try {
+    const res = await window.deskpulse.backupDesktopNow();
+    await renderBackupsList();
+    showToast(res && (res.ok || res.id) ? 'Desktop-Abbild gespeichert!' : 'Backup fehlgeschlagen');
+  } catch {
+    showToast('Backup fehlgeschlagen');
+  }
 };
 document.getElementById('btnRestoreBackup').onclick = async () => {
-  const res = await window.deskpulse.restoreDesktopBackup();
-  showToast(res.ok ? 'Desktop-Abbild wiederhergestellt!' : 'Kein Backup gefunden');
+  try {
+    const res = await window.deskpulse.restoreDesktopBackup();
+    showToast(res && res.ok ? 'Desktop-Abbild wiederhergestellt!' : (res?.error || 'Kein Backup gefunden'));
+  } catch {
+    showToast('Kein Backup gefunden');
+  }
 };
 
 // Named Backups Tab (with seq guard + safe 2-click delete confirmation)
@@ -243,7 +252,10 @@ async function renderBackupsList() {
       try {
         const res = await window.deskpulse.deleteNamedBackup(bk.id);
         await renderBackupsList();
-        showToast(res && res.ok ? 'Backup gelöscht' : 'Backup ist geschützt');
+        const deletedOk = Array.isArray(res) || Boolean(res && res.ok);
+        showToast(deletedOk ? 'Backup gelöscht' : 'Backup ist geschützt');
+      } catch {
+        showToast('Backup ist geschützt');
       } finally {
         delBtn.disabled = false;
       }
@@ -303,20 +315,48 @@ document.getElementById('btnFenceClearAll').onclick = async () => {
   await window.deskpulse.clearAllFences();
   showToast('Alle Kacheln entfernt');
 };
+function normalizePickedFolder(picked) {
+  if (!picked) return null;
+  if (typeof picked === 'string') {
+    const clean = picked.trim();
+    if (!clean) return null;
+    const parts = clean.replace(/[\\/]+$/, '').split(/[\\/]/);
+    return { path: clean, name: parts[parts.length - 1] || 'Ordner-Portal' };
+  }
+  if (typeof picked === 'object') {
+    if (picked.ok === false) return null;
+    const folderPath = String(picked.path || picked.folderPath || '').trim();
+    if (!folderPath) return null;
+    const parts = folderPath.replace(/[\\/]+$/, '').split(/[\\/]/);
+    return { path: folderPath, name: String(picked.name || parts[parts.length - 1] || 'Ordner-Portal') };
+  }
+  return null;
+}
+
 const btnFenceNewPortal = document.getElementById('btnFenceNewPortal');
 if (btnFenceNewPortal) {
   btnFenceNewPortal.onclick = async () => {
-    const picked = await window.deskpulse.portalPickFolder();
-    if (!picked || !picked.ok) return;
-    const res = await window.deskpulse.portalCreateFence({ title: picked.name, portalPath: picked.path });
-    showToast(res && res.ok ? `Ordner-Portal „${picked.name}“ erstellt!` : 'Ordner-Portal fehlgeschlagen');
+    try {
+      const picked = normalizePickedFolder(await window.deskpulse.portalPickFolder());
+      if (!picked) return;
+      const res = await window.deskpulse.portalCreateFence({
+        title: picked.name,
+        folderPath: picked.path,
+        path: picked.path,
+        portalPath: picked.path
+      });
+      showToast(res && (res.ok || res.id) ? `Ordner-Portal „${picked.name}“ erstellt!` : 'Ordner-Portal fehlgeschlagen');
+    } catch {
+      showToast('Ordner-Portal fehlgeschlagen');
+    }
   };
 }
 
 // Dock tab buttons
 document.getElementById('btnImportWinPins').onclick = async () => {
   const res = await window.deskpulse.importWindowsTaskbarPins();
-  showToast(`${res.added} angeheftete Windows-Apps importiert`);
+  const count = res?.added ?? res?.imported ?? 0;
+  showToast(`${count} angeheftete Windows-Apps importiert`);
 };
 document.getElementById('btnWinTaskbar').onclick = () => window.deskpulse.systemAction('taskbar-settings');
 document.getElementById('btnDockPickApp').onclick = () => window.deskpulse.pickDockApp();
@@ -617,7 +657,10 @@ function renderFencesList(state) {
     btnImport.textContent = 'Desktop importieren';
     btnImport.onclick = async () => {
       const res = await window.deskpulse.importDesktopToFence(fence.id);
-      showToast(`${res.count} Desktop-Einträge importiert`);
+      const count = typeof res?.count === 'number'
+        ? res.count
+        : (Array.isArray(res?.items) ? res.items.length : 0);
+      showToast(`${count} Desktop-Einträge importiert`);
     };
 
     const btnCollapse = document.createElement('button');
@@ -1888,17 +1931,33 @@ document.getElementById('chkAutoThemeWall')?.addEventListener('change', (e) => {
 });
 document.getElementById('btnAutoThemeExtract')?.addEventListener('click', async () => {
   const res = await window.deskpulse.autoThemeExtractNow();
-  showToast(res && res.ok ? `Akzentfarbe angepasst (${res.accentColor})` : 'Keine Wallpaper-Farbe gefunden');
+  if (res && res.ok) {
+    const detail = res.accentColor
+      ? `Akzentfarbe angepasst (${res.accentColor})`
+      : (res.themeId ? `Auto-Theme aktualisiert (${res.themeId})` : 'Auto-Theme aktualisiert');
+    showToast(detail);
+  } else {
+    showToast('Keine Wallpaper-Farbe gefunden');
+  }
 });
 document.getElementById('chkAutoThemeSched')?.addEventListener('change', (e) => {
-  window.deskpulse.updateSettings({ autoThemeScheduleEnabled: e.target.checked });
+  window.deskpulse.updateSettings({
+    autoThemeScheduleEnabled: e.target.checked,
+    autoThemeEnabled: e.target.checked
+  });
   showToast(e.target.checked ? 'Tag-/Nacht-Wechsel aktiviert' : 'Tag-/Nacht-Wechsel deaktiviert');
 });
 document.getElementById('selAutoDayTheme')?.addEventListener('change', (e) => {
-  window.deskpulse.updateSettings({ autoThemeDayThemeId: e.target.value });
+  window.deskpulse.updateSettings({
+    autoThemeDayThemeId: e.target.value,
+    autoThemeDayId: e.target.value
+  });
 });
 document.getElementById('selAutoNightTheme')?.addEventListener('change', (e) => {
-  window.deskpulse.updateSettings({ autoThemeNightThemeId: e.target.value });
+  window.deskpulse.updateSettings({
+    autoThemeNightThemeId: e.target.value,
+    autoThemeNightId: e.target.value
+  });
 });
 document.getElementById('inpAutoDayHour')?.addEventListener('change', (e) => {
   window.deskpulse.updateSettings({ autoThemeDayHour: Math.max(0, Math.min(23, Number(e.target.value) || 7)) });
@@ -1935,8 +1994,17 @@ async function loadSnapAndPortalData() {
         b.className = 'btn';
         b.textContent = `📂 + ${p.name}`;
         b.onclick = async () => {
-          const res = await window.deskpulse.portalCreateFence({ title: p.name, portalPath: p.path });
-          showToast(res && res.ok ? `Ordner-Portal „${p.name}“ erstellt!` : 'Ordner nicht gefunden');
+          try {
+            const res = await window.deskpulse.portalCreateFence({
+              title: p.name,
+              folderPath: p.path,
+              path: p.path,
+              portalPath: p.path
+            });
+            showToast(res && (res.ok || res.id) ? `Ordner-Portal „${p.name}“ erstellt!` : 'Ordner nicht gefunden');
+          } catch {
+            showToast('Ordner nicht gefunden');
+          }
         };
         row.appendChild(b);
       }
@@ -1944,10 +2012,19 @@ async function loadSnapAndPortalData() {
       customBtn.className = 'btn btn-primary';
       customBtn.textContent = '+ Eigener Ordner...';
       customBtn.onclick = async () => {
-        const picked = await window.deskpulse.portalPickFolder();
-        if (!picked || !picked.ok) return;
-        const res = await window.deskpulse.portalCreateFence({ title: picked.name, portalPath: picked.path });
-        showToast(res && res.ok ? `Ordner-Portal „${picked.name}“ erstellt!` : 'Fehler');
+        try {
+          const picked = normalizePickedFolder(await window.deskpulse.portalPickFolder());
+          if (!picked) return;
+          const res = await window.deskpulse.portalCreateFence({
+            title: picked.name,
+            folderPath: picked.path,
+            path: picked.path,
+            portalPath: picked.path
+          });
+          showToast(res && (res.ok || res.id) ? `Ordner-Portal „${picked.name}“ erstellt!` : 'Fehler');
+        } catch {
+          showToast('Fehler beim Erstellen des Ordner-Portals');
+        }
       };
       row.appendChild(customBtn);
     }
@@ -1967,7 +2044,7 @@ async function loadSnapAndPortalData() {
 function renderSnapLayoutsGrid() {
   const grid = document.getElementById('snapLayoutsGrid');
   if (!grid || !snapLayoutsCache) return;
-  const activeId = appState?.settings?.snapZonesLayoutId || 'halves';
+  const activeId = appState?.settings?.snapLayoutId || appState?.settings?.snapZonesLayoutId || 'halves';
   grid.innerHTML = '';
   for (const layout of Object.values(snapLayoutsCache)) {
     const card = document.createElement('button');
@@ -1988,7 +2065,10 @@ function renderSnapLayoutsGrid() {
     title.textContent = layout.name;
     card.append(preview, title);
     card.onclick = () => {
-      window.deskpulse.updateSettings({ snapZonesLayoutId: layout.id });
+      window.deskpulse.updateSettings({ snapLayoutId: layout.id, snapZonesLayoutId: layout.id });
+      if (typeof window.deskpulse.snapSetLayout === 'function') {
+        window.deskpulse.snapSetLayout(layout.id).catch(() => {});
+      }
       showToast(`Snap-Layout: ${layout.name}`);
     };
     grid.appendChild(card);
@@ -2098,13 +2178,18 @@ document.getElementById('btnRulesAddPresets')?.addEventListener('click', async (
 document.getElementById('btnRulesRunNow')?.addEventListener('click', async () => {
   const res = await window.deskpulse.rulesRunNow();
   await refreshUndoSortButtons();
-  showToast(`${res?.moved || 0} Desktop-Dateien nach Regeln sortiert`);
+  const movedCount = res?.moved ?? res?.matched ?? 0;
+  showToast(`${movedCount} Desktop-Dateien nach Regeln sortiert`);
 });
 async function performUndoAutoSort() {
   if (!window.deskpulse.aiUndoSort) return;
   const res = await window.deskpulse.aiUndoSort();
   await refreshUndoSortButtons();
-  showToast(res && res.ok ? `↩️ Rückgängig gemacht: ${res.undoneLabel}` : (res?.error || 'Nichts zum Rückgängigmachen'));
+  if (res && res.ok) {
+    showToast(res.undoneLabel ? `↩️ Rückgängig gemacht: ${res.undoneLabel}` : '↩️ Letzte Sortierung rückgängig gemacht!');
+  } else {
+    showToast(res?.error || 'Nichts zum Rückgängigmachen');
+  }
 }
 async function refreshUndoSortButtons() {
   if (!window.deskpulse.aiCanUndoSort) return;
@@ -2192,7 +2277,13 @@ document.getElementById('btnPhoneRing')?.addEventListener('click', async () => {
 });
 document.getElementById('btnPhoneShareFile')?.addEventListener('click', async () => {
   const res = await window.deskpulse.phoneSyncPickShareFile();
-  if (res && res.ok) showToast(`${res.shared.length} Datei(en) für Handy freigegeben!`);
+  if (res && res.status) renderPhoneSyncStatus(res.status);
+  if (res && res.ok) {
+    const count = Array.isArray(res.shared) ? res.shared.length : (res.file ? 1 : 0);
+    showToast(`${count} Datei(en) für Handy freigegeben!`);
+  } else if (res && res.error) {
+    showToast(`Freigabe fehlgeschlagen: ${res.error}`);
+  }
 });
 document.getElementById('btnPhoneCopyUrl')?.addEventListener('click', () => {
   if (lastPhoneStatus && lastPhoneStatus.url) {
@@ -2433,10 +2524,10 @@ document.getElementById('btnAiTestVoice')?.addEventListener('click', async () =>
   try {
     let played = false;
     if (window.deskpulse.aiTtsSpeak) {
-      const res = await window.deskpulse.aiTtsSpeak(sampleText, { voice, rate });
+      const res = await window.deskpulse.aiTtsSpeak(sampleText, { voiceId: voice, voice, rate });
       const audioSrc = res?.audioDataUrl || res?.dataUrl
         || (res?.audioBase64 ? `data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}` : '')
-        || (res?.filePath ? ('file:///' + encodeURI(res.filePath.replace(/\\/g, '/'))) : '');
+        || (res?.filePath ? localFileToMediaUrl(res.filePath) : '');
       if (audioSrc) {
         ttsTestAudioEl = new Audio(audioSrc);
         await ttsTestAudioEl.play();
@@ -2474,7 +2565,10 @@ async function initUpdaterInfo() {
   const v = await window.deskpulse.updaterGetVersion();
   const st = document.getElementById('updaterStatusText');
   if (st && v) {
-    st.textContent = `Installiert: Desktop v${v.version} · Android-APK v${v.androidApkVersion} (In-App-Updater aktiv)`;
+    const suffix = v.androidApkVersion
+      ? `Android-APK v${v.androidApkVersion} (In-App-Updater aktiv)`
+      : `${v.engine || 'In-App-Updater aktiv'}`;
+    st.textContent = `Installiert: Desktop v${v.version} · ${suffix}`;
   }
 }
 

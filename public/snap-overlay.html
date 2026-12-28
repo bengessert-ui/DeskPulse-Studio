@@ -461,8 +461,8 @@
           { id: 'right', label: 'Rechts', x: 2 / 3, y: 0, w: 1 / 3, h: 1 }
         ]
       },
-      focus: {
-        id: 'focus',
+      'focus-side': {
+        id: 'focus-side',
         name: 'Fokus + Seitenleiste',
         zones: [
           { id: 'main', label: 'Fokus (65 %)', x: 0, y: 0, w: 0.65, h: 1 },
@@ -503,6 +503,8 @@
     let targetHwnd = 0;
     let targetTitle = 'Aktives Fenster';
     let monitorLabel = '';
+    let scaleFactor = window.devicePixelRatio || 1;
+    let hasPhysicalWorkArea = false;
     let workArea = { x: 0, y: 0, width: window.innerWidth || 1920, height: window.innerHeight || 1020 };
     let zoneGap = 8;
     let computedZones = [];
@@ -721,16 +723,35 @@
 
       try {
         if (window.deskpulse && typeof window.deskpulse.snapSelectZone === 'function') {
+          const sf = Math.max(1, Number(scaleFactor) || window.devicePixelRatio || 1);
+          let physX, physY, physW, physH;
+          if (hasPhysicalWorkArea && workArea.width > 0 && workArea.height > 0) {
+            const physZones = computeLocalZones(workArea.width, workArea.height, activeLayoutId, Math.round(zoneGap * sf));
+            const pz = physZones[idx];
+            physX = Math.round((workArea.x || 0) + (pz ? pz.x : zone.x * sf));
+            physY = Math.round((workArea.y || 0) + (pz ? pz.y : zone.y * sf));
+            physW = Math.round(pz ? pz.width : zone.width * sf);
+            physH = Math.round(pz ? pz.height : zone.height * sf);
+          } else {
+            physX = Math.round(((workArea.x || 0) + zone.x) * sf);
+            physY = Math.round(((workArea.y || 0) + zone.y) * sf);
+            physW = Math.round(zone.width * sf);
+            physH = Math.round(zone.height * sf);
+          }
           await window.deskpulse.snapSelectZone({
             hwnd: targetHwnd,
+            x: physX,
+            y: physY,
+            width: physW,
+            height: physH,
             layoutId: activeLayoutId,
             zoneId: zone.id,
             zoneIndex: zone.index,
             zone: {
-              x: (workArea.x || 0) + zone.x,
-              y: (workArea.y || 0) + zone.y,
-              width: zone.width,
-              height: zone.height,
+              x: physX,
+              y: physY,
+              width: physW,
+              height: physH,
               norm: zone.norm
             }
           });
@@ -756,14 +777,30 @@
       if (payload.layouts && typeof payload.layouts === 'object' && Object.keys(payload.layouts).length > 0) {
         layoutsMap = payload.layouts;
       }
-      if (typeof payload.hwnd === 'number' || typeof payload.hwnd === 'string') {
-        targetHwnd = Number(payload.hwnd) || 0;
+      const rawHwnd = payload.targetHwnd !== undefined ? payload.targetHwnd : payload.hwnd;
+      if (typeof rawHwnd === 'number' || typeof rawHwnd === 'string') {
+        targetHwnd = Number(rawHwnd) || 0;
       }
       targetTitle = (payload.title && String(payload.title).trim()) || 'Aktives Fenster';
       targetTitleEl.textContent = targetTitle;
       targetTitleEl.title = targetTitle;
 
-      if (payload.workArea && Number.isFinite(Number(payload.workArea.width)) && Number.isFinite(Number(payload.workArea.height))) {
+      if (payload.monitor && typeof payload.monitor === 'object') {
+        const m = payload.monitor;
+        if (Number.isFinite(Number(m.scaleFactor)) && Number(m.scaleFactor) > 0) {
+          scaleFactor = Number(m.scaleFactor);
+        }
+        if (Number.isFinite(Number(m.workWidth)) && Number.isFinite(Number(m.workHeight))) {
+          hasPhysicalWorkArea = true;
+          workArea = {
+            x: Math.round(Number(m.workX) || 0),
+            y: Math.round(Number(m.workY) || 0),
+            width: Math.round(Number(m.workWidth)),
+            height: Math.round(Number(m.workHeight))
+          };
+        }
+      } else if (payload.workArea && Number.isFinite(Number(payload.workArea.width)) && Number.isFinite(Number(payload.workArea.height))) {
+        hasPhysicalWorkArea = false;
         workArea = {
           x: Math.round(Number(payload.workArea.x) || 0),
           y: Math.round(Number(payload.workArea.y) || 0),
@@ -776,7 +813,9 @@
         zoneGap = Math.max(0, Math.round(Number(payload.gap)));
       }
 
-      monitorLabel = payload.monitorLabel ? String(payload.monitorLabel).trim() : '';
+      monitorLabel = payload.monitorLabel
+        ? String(payload.monitorLabel).trim()
+        : (payload.monitor && (payload.monitor.name || (payload.monitor.isPrimary ? 'Hauptmonitor' : `Monitor ${(payload.monitor.index || 0) + 1}`))) || '';
       if (monitorLabel) {
         monitorBadgeEl.textContent = monitorLabel;
         monitorBadgeEl.style.display = 'inline-block';
@@ -875,6 +914,12 @@
           }
         });
       }
+      if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+        window.deskpulse.onPanelAnimateIn(() => {
+          isSnapping = false;
+          replayOpenAnim();
+        });
+      }
       if (typeof window.deskpulse.onPanelClose === 'function') {
         window.deskpulse.onPanelClose(() => {
           overlayRoot.classList.remove('is-open');
@@ -884,22 +929,33 @@
       if (typeof window.deskpulse.onStateChanged === 'function') {
         window.deskpulse.onStateChanged(applyTheme);
       }
-      if (typeof window.deskpulse.getState === 'function') {
-        window.deskpulse.getState().then((state) => {
-          applyTheme(state);
-          if (state && state.settings && state.settings.snapLayoutId && layoutsMap[state.settings.snapLayoutId]) {
-            activeLayoutId = state.settings.snapLayoutId;
+      (async function initSnapOverlay() {
+        try {
+          const [state, layouts] = await Promise.all([
+            typeof window.deskpulse.getState === 'function' ? window.deskpulse.getState() : Promise.resolve(null),
+            typeof window.deskpulse.snapGetLayouts === 'function' ? window.deskpulse.snapGetLayouts() : Promise.resolve(null)
+          ]);
+          if (layouts && typeof layouts === 'object' && Object.keys(layouts).length > 0) {
+            layoutsMap = layouts;
           }
-          renderLayoutPills();
-          renderZones();
-        }).catch(() => {
-          renderLayoutPills();
-          renderZones();
-        });
-      } else {
+          if (state) {
+            applyTheme(state);
+            const s = state.settings || {};
+            const prefLayout = s.snapLayoutId || s.snapZonesLayoutId;
+            if (prefLayout && layoutsMap[prefLayout]) {
+              activeLayoutId = prefLayout;
+            } else if (!layoutsMap[activeLayoutId]) {
+              activeLayoutId = Object.keys(layoutsMap)[0] || 'halves';
+            }
+            if (Number.isFinite(Number(s.snapZonesGap))) {
+              zoneGap = Math.max(0, Math.round(Number(s.snapZonesGap)));
+            }
+          }
+        } catch {}
         renderLayoutPills();
         renderZones();
-      }
+        replayOpenAnim();
+      })();
     } else {
       renderLayoutPills();
       renderZones();

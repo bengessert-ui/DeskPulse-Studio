@@ -36,8 +36,8 @@ use windows::{
             },
         },
         Storage::FileSystem::{
-            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN,
-            INVALID_FILE_ATTRIBUTES,
+            GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
+            FILE_FLAGS_AND_ATTRIBUTES, INVALID_FILE_ATTRIBUTES,
         },
         System::{
             Com::CoTaskMemFree,
@@ -59,8 +59,8 @@ use windows::{
                 FOLDERID_Profile, FOLDERID_PublicDesktop, FOLDERID_Videos, SHAppBarMessage,
                 SHChangeNotify, SHGetKnownFolderPath, SHQueryUserNotificationState, ShellExecuteW,
                 ABE_BOTTOM, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA,
-                KF_FLAG_DEFAULT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHCNE_ATTRIBUTES,
-                SHCNE_UPDATEDIR, SHCNF_FLUSHNOWAIT, SHCNF_PATHW,
+                KF_FLAG_DEFAULT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHCNE_ASSOCCHANGED,
+                SHCNE_ATTRIBUTES, SHCNE_UPDATEDIR, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST, SHCNF_PATHW,
             },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, BringWindowToTop, EnumChildWindows, EnumWindows,
@@ -1784,7 +1784,8 @@ pub fn scan_desktop_items() -> Vec<Value> {
     items
 }
 
-/// Sets or clears `FILE_ATTRIBUTE_HIDDEN` on a file or folder and notifies Explorer immediately.
+/// Sets or clears `FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM` on a file or folder
+/// and notifies Explorer immediately (attributes + directory + association refresh).
 pub fn set_path_hidden(path: &str, hidden: bool) -> bool {
     if path.trim().is_empty() {
         return false;
@@ -1796,12 +1797,11 @@ pub fn set_path_hidden(path: &str, hidden: bool) -> bool {
         if cur == INVALID_FILE_ATTRIBUTES {
             return false;
         }
-        let next = if hidden {
-            cur | FILE_ATTRIBUTE_HIDDEN.0
-        } else {
-            cur & !(FILE_ATTRIBUTE_HIDDEN.0 | windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_SYSTEM.0)
-        };
-        if next != cur && SetFileAttributesW(PCWSTR(wide.as_ptr()), windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(next)).is_err() {
+        let mask = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
+        let next = if hidden { cur | mask } else { cur & !mask };
+        if next != cur
+            && SetFileAttributesW(PCWSTR(wide.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(next)).is_err()
+        {
             return false;
         }
         SHChangeNotify(
@@ -1819,6 +1819,12 @@ pub fn set_path_hidden(path: &str, hidden: bool) -> bool {
                 None,
             );
         }
+        SHChangeNotify(
+            SHCNE_ASSOCCHANGED,
+            SHCNF_IDLIST | SHCNF_FLUSHNOWAIT,
+            None,
+            None,
+        );
         true
     }
     #[cfg(not(windows))]
@@ -2385,6 +2391,25 @@ pub fn is_window_valid(hwnd: isize) -> bool {
     {
         let _ = hwnd;
         false
+    }
+}
+
+pub fn get_window_title_by_hwnd(hwnd: isize) -> String {
+    #[cfg(windows)]
+    unsafe {
+        if hwnd == 0 {
+            return String::new();
+        }
+        let h = HWND(hwnd as *mut c_void);
+        if !IsWindow(h).as_bool() {
+            return String::new();
+        }
+        get_window_title(h)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        String::new()
     }
 }
 

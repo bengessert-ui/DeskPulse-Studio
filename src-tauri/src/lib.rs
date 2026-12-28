@@ -41,7 +41,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.2";
+const APP_VERSION: &str = "3.0.3";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -62,6 +62,7 @@ pub struct AppState {
     pub app_handle: Mutex<Option<AppHandle>>,
     pub hidden_paths: Mutex<HashSet<String>>,
     pub active_sleep_timer: Mutex<Option<u64>>,
+    pub popup_last_shown: Mutex<HashMap<String, Instant>>,
 }
 
 impl AppState {
@@ -158,7 +159,13 @@ impl AppState {
             widget_count: Some(enabled_widgets),
             fence_titles,
             un_fenced_count: None,
-            gaming_mode: Some(self.fullscreen_active.load(Ordering::Relaxed)),
+            gaming_mode: Some(
+                self.fullscreen_active.load(Ordering::Relaxed)
+                    || settings
+                        .get("gamingMode")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+            ),
             stats: Some(ai_stats),
             screen_image_base64: screen_b64,
             history,
@@ -748,13 +755,7 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                 }
                 "snap" => {
                     if let Some(app) = s.app_handle.lock().clone() {
-                        let fg = win32_shell::get_foreground_hwnd();
-                        s.snap_target_hwnd.store(fg, Ordering::Relaxed);
-                        let mons = win32_shell::get_monitors();
-                        if let Some(m) = mons.iter().find(|m| m.is_primary).or_else(|| mons.first()) {
-                            let sf = m.scale_factor.max(1.0);
-                            open_or_toggle_popup(&app, "snap-overlay", "snap-overlay.html", m.work_width as f64 / sf, m.work_height as f64 / sf, Some(m.work_x as f64 / sf), Some(m.work_y as f64 / sf), true, false);
-                        }
+                        open_snap_overlay(&app, &s);
                     }
                     return json!({ "ok": true });
                 }
@@ -938,7 +939,8 @@ fn sync_desktop_hidden_items(state: &AppState) {
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
-    let hide_desktop = active && visible;
+    let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
+    let hide_desktop = active && visible && !gaming;
 
     let mut desired_hidden = HashSet::new();
     if hide_desktop {
@@ -998,6 +1000,8 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
     let active = settings["deskPulseActive"].as_bool().unwrap_or(true);
     let dock_enabled = settings["dockEnabled"].as_bool().unwrap_or(true);
     let replace_win = settings["replaceWindowsTaskbar"].as_bool().unwrap_or(true);
+    let reserve_space = settings["reserveTaskbarSpace"].as_bool().unwrap_or(true);
+    let hide_in_fs = settings["hideDockInFullscreen"].as_bool().unwrap_or(true);
     let is_fullscreen = state.fullscreen_active.load(Ordering::Relaxed);
     let pos_str = settings["dockPosition"].as_str().unwrap_or("bottom");
     let dock_h = settings["dockHeight"].as_i64().unwrap_or(52).clamp(40, 76) as i32;
@@ -1050,7 +1054,7 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
         mon.y + mon.height - reserve_px
     };
 
-    if is_fullscreen {
+    if is_fullscreen && hide_in_fs {
         let _ = win.hide();
         return;
     }
@@ -1058,17 +1062,18 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
     if let Some(hwnd) = get_hwnd(&win) {
         if replace_win {
             win32_shell::set_win_taskbar_visible(false);
+        } else {
+            win32_shell::set_win_taskbar_visible(true);
+        }
+        if replace_win && reserve_space {
             let mut guard_lock = state.appbar_guard.lock();
             if let Some(ref mut g) = *guard_lock {
                 let _ = g.update(pos_str, reserve_px);
             } else if let Ok(g) = win32_shell::AppBarGuard::new(hwnd, pos_str, reserve_px) {
                 *guard_lock = Some(g);
             }
-        } else {
-            if let Some(mut g) = state.appbar_guard.lock().take() {
-                g.remove();
-            }
-            win32_shell::set_win_taskbar_visible(true);
+        } else if let Some(mut g) = state.appbar_guard.lock().take() {
+            g.remove();
         }
         win32_shell::set_window_bounds_physical(hwnd, mon.x, y, mon.width, reserve_px, true);
     }
@@ -1079,11 +1084,12 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
+    let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
     let fences = st["fences"].as_array().cloned().unwrap_or_default();
 
     let mut expected_labels = HashSet::new();
 
-    if active && visible {
+    if active && visible && !gaming {
         for f in &fences {
             let Some(fid) = f.get("id").and_then(Value::as_str) else {
                 continue;
@@ -1211,7 +1217,7 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
     // Close/hide removed or hidden fence windows
     for (label, win) in app.webview_windows() {
         if label.starts_with("fence-") && !expected_labels.contains(&label) {
-            if !active || !visible {
+            if !active || !visible || gaming {
                 let _ = win.hide();
             } else {
                 let _ = win.close();
@@ -1225,11 +1231,12 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
 fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
+    let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
     let widgets = st["widgets"].as_array().cloned().unwrap_or_default();
 
     let mut expected_labels = HashSet::new();
 
-    if active {
+    if active && !gaming {
         for w in &widgets {
             let enabled = w.get("enabled").and_then(Value::as_bool).unwrap_or(false);
             let Some(wid) = w.get("id").and_then(Value::as_str) else {
@@ -1310,7 +1317,11 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
 
     for (label, win) in app.webview_windows() {
         if label.starts_with("widget-") && !expected_labels.contains(&label) {
-            let _ = win.close();
+            if !active || gaming {
+                let _ = win.hide();
+            } else {
+                let _ = win.close();
+            }
         }
     }
 }
@@ -1549,6 +1560,29 @@ fn sync_all_windows(app: &AppHandle, state: &AppState) {
     sync_dock_window(app, state);
 }
 
+fn hide_sibling_popups(app: &AppHandle, active_label: &str) {
+    const EXCLUSIVE_POPUPS: &[&str] = &[
+        "start-menu",
+        "control-center",
+        "tray-overflow",
+        "spotlight",
+    ];
+    if !EXCLUSIVE_POPUPS.contains(&active_label) {
+        return;
+    }
+    for &sibling in EXCLUSIVE_POPUPS {
+        if sibling == active_label {
+            continue;
+        }
+        if let Some(w) = app.get_webview_window(sibling) {
+            if w.is_visible().unwrap_or(false) {
+                let _ = app.emit_to(sibling, "panel:close", json!({}));
+                let _ = w.hide();
+            }
+        }
+    }
+}
+
 fn open_or_toggle_popup(
     app: &AppHandle,
     label: &str,
@@ -1563,9 +1597,15 @@ fn open_or_toggle_popup(
     if let Some(win) = app.get_webview_window(label) {
         let visible = win.is_visible().unwrap_or(false);
         if visible || force_close {
-            let _ = win.emit("panel:close", json!({}));
+            let _ = app.emit_to(label, "panel:close", json!({}));
             let _ = win.hide();
             return false;
+        }
+        hide_sibling_popups(app, label);
+        if let Some(st) = app.try_state::<Arc<AppState>>() {
+            st.popup_last_shown
+                .lock()
+                .insert(label.to_string(), Instant::now());
         }
         if let (Some(px), Some(py)) = (x, y) {
             let _ = win.set_position(Position::Logical(LogicalPosition::new(px, py)));
@@ -1573,13 +1613,20 @@ fn open_or_toggle_popup(
         let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
         let _ = win.show();
         let _ = win.set_focus();
-        let _ = win.emit("panel:open", json!({}));
-        let _ = win.emit("panel:animate-in", json!({}));
+        let _ = app.emit_to(label, "panel:open", json!({}));
+        let _ = app.emit_to(label, "panel:animate-in", json!({}));
         return true;
     }
 
     if force_close {
         return false;
+    }
+
+    hide_sibling_popups(app, label);
+    if let Some(st) = app.try_state::<Arc<AppState>>() {
+        st.popup_last_shown
+            .lock()
+            .insert(label.to_string(), Instant::now());
     }
 
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
@@ -1601,6 +1648,33 @@ fn open_or_toggle_popup(
 
     if let Ok(win) = builder.build() {
         let _ = win.set_focus();
+        if matches!(
+            label,
+            "start-menu" | "control-center" | "tray-overflow" | "spotlight"
+        ) {
+            let app_h = app.clone();
+            let lbl_blur = label.to_string();
+            win.on_window_event(move |ev| {
+                if let WindowEvent::Focused(false) = ev {
+                    let should_hide = app_h
+                        .try_state::<Arc<AppState>>()
+                        .map(|st| {
+                            let guard = st.popup_last_shown.lock();
+                            guard
+                                .get(&lbl_blur)
+                                .map(|t| t.elapsed().as_millis() > 220)
+                                .unwrap_or(true)
+                        })
+                        .unwrap_or(true);
+                    if should_hide {
+                        if let Some(w) = app_h.get_webview_window(&lbl_blur) {
+                            let _ = app_h.emit_to(&lbl_blur, "panel:close", json!({}));
+                            let _ = w.hide();
+                        }
+                    }
+                }
+            });
+        }
         let app_c = app.clone();
         let lbl = label.to_string();
         std::thread::spawn(move || {
@@ -1655,7 +1729,7 @@ fn open_studio_window(app: &AppHandle, tab: Option<&str>) {
         let _ = win.set_focus();
         if let Some(t) = tab {
             if !t.is_empty() {
-                let _ = win.emit("studio:navigate", json!(t));
+                let _ = app.emit_to("studio", "studio:navigate", json!(t));
             }
         }
     }
@@ -1684,6 +1758,124 @@ fn clean_shutdown(app: &AppHandle, state: &AppState) {
         win32_shell::set_path_hidden(&p, false);
     }
     app.exit(0);
+}
+
+fn open_snap_overlay(app: &AppHandle, st: &AppState) -> bool {
+    let cur_fg = win32_shell::get_foreground_hwnd();
+    let self_pid = std::process::id();
+    let fg = if cur_fg != 0 && win32_shell::get_window_pid(cur_fg) != self_pid {
+        cur_fg
+    } else {
+        st.last_external_fg_hwnd.load(Ordering::Relaxed)
+    };
+    st.snap_target_hwnd.store(fg, Ordering::Relaxed);
+    let target_title = win32_shell::get_window_title_by_hwnd(fg);
+
+    let mons = win32_shell::get_monitors();
+    let Some(m) = mons.iter().find(|m| m.is_primary).or_else(|| mons.first()) else {
+        return false;
+    };
+    let sf = m.scale_factor.max(1.0);
+    let work_x = (m.work_x as f64 / sf).round();
+    let work_y = (m.work_y as f64 / sf).round();
+    let work_w = (m.work_width as f64 / sf).round();
+    let work_h = (m.work_height as f64 / sf).round();
+
+    let open = open_or_toggle_popup(
+        app,
+        "snap-overlay",
+        "snap-overlay.html",
+        work_w,
+        work_h,
+        Some(work_x),
+        Some(work_y),
+        true,
+        false,
+    );
+    if open {
+        let s = st.store.get_state()["settings"].clone();
+        let layout_id = s["snapZonesLayoutId"]
+            .as_str()
+            .or_else(|| s["snapLayoutId"].as_str())
+            .unwrap_or("halves")
+            .to_string();
+        let gap = s["snapZonesGap"].as_i64().unwrap_or(8);
+        let mon_label = if m.is_primary {
+            format!("Monitor {} (Hauptmonitor)", m.index + 1)
+        } else {
+            format!("Monitor {}", m.index + 1)
+        };
+        let payload = json!({
+            "hwnd": fg,
+            "targetHwnd": fg,
+            "title": if target_title.is_empty() { "Aktives Fenster" } else { &target_title },
+            "layoutId": layout_id,
+            "layouts": portals_rules::get_snap_layouts_map(),
+            "workArea": { "x": work_x, "y": work_y, "width": work_w, "height": work_h },
+            "gap": gap,
+            "monitorLabel": mon_label,
+            "monitor": m
+        });
+        let _ = app.emit_to("snap-overlay", "snap:overlay-data", payload.clone());
+        let app_re = app.clone();
+        std::thread::spawn(move || {
+            for delay in [150u64, 420] {
+                std::thread::sleep(Duration::from_millis(delay));
+                let _ = app_re.emit_to("snap-overlay", "snap:overlay-data", payload.clone());
+            }
+        });
+    }
+    open
+}
+
+fn extract_dominant_screen_accent() -> Option<String> {
+    let jpg = win32_shell::capture_monitor_jpeg(None, 160, 65)?;
+    let img = image::load_from_memory(&jpg).ok()?.to_rgb8();
+    let mut best_score = 0.0f64;
+    let mut best_rgb = (56u8, 189u8, 248u8);
+    let mut r_sum = 0.0f64;
+    let mut g_sum = 0.0f64;
+    let mut b_sum = 0.0f64;
+    let mut weight_sum = 0.0f64;
+
+    for px in img.pixels() {
+        let r = px[0] as f64 / 255.0;
+        let g = px[1] as f64 / 255.0;
+        let b = px[2] as f64 / 255.0;
+        let max_c = r.max(g).max(b);
+        let min_c = r.min(g).min(b);
+        let delta = max_c - min_c;
+        let l = (max_c + min_c) * 0.5;
+        let sat = if delta < 1e-4 {
+            0.0
+        } else {
+            delta / (1.0 - (2.0 * l - 1.0).abs()).max(1e-4)
+        };
+        if sat > 0.25 && (0.22..=0.82).contains(&l) {
+            let w = sat * sat * (1.0 - (l - 0.55).abs());
+            r_sum += px[0] as f64 * w;
+            g_sum += px[1] as f64 * w;
+            b_sum += px[2] as f64 * w;
+            weight_sum += w;
+            if w > best_score {
+                best_score = w;
+                best_rgb = (px[0], px[1], px[2]);
+            }
+        }
+    }
+
+    let (r, g, b) = if weight_sum > 0.01 {
+        (
+            (r_sum / weight_sum).round().clamp(0.0, 255.0) as u8,
+            (g_sum / weight_sum).round().clamp(0.0, 255.0) as u8,
+            (b_sum / weight_sum).round().clamp(0.0, 255.0) as u8,
+        )
+    } else if best_score > 0.0 {
+        best_rgb
+    } else {
+        return None;
+    };
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
 }
 
 fn urlencoding_simple(s: &str) -> String {
@@ -1728,6 +1920,16 @@ async fn dp_invoke(
                 } else {
                     st.phone_sync.update_config(cfg);
                     let _ = st.phone_sync.stop().await;
+                }
+            }
+            if patch.get("liveWallpaperPauseFullscreen").is_some() {
+                let pause_on_fs = updated["settings"]["liveWallpaperPauseFullscreen"]
+                    .as_bool()
+                    .unwrap_or(true);
+                let should_pause = st.fullscreen_active.load(Ordering::Relaxed) && pause_on_fs;
+                let prev = st.wallpaper_paused.swap(should_pause, Ordering::Relaxed);
+                if prev != should_pause {
+                    let _ = app.emit("wallpaper:pause", json!({ "paused": should_pause }));
                 }
             }
             sync_all_windows(&app, &st);
@@ -2280,7 +2482,13 @@ async fn dp_invoke(
         }
 
         "start-menu:toggle" => {
-            let (x, y) = popup_dock_coords(&st, 640.0, 680.0, "center");
+            let s = st.store.get_state()["settings"].clone();
+            let dock_align = s["dockAlignment"]
+                .as_str()
+                .or_else(|| s["dockAlign"].as_str())
+                .unwrap_or("center");
+            let align = if dock_align == "left" { "left" } else { "center" };
+            let (x, y) = popup_dock_coords(&st, 640.0, 680.0, align);
             let open = open_or_toggle_popup(
                 &app,
                 "start-menu",
@@ -2430,6 +2638,7 @@ async fn dp_invoke(
         // ---- Auto-Updater ----
         "updater:version" => Ok(json!({
             "version": APP_VERSION,
+            "androidApkVersion": APP_VERSION,
             "engine": "Rust + Tauri v2 (Native)",
             "repo": "bengessert-ui/DeskPulse-Studio"
         })),
@@ -3146,6 +3355,7 @@ async fn dp_invoke(
             *st.desktop_sort_undo.lock() = Some(json!({
                 "fences": before_fences,
                 "paths": moved_paths,
+                "label": format!("KI-Sortierung ({moved_count} Elemente)"),
                 "timestamp": now_ms()
             }));
             sync_fences_windows(&app, &st);
@@ -3155,12 +3365,21 @@ async fn dp_invoke(
 
         "ai:can-undo-sort" => {
             let undo = st.desktop_sort_undo.lock();
-            Ok(json!({ "canUndo": undo.is_some() }))
+            let label = undo
+                .as_ref()
+                .and_then(|u| u.get("label"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            Ok(json!({ "canUndo": undo.is_some(), "label": label }))
         }
 
         "ai:undo-sort" => {
             let snap = st.desktop_sort_undo.lock().take();
             if let Some(s) = snap {
+                let undone_label = s["label"]
+                    .as_str()
+                    .unwrap_or("Letzte Sortierung")
+                    .to_string();
                 if let Some(fences) = s["fences"].as_array() {
                     // Restore fences list cleanly
                     st.store.clear_fences();
@@ -3182,7 +3401,7 @@ async fn dp_invoke(
                 }
                 sync_fences_windows(&app, &st);
                 st.broadcast_state();
-                Ok(json!({ "ok": true, "undone": true }))
+                Ok(json!({ "ok": true, "undone": true, "undoneLabel": undone_label }))
             } else {
                 Ok(json!({ "ok": false, "error": "Keine Sortierung zum Rückgängigmachen vorhanden." }))
             }
@@ -3529,22 +3748,50 @@ async fn dp_invoke(
         }
 
         // ---- 4. Dynamic Auto-Themes ----
-        "auto-theme:extract-now" | "auto-theme:evaluate-now" => {
+        "auto-theme:extract-now" => {
+            let accent = tokio::task::spawn_blocking(extract_dominant_screen_accent)
+                .await
+                .ok()
+                .flatten();
+            if let Some(hex) = accent {
+                st.store.update_settings(json!({ "accentColor": hex }));
+                sync_all_windows(&app, &st);
+                st.broadcast_state();
+                Ok(json!({ "ok": true, "accentColor": hex }))
+            } else {
+                Ok(json!({ "ok": false, "error": "Keine Wallpaper-Farbe gefunden" }))
+            }
+        }
+
+        "auto-theme:evaluate-now" => {
             let hour = chrono::Local::now().hour();
             let s = st.store.get_state()["settings"].clone();
-            let day_theme = s["autoThemeDayId"].as_str().unwrap_or("nordic-light");
-            let night_theme = s["autoThemeNightId"].as_str().unwrap_or("glass-dark");
-            let next_theme = if (7..19).contains(&hour) {
-                day_theme
+            let day_hour = s["autoThemeDayHour"].as_u64().unwrap_or(7).min(23) as u32;
+            let night_hour = s["autoThemeNightHour"].as_u64().unwrap_or(19).min(23) as u32;
+            let day_theme = s["autoThemeDayThemeId"]
+                .as_str()
+                .or_else(|| s["autoThemeDayId"].as_str())
+                .unwrap_or("nordic-light");
+            let night_theme = s["autoThemeNightThemeId"]
+                .as_str()
+                .or_else(|| s["autoThemeNightId"].as_str())
+                .unwrap_or("obsidian-oled");
+            let is_day = if day_hour < night_hour {
+                hour >= day_hour && hour < night_hour
             } else {
-                night_theme
+                hour >= day_hour || hour < night_hour
             };
-            if s["autoThemeEnabled"].as_bool().unwrap_or(false) {
+            let next_theme = if is_day { day_theme } else { night_theme };
+            let sched_enabled = s["autoThemeScheduleEnabled"]
+                .as_bool()
+                .or_else(|| s["autoThemeEnabled"].as_bool())
+                .unwrap_or(false);
+            if sched_enabled {
                 st.store.apply_theme(next_theme);
                 sync_all_windows(&app, &st);
                 st.broadcast_state();
             }
-            Ok(json!({ "ok": true, "themeId": next_theme }))
+            Ok(json!({ "ok": true, "themeId": next_theme, "applied": sched_enabled }))
         }
 
         // ---- 5. Live Folder Portals & Auto-Sort Rules ----
@@ -3552,12 +3799,17 @@ async fn dp_invoke(
 
         "portal:create" => {
             let opts = arg(0);
-            let raw_path = opts["folderPath"]
+            let raw_path = opts["portalPath"]
                 .as_str()
+                .or_else(|| opts["folderPath"].as_str())
                 .or_else(|| opts["path"].as_str())
                 .unwrap_or("");
-            let resolved = portals_rules::resolve_portal_path(raw_path)
-                .ok_or_else(|| "Ordner existiert nicht.".to_string())?;
+            let Some(resolved) = portals_rules::resolve_portal_path(raw_path) else {
+                return Ok(json!({ "ok": false, "error": "Ordner existiert nicht." }));
+            };
+            if !resolved.is_dir() {
+                return Ok(json!({ "ok": false, "error": "Ordner existiert nicht." }));
+            }
             let path_str = resolved.to_string_lossy().into_owned();
             let title = opts["title"]
                 .as_str()
@@ -3578,7 +3830,11 @@ async fn dp_invoke(
             }));
             sync_fences_windows(&app, &st);
             st.broadcast_state();
-            Ok(fence)
+            Ok(json!({
+                "ok": true,
+                "id": fence["id"],
+                "fence": fence
+            }))
         }
 
         "portal:pick-folder" => {
@@ -3589,12 +3845,17 @@ async fn dp_invoke(
                     .map(|pb| pb.to_string_lossy().into_owned());
                 let _ = tx.send(p);
             });
-            Ok(rx
-                .await
-                .ok()
-                .flatten()
-                .map(Value::String)
-                .unwrap_or(Value::Null))
+            if let Ok(Some(path_str)) = rx.await {
+                let name = Path::new(&path_str)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&path_str)
+                    .to_string();
+                Ok(json!({ "ok": true, "path": path_str, "name": name }))
+            } else {
+                Ok(json!({ "ok": false, "cancelled": true }))
+            }
         }
 
         "portal:refresh" => {
@@ -3636,7 +3897,9 @@ async fn dp_invoke(
                 .iter()
                 .filter_map(|v| serde_json::from_value::<RuleItemInput>(v.clone()).ok())
                 .collect();
-            let matches = portals_rules::evaluate_fence_rules(&items, &rules, &fences);
+            let matches = portals_rules::evaluate_fence_rules_with_options(
+                &items, &rules, &fences, true, true,
+            );
             let before_fences = state_now["fences"].clone();
             let mut moved = Vec::new();
             for m in &matches {
@@ -3652,16 +3915,18 @@ async fn dp_invoke(
                 );
                 moved.push(m.file_path.clone());
             }
-            if !moved.is_empty() {
+            let moved_count = moved.len();
+            if moved_count > 0 {
                 *st.desktop_sort_undo.lock() = Some(json!({
                     "fences": before_fences,
                     "paths": moved,
+                    "label": format!("Regel-Sortierung ({moved_count} Dateien)"),
                     "timestamp": now_ms()
                 }));
                 sync_fences_windows(&app, &st);
                 st.broadcast_state();
             }
-            Ok(json!({ "ok": true, "matched": matches.len() }))
+            Ok(json!({ "ok": true, "matched": matches.len(), "moved": moved_count }))
         }
 
         // ---- 6. Per-App Audio Mixer & Output Device Switcher ----
@@ -3728,17 +3993,21 @@ async fn dp_invoke(
                 .as_array()
                 .cloned()
                 .unwrap_or_default();
-            for pv in paths {
+            let base_ts = now_ms();
+            for (idx, pv) in paths.into_iter().enumerate() {
                 if let Some(p) = pv.as_str() {
+                    if p.trim().is_empty() {
+                        continue;
+                    }
                     let path = Path::new(p);
                     items.insert(
                         0,
                         json!({
-                            "id": format!("shelf-{}", now_ms()),
+                            "id": format!("shelf-{base_ts}-{idx}"),
                             "kind": "file",
                             "name": path.file_name().and_then(|n| n.to_str()).unwrap_or(p),
                             "path": p,
-                            "addedAt": now_ms()
+                            "addedAt": base_ts
                         }),
                     );
                 }
@@ -3749,23 +4018,41 @@ async fn dp_invoke(
         }
 
         "shelf:add-text" => {
-            let text = arg(0).as_str().unwrap_or("").to_string();
-            let image_url = arg(1).as_str().unwrap_or("").to_string();
+            let mut text = arg(0).as_str().unwrap_or("").to_string();
+            let mut image_url = arg(1).as_str().unwrap_or("").to_string();
+            if image_url.is_empty() && text.starts_with("data:image/") {
+                image_url = text;
+                text = "Bild".to_string();
+            }
+            if text.trim().is_empty() && image_url.is_empty() {
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    if let Ok(clip_txt) = cb.get_text() {
+                        text = clip_txt.trim().to_string();
+                    }
+                }
+            }
             let mut items = st.store.get_state()["shelfItems"]
                 .as_array()
                 .cloned()
                 .unwrap_or_default();
-            items.insert(
-                0,
-                json!({
-                    "id": format!("shelf-{}", now_ms()),
-                    "kind": if image_url.is_empty() { "text" } else { "image" },
-                    "name": text.chars().take(48).collect::<String>(),
-                    "text": text,
-                    "imageDataUrl": image_url,
-                    "addedAt": now_ms()
-                }),
-            );
+            if !text.trim().is_empty() || !image_url.is_empty() {
+                let ts = now_ms();
+                items.insert(
+                    0,
+                    json!({
+                        "id": format!("shelf-{ts}"),
+                        "kind": if image_url.is_empty() { "text" } else { "image" },
+                        "name": if image_url.is_empty() {
+                            text.chars().take(48).collect::<String>()
+                        } else {
+                            "Zwischenablage-Bild".to_string()
+                        },
+                        "text": if image_url.is_empty() { text } else { String::new() },
+                        "imageDataUrl": image_url,
+                        "addedAt": ts
+                    }),
+                );
+            }
             let saved = st.store.set_shelf_items(Value::Array(items));
             st.emit_all("shelf:changed", saved.clone());
             Ok(saved)
@@ -3787,16 +4074,17 @@ async fn dp_invoke(
                 .as_array()
                 .cloned()
                 .unwrap_or_default();
-            for p in picked {
+            let base_ts = now_ms();
+            for (idx, p) in picked.into_iter().enumerate() {
                 let path = Path::new(&p);
                 items.insert(
                     0,
                     json!({
-                        "id": format!("shelf-{}", now_ms()),
+                        "id": format!("shelf-{base_ts}-{idx}"),
                         "kind": "file",
                         "name": path.file_name().and_then(|n| n.to_str()).unwrap_or(&p),
                         "path": p,
-                        "addedAt": now_ms()
+                        "addedAt": base_ts
                     }),
                 );
             }
@@ -3825,6 +4113,8 @@ async fn dp_invoke(
 
         "shelf:set-pinned" => {
             let pinned = arg(0).as_bool().unwrap_or(false);
+            st.store
+                .update_settings(json!({ "dynamicShelfPinned": pinned }));
             if let Some(w) = app.get_webview_window("shelf") {
                 let _ = w.set_always_on_top(pinned);
             }
@@ -3833,39 +4123,8 @@ async fn dp_invoke(
 
         // ---- 8. Multi-Monitor Window Snap Zones ----
         "snap:open" => {
-            let fg = win32_shell::get_foreground_hwnd();
-            st.snap_target_hwnd.store(fg, Ordering::Relaxed);
-            let mons = win32_shell::get_monitors();
-            if let Some(m) = mons.iter().find(|m| m.is_primary).or_else(|| mons.first()) {
-                let sf = m.scale_factor.max(1.0);
-                let open = open_or_toggle_popup(
-                    &app,
-                    "snap-overlay",
-                    "snap-overlay.html",
-                    m.work_width as f64 / sf,
-                    m.work_height as f64 / sf,
-                    Some(m.work_x as f64 / sf),
-                    Some(m.work_y as f64 / sf),
-                    true,
-                    false,
-                );
-                if open {
-                    let layout_id = st.store.get_state()["settings"]["snapLayoutId"]
-                        .as_str()
-                        .unwrap_or("columns-3")
-                        .to_string();
-                    st.emit_all(
-                        "snap:overlay-data",
-                        json!({
-                            "layoutId": layout_id,
-                            "layouts": portals_rules::get_snap_layouts_map(),
-                            "monitor": m,
-                            "targetHwnd": fg
-                        }),
-                    );
-                }
-            }
-            Ok(json!({ "ok": true }))
+            let open = open_snap_overlay(&app, &st);
+            Ok(json!({ "ok": true, "open": open }))
         }
 
         "snap:close" => {
@@ -3887,10 +4146,51 @@ async fn dp_invoke(
                 .map(|h| h as isize)
                 .filter(|&h| h != 0)
                 .unwrap_or_else(|| st.snap_target_hwnd.load(Ordering::Relaxed));
-            let x = payload["x"].as_i64().unwrap_or(0) as i32;
-            let y = payload["y"].as_i64().unwrap_or(0) as i32;
-            let w = payload["width"].as_i64().unwrap_or(800) as i32;
-            let h = payload["height"].as_i64().unwrap_or(600) as i32;
+
+            let mons = win32_shell::get_monitors();
+            let primary = mons.iter().find(|m| m.is_primary).or_else(|| mons.first());
+            let sf = primary.map(|m| m.scale_factor.max(1.0)).unwrap_or(1.0);
+
+            let (x, y, w, h) = if let (Some(m), Some(layout_id), Some(zone_idx)) = (
+                primary,
+                payload["layoutId"].as_str(),
+                payload["zoneIndex"].as_u64().filter(|&n| n >= 1),
+            ) {
+                let gap = st.store.get_state()["settings"]["snapZonesGap"]
+                    .as_i64()
+                    .unwrap_or(8) as i32;
+                let phys_gap = ((gap as f64) * sf).round() as i32;
+                let rects = portals_rules::compute_zone_rects(
+                    portals_rules::WorkArea {
+                        x: m.work_x,
+                        y: m.work_y,
+                        width: m.work_width,
+                        height: m.work_height,
+                    },
+                    layout_id,
+                    phys_gap,
+                );
+                if let Some(z) = rects.get((zone_idx as usize).saturating_sub(1)) {
+                    (z.x, z.y, z.width, z.height)
+                } else {
+                    let z = if payload["zone"].is_object() { &payload["zone"] } else { &payload };
+                    (
+                        (z["x"].as_f64().unwrap_or(0.0) * sf).round() as i32,
+                        (z["y"].as_f64().unwrap_or(0.0) * sf).round() as i32,
+                        (z["width"].as_f64().unwrap_or(800.0) * sf).round() as i32,
+                        (z["height"].as_f64().unwrap_or(600.0) * sf).round() as i32,
+                    )
+                }
+            } else {
+                let z = if payload["zone"].is_object() { &payload["zone"] } else { &payload };
+                (
+                    (z["x"].as_f64().unwrap_or(0.0) * sf).round() as i32,
+                    (z["y"].as_f64().unwrap_or(0.0) * sf).round() as i32,
+                    (z["width"].as_f64().unwrap_or(800.0) * sf).round() as i32,
+                    (z["height"].as_f64().unwrap_or(600.0) * sf).round() as i32,
+                )
+            };
+
             let ok = tokio::task::spawn_blocking(move || win32_shell::snap_window(hwnd, x, y, w, h))
                 .await
                 .unwrap_or(false);
@@ -3898,9 +4198,11 @@ async fn dp_invoke(
         }
 
         "snap:set-layout" => {
-            let layout_id = arg(0).as_str().unwrap_or("columns-3").to_string();
-            st.store
-                .update_settings(json!({ "snapLayoutId": layout_id }));
+            let layout_id = arg(0).as_str().unwrap_or("halves").to_string();
+            st.store.update_settings(json!({
+                "snapZonesLayoutId": layout_id,
+                "snapLayoutId": layout_id
+            }));
             st.broadcast_state();
             Ok(json!({ "ok": true, "layoutId": layout_id }))
         }
@@ -3938,8 +4240,19 @@ async fn dp_invoke(
                 .filter(|d| !d.is_empty())
                 .map(str::to_string)
                 .collect();
-            let folders = portals_rules::discover_capture_folders(&custom_dirs);
-            Ok(serde_json::to_value(folders).unwrap_or_default())
+            let folders: Vec<Value> = portals_rules::discover_capture_folders(&custom_dirs)
+                .into_iter()
+                .map(|f| {
+                    let label = Path::new(&f)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&f)
+                        .to_string();
+                    json!({ "path": f, "label": label })
+                })
+                .collect();
+            Ok(Value::Array(folders))
         }
 
         "screenshots:copy-image" => {
@@ -4029,6 +4342,7 @@ pub fn run() {
         app_handle: Mutex::new(None),
         hidden_paths: Mutex::new(HashSet::new()),
         active_sleep_timer: Mutex::new(None),
+        popup_last_shown: Mutex::new(HashMap::new()),
     });
     let _ = cb_slot.set(Arc::clone(&app_state));
 
@@ -4117,6 +4431,8 @@ pub fn run() {
                         }));
                         sync_fences_windows(app, &st);
                         st.broadcast_state();
+                    } else if s.contains("alt") && s.contains("keyz") {
+                        open_snap_overlay(app, &st);
                     }
                 })
                 .build(),
@@ -4183,7 +4499,7 @@ pub fn run() {
             let _ = tray_builder.build(app);
 
             // 2. Register Global Shortcuts (best-effort)
-            for combo in ["Alt+D", "Alt+N", "Alt+C", "Alt+Space", "Alt+S", "Alt+A"] {
+            for combo in ["Alt+D", "Alt+N", "Alt+C", "Alt+Space", "Alt+S", "Alt+A", "Alt+Z"] {
                 let _ = app.global_shortcut().register(combo);
             }
 
@@ -4242,8 +4558,17 @@ pub fn run() {
                             let fs = win32_shell::is_foreground_fullscreen();
                             let prev_fs = st_bg.fullscreen_active.swap(fs, Ordering::Relaxed);
                             if fs != prev_fs {
-                                st_bg.wallpaper_paused.store(fs, Ordering::Relaxed);
-                                let _ = handle_bg.emit("wallpaper:pause", json!({ "paused": fs }));
+                                let pause_on_fs = st_bg.store.get_state()["settings"]
+                                    ["liveWallpaperPauseFullscreen"]
+                                    .as_bool()
+                                    .unwrap_or(true);
+                                let should_pause = fs && pause_on_fs;
+                                let prev_paused =
+                                    st_bg.wallpaper_paused.swap(should_pause, Ordering::Relaxed);
+                                if prev_paused != should_pause {
+                                    let _ = handle_bg
+                                        .emit("wallpaper:pause", json!({ "paused": should_pause }));
+                                }
                                 sync_dock_window(&handle_bg, &st_bg);
                             }
                         }

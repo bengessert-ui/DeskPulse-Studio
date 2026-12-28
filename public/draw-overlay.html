@@ -206,24 +206,65 @@
       sizeBadge.textContent = `${Math.round(width)} × ${Math.round(height)}`;
     }
 
+    function applyTheme(state) {
+      if (!state || !state.settings) return;
+      const s = state.settings;
+      const theme = (state.themes && state.themes[s.themeId]) || (state.themes && Object.values(state.themes)[0]);
+      const root = document.documentElement;
+      root.setAttribute('data-anim', s.animationStyle || 'fluid');
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.style.setProperty('--dp-anim-speed', String(s.animationSpeed || 1));
+      if (theme) {
+        root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor);
+      }
+    }
+
+    function resetOverlay() {
+      drawing = false;
+      promptOpen = false;
+      rect = null;
+      box.style.display = 'none';
+      namePrompt.style.display = 'none';
+      nameInput.value = 'Neue Kachel';
+      document.body.style.cursor = 'crosshair';
+    }
+
     async function confirmCreate() {
       if (!rect) return;
-      await window.deskpulse.finishDrawFence({
+      const payload = {
         ...rect,
         title: nameInput.value.trim() || 'Neue Kachel'
-      });
+      };
+      resetOverlay();
+      await window.deskpulse.finishDrawFence(payload);
     }
 
     btnCreate.onclick = confirmCreate;
-    btnCancel.onclick = () => window.deskpulse.cancelDrawFence();
+    btnCancel.onclick = () => {
+      resetOverlay();
+      window.deskpulse.cancelDrawFence();
+    };
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        resetOverlay();
         window.deskpulse.cancelDrawFence();
       } else if (e.key === 'Enter' && promptOpen) {
         confirmCreate();
       }
     });
+
+    if (window.deskpulse) {
+      if (typeof window.deskpulse.onPanelOpen === 'function') {
+        window.deskpulse.onPanelOpen(resetOverlay);
+      }
+      if (typeof window.deskpulse.onStateChanged === 'function') {
+        window.deskpulse.onStateChanged(applyTheme);
+      }
+      if (typeof window.deskpulse.getState === 'function') {
+        window.deskpulse.getState().then(applyTheme).catch(() => {});
+      }
+    }
   </script>
 </body>
 </html>

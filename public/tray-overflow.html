@@ -217,7 +217,7 @@
       for (const app of items) {
         const btn = document.createElement('button');
         btn.className = 'tray-item';
-        btn.title = `${app.tooltip || app.name}\nLinksklick: Öffnen · Rechtsklick: Optionen`;
+        btn.title = `${app.tooltip || app.title || app.name}\nLinksklick: Öffnen · Rechtsklick: Optionen`;
 
         const img = document.createElement('img');
         const iconKey = app.aumid ? `shell:AppsFolder\\${app.aumid}` : (app.path || '');
@@ -271,12 +271,30 @@
       window.deskpulse.systemAction('taskbar-settings');
     };
 
-    window.deskpulse.onPanelOpen(() => {
-      loadTrayApps();
+    let openedAt = 0;
+
+    function replayOpenAnim() {
       trayShell.classList.remove('is-open', 'is-closing');
       void trayShell.offsetWidth;
       trayShell.classList.add('is-open');
+    }
+
+    function openTrayUI() {
+      openedAt = Date.now();
+      loadTrayApps();
+      replayOpenAnim();
+    }
+
+    window.deskpulse.onPanelOpen(() => {
+      openTrayUI();
     });
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        openedAt = Date.now();
+        replayOpenAnim();
+      });
+    }
 
     window.deskpulse.onPanelClose(() => {
       trayShell.classList.remove('is-open');
@@ -287,12 +305,23 @@
       if (trayShell.classList.contains('is-open')) loadTrayApps();
     });
 
+    window.addEventListener('blur', () => {
+      if (Date.now() - openedAt > 250) {
+        window.deskpulse.closeTrayOverflow();
+      }
+    });
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') window.deskpulse.closeTrayOverflow();
     });
 
     window.deskpulse.onStateChanged(applyTheme);
-    window.deskpulse.getState().then(applyTheme);
+    window.deskpulse.getState().then((state) => {
+      applyTheme(state);
+      openTrayUI();
+    }).catch(() => {
+      openTrayUI();
+    });
   </script>
 </body>
 </html>

@@ -552,9 +552,15 @@
         lastAiAnswerRaw = answer;
         aiBodyEl.innerHTML = formatAiAnswerHtml(answer);
         if (aiModeEl) {
-          const modeLabel = res && res.mode === 'gemini'
+          const prov = String(res && res.provider || '').toLowerCase();
+          const mode = String(res && res.mode || '').toLowerCase();
+          const modeLabel = prov === 'gemini' || mode === 'gemini'
             ? 'Gemini'
-            : (res && res.mode === 'openai' ? 'OpenAI' : (res && res.mode === 'disabled' ? 'Deaktiviert' : 'Offline-Smart'));
+            : (prov === 'openai' || mode === 'openai'
+              ? 'OpenAI'
+              : (prov === 'openrouter' || mode === 'openrouter'
+                ? 'OpenRouter'
+                : (mode === 'disabled' ? 'Deaktiviert' : 'Offline-Smart')));
           aiModeEl.textContent = modeLabel;
         }
         if (btnAiCopy) btnAiCopy.disabled = !lastAiAnswerRaw;
@@ -889,18 +895,36 @@
       if (e.target === document.body) window.deskpulse.closeSpotlight();
     });
 
-    window.deskpulse.onPanelOpen(async () => {
+    let openedAt = 0;
+
+    function replayOpenAnim() {
       if (openRaf1) cancelAnimationFrame(openRaf1);
       if (openRaf2) cancelAnimationFrame(openRaf2);
+      panel.classList.remove('is-open', 'is-closing');
+      void panel.offsetWidth;
+      panel.classList.add('is-open');
+    }
+
+    function openSpotlightUI() {
+      openedAt = Date.now();
       input.value = '';
       selectedIdx = 0;
       armedId = null;
       hideAiCard();
       render();
-      panel.classList.remove('is-open', 'is-closing');
-      void panel.offsetWidth;
-      panel.classList.add('is-open');
+      replayOpenAnim();
       input.focus();
+    }
+
+    window.addEventListener('blur', () => {
+      if (!isExecuting && Date.now() - openedAt > 250) {
+        clearArmedRow();
+        window.deskpulse.closeSpotlight();
+      }
+    });
+
+    window.deskpulse.onPanelOpen(async () => {
+      openSpotlightUI();
 
       const [state, data] = await Promise.all([window.deskpulse.getState(), window.deskpulse.getStartMenuData()]);
       if (state) { latestState = state; applyTheme(state); }
@@ -911,6 +935,14 @@
       sysCatalog = nextCat;
       if (changed && input.value.trim()) render();
     });
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        openedAt = Date.now();
+        replayOpenAnim();
+        input.focus();
+      });
+    }
 
     window.deskpulse.onPanelClose(() => {
       if (openRaf1) cancelAnimationFrame(openRaf1);
@@ -927,7 +959,7 @@
       applyTheme(state);
       if (data && Array.isArray(data.apps)) startApps = data.apps;
       if (data && Array.isArray(data.catalog)) sysCatalog = data.catalog;
-      render();
+      openSpotlightUI();
     })();
   </script>
 </body>

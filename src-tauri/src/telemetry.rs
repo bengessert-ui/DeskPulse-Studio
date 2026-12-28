@@ -2,7 +2,10 @@ use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::net::{SocketAddr, TcpStream};
+use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{
     CpuRefreshKind, Disks, MemoryRefreshKind, Networks, Pid, ProcessRefreshKind,
@@ -66,7 +69,8 @@ pub struct TelemetryEngine {
     system: Mutex<System>,
     networks: Mutex<Networks>,
     disks: Mutex<Disks>,
-    cache: Mutex<TelemetryCache>,
+    cache: Arc<Mutex<TelemetryCache>>,
+    gpu_refreshing: Arc<AtomicBool>,
 }
 
 impl Default for TelemetryEngine {
@@ -94,26 +98,33 @@ impl TelemetryEngine {
         let (rx, tx, _nic_name) = sample_network_totals(&networks);
         let now = Instant::now();
 
+        let cache = Arc::new(Mutex::new(TelemetryCache {
+            last_cpu_refresh: now,
+            last_disk_refresh: now,
+            last_proc_refresh: now,
+            net_sample: Some(NetSample {
+                ts: now,
+                rx,
+                tx,
+                down_bps: 0,
+                up_bps: 0,
+            }),
+            gpu_cache: None,
+            last_net_ping: None,
+            ping_loss_window: VecDeque::with_capacity(20),
+            ping_ms_window: VecDeque::with_capacity(10),
+        }));
+        let gpu_refreshing = Arc::new(AtomicBool::new(false));
+
+        // Pre-warm GPU stats asynchronously so the very first /api/telemetry call has GPU data ready
+        spawn_gpu_refresh(Arc::clone(&cache), Arc::clone(&gpu_refreshing));
+
         Self {
             system: Mutex::new(system),
             networks: Mutex::new(networks),
             disks: Mutex::new(disks),
-            cache: Mutex::new(TelemetryCache {
-                last_cpu_refresh: now,
-                last_disk_refresh: now,
-                last_proc_refresh: now,
-                net_sample: Some(NetSample {
-                    ts: now,
-                    rx,
-                    tx,
-                    down_bps: 0,
-                    up_bps: 0,
-                }),
-                gpu_cache: None,
-                last_net_ping: None,
-                ping_loss_window: VecDeque::with_capacity(20),
-                ping_ms_window: VecDeque::with_capacity(10),
-            }),
+            cache,
+            gpu_refreshing,
         }
     }
 
@@ -715,30 +726,66 @@ impl TelemetryEngine {
 
     fn get_gpu_stats_cached(&self) -> Option<Value> {
         let now = Instant::now();
-        {
+        let cached_snapshot = {
             let cache = self.cache.lock();
-            if let Some(ref gpu_cache) = cache.gpu_cache {
-                let ttl = if gpu_cache.binary_missing {
+            cache.gpu_cache.as_ref().map(|g| {
+                let ttl = if g.binary_missing {
                     Duration::from_secs(30)
                 } else {
                     Duration::from_millis(900)
                 };
-                if now.duration_since(gpu_cache.ts) < ttl {
-                    return gpu_cache.data.clone();
+                (
+                    g.data.clone(),
+                    now.duration_since(g.ts) < ttl,
+                    g.binary_missing,
+                )
+            })
+        };
+
+        if let Some((data, fresh, binary_missing)) = cached_snapshot {
+            if fresh {
+                return data;
+            }
+            // Stale-while-revalidate: trigger background refresh and return last known good data immediately
+            if data.is_some() {
+                spawn_gpu_refresh(Arc::clone(&self.cache), Arc::clone(&self.gpu_refreshing));
+                return data;
+            }
+            if binary_missing {
+                spawn_gpu_refresh(Arc::clone(&self.cache), Arc::clone(&self.gpu_refreshing));
+                return None;
+            }
+        }
+
+        // Startup / cold cache: if pre-warm thread is already running, wait briefly for it
+        if self.gpu_refreshing.load(Ordering::Acquire) {
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_millis(30));
+                let cache = self.cache.lock();
+                if let Some(ref g) = cache.gpu_cache {
+                    if g.data.is_some() || g.binary_missing || !self.gpu_refreshing.load(Ordering::Acquire) {
+                        return g.data.clone();
+                    }
                 }
             }
         }
 
+        // Still unpopulated: run one synchronous query so first call doesn't return null unnecessarily
         let (data, missing) = query_nvidia_smi();
         {
             let mut cache = self.cache.lock();
+            let keep_prev = cache
+                .gpu_cache
+                .as_ref()
+                .and_then(|g| g.data.clone());
+            let final_data = data.clone().or(if missing { None } else { keep_prev });
             cache.gpu_cache = Some(GpuCache {
                 ts: Instant::now(),
-                data: data.clone(),
+                data: final_data.clone(),
                 binary_missing: missing,
             });
+            return final_data;
         }
-        data
     }
 }
 
@@ -833,8 +880,48 @@ fn sample_network_totals(networks: &Networks) -> (u64, u64, String) {
     (total_rx, total_tx, best_name)
 }
 
+fn spawn_gpu_refresh(cache: Arc<Mutex<TelemetryCache>>, refreshing: Arc<AtomicBool>) {
+    if refreshing
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("deskpulse-gpu-poll".into())
+        .spawn(move || {
+            let (data, missing) = query_nvidia_smi();
+            {
+                let mut guard = cache.lock();
+                let prev_data = guard.gpu_cache.as_ref().and_then(|g| g.data.clone());
+                // Never overwrite a valid cached GPU snapshot with None on a transient failure
+                let final_data = data.or(if missing { None } else { prev_data });
+                guard.gpu_cache = Some(GpuCache {
+                    ts: Instant::now(),
+                    data: final_data,
+                    binary_missing: missing,
+                });
+            }
+            refreshing.store(false, Ordering::Release);
+        });
+}
+
+fn resolve_nvidia_smi_binary() -> &'static str {
+    const CANDIDATES: &[&str] = &[
+        r"C:\Windows\System32\nvidia-smi.exe",
+        r"C:\Program Files\NVIDIA Corporation\NVSMI\nvidia-smi.exe",
+    ];
+    for path in CANDIDATES {
+        if Path::new(path).is_file() {
+            return path;
+        }
+    }
+    "nvidia-smi"
+}
+
 fn query_nvidia_smi() -> (Option<Value>, bool) {
-    let mut cmd = Command::new("nvidia-smi");
+    let bin = resolve_nvidia_smi_binary();
+    let mut cmd = Command::new(bin);
     cmd.args([
         "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,fan.speed",
         "--format=csv,noheader,nounits",
@@ -864,24 +951,31 @@ fn query_nvidia_smi() -> (Option<Value>, bool) {
         return (None, false);
     }
 
-    let load_f = match parts[1].parse::<f64>() {
-        Ok(v) if v.is_finite() => v,
-        _ => return (None, false),
-    };
-    let vram_used_mb = match parts[3].parse::<f64>() {
-        Ok(v) if v.is_finite() => v.max(0.0),
-        _ => return (None, false),
-    };
-    let vram_total_mb = match parts[4].parse::<f64>() {
-        Ok(v) if v.is_finite() => v.max(0.0),
-        _ => return (None, false),
-    };
-
+    let load_opt = parts[1].parse::<f64>().ok().filter(|v| v.is_finite());
     let temp_c = parts[2]
         .parse::<f64>()
         .ok()
         .filter(|v| v.is_finite())
         .map(|v| v.round() as i64);
+    let vram_used_opt = parts[3]
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|v| v.max(0.0));
+    let vram_total_opt = parts[4]
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|v| v.max(0.0));
+
+    // Require at least one valid numeric metric so we never emit a bogus GPU object
+    if load_opt.is_none() && temp_c.is_none() && vram_total_opt.is_none() {
+        return (None, false);
+    }
+
+    let load_f = load_opt.unwrap_or(0.0);
+    let vram_used_mb = vram_used_opt.unwrap_or(0.0);
+    let vram_total_mb = vram_total_opt.unwrap_or(0.0);
     let power_w = parts
         .get(5)
         .and_then(|s| s.parse::<f64>().ok())

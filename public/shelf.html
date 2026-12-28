@@ -897,7 +897,15 @@
     }
 
     function pathToFileUrl(filePath) {
-      const normalized = String(filePath || '').replace(/\\/g, '/');
+      const raw = String(filePath || '').trim();
+      if (!raw) return '';
+      if (/^(https?:|data:|blob:|asset:)/i.test(raw)) return raw;
+      if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
+        try {
+          return window.__TAURI__.core.convertFileSrc(raw);
+        } catch {}
+      }
+      const normalized = raw.replace(/\\/g, '/');
       if (/^[a-zA-Z]:\//.test(normalized)) {
         const drive = normalized.slice(0, 2);
         const rest = normalized.slice(2).split('/').map((seg) => encodeURIComponent(seg)).join('/');
@@ -925,6 +933,7 @@
     function getImagePreviewSrc(item) {
       if (!item || isDirectoryItem(item)) return '';
       if (isImageDataUrl(item.thumbnail)) return item.thumbnail.trim();
+      if (isImageDataUrl(item.imageDataUrl)) return item.imageDataUrl.trim();
       if (isImageDataUrl(item.dataUrl)) return item.dataUrl.trim();
       const rawText = getSnippetText(item);
       if (isImageDataUrl(rawText)) return rawText;
@@ -942,7 +951,7 @@
         return parts[parts.length - 1] || item.path;
       }
       const txt = getSnippetText(item);
-      if (isImageDataUrl(txt)) return 'Zwischenablage-Bild';
+      if (isImageDataUrl(txt) || isImageDataUrl(item.imageDataUrl) || isImageDataUrl(item.dataUrl)) return 'Zwischenablage-Bild';
       if (txt) {
         const firstLine = txt.split(/\r?\n/)[0].trim();
         return firstLine.length > 44 ? `${firstLine.slice(0, 44)}…` : firstLine;
@@ -961,7 +970,7 @@
       if (isDirectoryItem(item)) return 'Ordner';
       const txt = getSnippetText(item);
       if (!item.path) {
-        if (isImageDataUrl(txt) || isImageDataUrl(item.dataUrl)) return 'Bild';
+        if (isImageDataUrl(txt) || isImageDataUrl(item.imageDataUrl) || isImageDataUrl(item.dataUrl)) return 'Bild';
         if (/^https?:\/\/\S+$/i.test(txt)) return 'Link';
         return txt ? `Text · ${txt.length} Z.` : 'Text';
       }
@@ -1296,11 +1305,15 @@
 
     async function addTextOrImage(value, toastLabel) {
       if (!window.deskpulse || typeof window.deskpulse.shelfAddText !== 'function') return false;
+      const str = typeof value === 'string' ? value.trim() : '';
+      if (!str) return false;
       const beforeCount = shelfItems.length;
-      const res = await window.deskpulse.shelfAddText(value);
+      const res = isImageDataUrl(str)
+        ? await window.deskpulse.shelfAddText('Zwischenablage-Bild', str)
+        : await window.deskpulse.shelfAddText(str);
       if (res !== undefined) applyShelfPayload(res);
       else await refreshShelf();
-      if (toastLabel && (value || shelfItems.length > beforeCount)) {
+      if (toastLabel && shelfItems.length > beforeCount) {
         showStatus(toastLabel, 'success');
         return true;
       }
@@ -1514,14 +1527,68 @@
       shelfPanel.classList.remove('drag-over');
     });
 
+    // Tauri v2 native DragDrop (provides real OS file paths where HTML5 File.path is absent)
+    (function setupTauriDragDrop() {
+      const tauri = window.__TAURI__;
+      if (!tauri) return;
+      const handlePathsDrop = async (paths) => {
+        dragCounter = 0;
+        shelfPanel.classList.remove('drag-over');
+        if (isInternalDragActive()) return;
+        const validPaths = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && p.trim());
+        if (validPaths.length && window.deskpulse && typeof window.deskpulse.shelfAddItems === 'function') {
+          const res = await window.deskpulse.shelfAddItems(validPaths);
+          if (res !== undefined) applyShelfPayload(res);
+          showStatus(validPaths.length === 1 ? '1 Datei geparkt' : `${validPaths.length} Elemente geparkt`, 'success');
+        }
+      };
+
+      const webview = tauri.webview && typeof tauri.webview.getCurrentWebview === 'function'
+        ? tauri.webview.getCurrentWebview()
+        : (tauri.webviewWindow && typeof tauri.webviewWindow.getCurrentWebviewWindow === 'function'
+          ? tauri.webviewWindow.getCurrentWebviewWindow()
+          : null);
+
+      if (webview && typeof webview.onDragDropEvent === 'function') {
+        webview.onDragDropEvent((event) => {
+          const p = event && event.payload ? event.payload : null;
+          if (!p) return;
+          if (p.type === 'enter' || p.type === 'over') {
+            if (!isInternalDragActive()) shelfPanel.classList.add('drag-over');
+          } else if (p.type === 'leave') {
+            dragCounter = 0;
+            shelfPanel.classList.remove('drag-over');
+          } else if (p.type === 'drop') {
+            handlePathsDrop(p.paths);
+          }
+        }).catch(() => {});
+      } else if (tauri.event && typeof tauri.event.listen === 'function') {
+        tauri.event.listen('tauri://drag-enter', () => {
+          if (!isInternalDragActive()) shelfPanel.classList.add('drag-over');
+        }).catch(() => {});
+        tauri.event.listen('tauri://drag-leave', () => {
+          dragCounter = 0;
+          shelfPanel.classList.remove('drag-over');
+        }).catch(() => {});
+        tauri.event.listen('tauri://drag-drop', (ev) => {
+          const paths = ev && ev.payload ? (ev.payload.paths || ev.payload) : [];
+          handlePathsDrop(paths);
+        }).catch(() => {});
+      }
+    })();
+
     // dp-panel open/close animations & live subscriptions
+    function replayOpenAnim() {
+      hideContextMenu();
+      dragCounter = 0;
+      shelfPanel.classList.remove('drag-over', 'is-open', 'is-closing');
+      void shelfPanel.offsetWidth;
+      shelfPanel.classList.add('is-open');
+    }
+
     if (window.deskpulse && typeof window.deskpulse.onPanelOpen === 'function') {
       window.deskpulse.onPanelOpen(async () => {
-        hideContextMenu();
-        dragCounter = 0;
-        shelfPanel.classList.remove('drag-over', 'is-open', 'is-closing');
-        void shelfPanel.offsetWidth;
-        shelfPanel.classList.add('is-open');
+        replayOpenAnim();
 
         const [state] = await Promise.all([
           window.deskpulse.getState ? window.deskpulse.getState() : Promise.resolve(null),
@@ -1531,6 +1598,12 @@
           latestState = state;
           applyTheme(state);
         }
+      });
+    }
+
+    if (window.deskpulse && typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        replayOpenAnim();
       });
     }
 
@@ -1566,6 +1639,7 @@
         applyTheme(state);
       }
       renderItems();
+      replayOpenAnim();
     })();
   </script>
 </body>
