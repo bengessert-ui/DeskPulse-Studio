@@ -1481,30 +1481,10 @@ impl AppStore {
                         if path_str.trim().is_empty() {
                             return false;
                         }
-                        let p = Path::new(path_str);
-                        if !p.exists() {
-                            return false;
-                        }
-                        // If it's a .lnk file, verify its local target (if any) wasn't uninstalled
-                        if p.extension()
-                            .and_then(|e| e.to_str())
-                            .map(|e| e.eq_ignore_ascii_case("lnk"))
-                            .unwrap_or(false)
-                        {
-                            if let Some(target) = resolve_lnk_local_target(p) {
-                                // Only prune if target looks like a local drive path and is gone
-                                let bytes = target.as_bytes();
-                                if bytes.len() >= 3
-                                    && bytes[0].is_ascii_alphabetic()
-                                    && bytes[1] == b':'
-                                    && (bytes[2] == b'\\' || bytes[2] == b'/')
-                                    && !Path::new(&target).exists()
-                                {
-                                    return false;
-                                }
-                            }
-                        }
-                        true
+                        // Only prune when the actual file/shortcut on disk was deleted or uninstalled.
+                        // Never prune existing shortcuts by guessing internal .lnk binary targets
+                        // (which breaks on non-ASCII names like `tiptoi® Manager.lnk` or MSI/UWP shortcuts).
+                        Path::new(path_str).exists()
                     });
                     removed += before.saturating_sub(items.len());
                 }
@@ -1922,6 +1902,7 @@ impl AppStore {
                             "iconsFile": icons_val,
                             "cfgFile": p.to_string_lossy().to_string()
                         }));
+                        known_ids.insert(id);
                         known_ids.insert(stem.to_string());
                     }
                 }
@@ -1964,9 +1945,12 @@ impl AppStore {
             .unwrap_or("glass-dark")
             .to_string();
 
-        if !icon_positions.is_null() {
+        let icons_file_val = if !icon_positions.is_null() {
             atomic_write_json(&icons_file, &icon_positions, false)?;
-        }
+            Value::String(icons_file.to_string_lossy().to_string())
+        } else {
+            Value::Null
+        };
 
         let snapshot = json!({
             "id": id,
@@ -1989,7 +1973,7 @@ impl AppStore {
             "fenceCount": fence_count,
             "dockCount": dock_count,
             "themeId": theme_id,
-            "iconsFile": icons_file.to_string_lossy().to_string(),
+            "iconsFile": icons_file_val,
             "cfgFile": cfg_file.to_string_lossy().to_string()
         });
 
@@ -2087,19 +2071,25 @@ impl AppStore {
                     dst.insert("deskPulseActive".to_string(), Value::Bool(true));
                 }
 
+                // Always restore fences array even when empty (e.g. Original Windows backup with fenceCount: 0)
                 if let Some(fences) = snap.get("fences").and_then(Value::as_array) {
-                    if !fences.is_empty() {
-                        guard["fences"] = Value::Array(fences.clone());
-                    }
+                    guard["fences"] = Value::Array(fences.clone());
                 }
                 if let Some(dock) = snap.get("dockItems").and_then(Value::as_array) {
-                    let cur_empty = guard["dockItems"]
-                        .as_array()
-                        .map(|a| a.is_empty())
-                        .unwrap_or(true);
-                    if !dock.is_empty() && cur_empty {
+                    if !dock.is_empty() {
                         guard["dockItems"] = Value::Array(dock.clone());
                     }
+                }
+                if let Some(widgets) = snap.get("widgets").and_then(Value::as_array) {
+                    if !widgets.is_empty() {
+                        guard["widgets"] = Value::Array(widgets.clone());
+                    }
+                }
+                if let Some(rules) = snap.get("fenceRules").and_then(Value::as_array) {
+                    guard["fenceRules"] = Value::Array(rules.clone());
+                }
+                if let Some(shelf) = snap.get("shelfItems").and_then(Value::as_array) {
+                    guard["shelfItems"] = Value::Array(shelf.clone());
                 }
             }
             self.save()?;
@@ -2286,6 +2276,7 @@ fn resolve_fallback_default_backup(list: &[Value]) -> Option<String> {
 /// Pure-Rust MS-SHLLINK (.lnk) local target path parser (zero COM, zero PowerShell, < 0.02 ms).
 /// Returns `Some("C:\\...")` only when the shortcut explicitly encodes a local filesystem base path
 /// (VolumeIDAndLocalBasePath). Returns `None` for UWP/MSI/virtual shortcuts so they are never falsely pruned.
+#[allow(dead_code)]
 fn resolve_lnk_local_target(path: &Path) -> Option<String> {
     let data = fs::read(path).ok()?;
     if data.len() < 76 {
@@ -2363,6 +2354,7 @@ fn resolve_lnk_local_target(path: &Path) -> Option<String> {
     None
 }
 
+#[allow(dead_code)]
 fn read_utf16le_z(slice: &[u8]) -> Option<String> {
     let mut units = Vec::new();
     let mut i = 0;

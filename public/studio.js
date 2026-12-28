@@ -1284,10 +1284,18 @@ function formatRelativeTime(ts) {
 function localFileToMediaUrl(filePath) {
   if (!filePath) return '';
   if (/^(https?:|data:|blob:|asset:)/i.test(filePath)) return filePath;
-  if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
-    try { return window.__TAURI__.core.convertFileSrc(filePath); } catch {}
+  let localPath = filePath;
+  if (/^file:\/\//i.test(filePath)) {
+    try {
+      localPath = decodeURIComponent(filePath.replace(/^file:\/\/\/?/i, ''));
+    } catch {
+      localPath = filePath.replace(/^file:\/\/\/?/i, '');
+    }
   }
-  return 'file:///' + encodeURI(filePath.replace(/\\/g, '/'));
+  if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
+    try { return window.__TAURI__.core.convertFileSrc(localPath); } catch {}
+  }
+  return 'file:///' + encodeURI(localPath.replace(/\\/g, '/'));
 }
 
 function getWallpaperThumbSrc(item) {
@@ -1694,7 +1702,7 @@ function renderWallpaperGallery() {
     acts.className = 'wp-actions';
     const useBtn = document.createElement('button');
     useBtn.className = isCurrent ? 'btn btn-primary' : 'btn';
-    useBtn.textContent = isCurrent ? '✓ Aktiv' : (targetMonObj ? `▶ ${targetMonObj.posLabel}` : '▶ Aktivieren');
+    useBtn.textContent = isCurrent ? '✓ Aktiv' : (targetMonObj ? `▶ ${targetMonObj.posLabel || targetMonObj.label}` : '▶ Aktivieren');
     useBtn.onclick = (e) => {
       e.stopPropagation();
       applyWallpaperAndRefresh(item, wpTargetMonitorId, useBtn);

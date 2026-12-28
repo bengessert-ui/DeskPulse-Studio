@@ -1799,7 +1799,7 @@ pub fn set_path_hidden(path: &str, hidden: bool) -> bool {
         let next = if hidden {
             cur | FILE_ATTRIBUTE_HIDDEN.0
         } else {
-            cur & !FILE_ATTRIBUTE_HIDDEN.0
+            cur & !(FILE_ATTRIBUTE_HIDDEN.0 | windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_SYSTEM.0)
         };
         if next != cur && SetFileAttributesW(PCWSTR(wide.as_ptr()), windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES(next)).is_err() {
             return false;

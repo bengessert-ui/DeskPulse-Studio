@@ -927,6 +927,7 @@
           openPickerForButton(btn, meta.appKey, meta.name, meta.path, true);
         }
       } else if (liveWins.length === 1) {
+        pickerState.open = false;
         pickerState.clickPinned = false;
         window.deskpulse.hideWindowPicker(true);
         const res = await window.deskpulse.toggleAppWindow(liveWins[0].hwnd);
@@ -1057,13 +1058,15 @@
         }
       });
 
-      btn.oncontextmenu = (e) => {
+      btn.oncontextmenu = async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        pickerState.open = false;
+        pickerState.clickPinned = false;
         window.deskpulse.hideWindowPicker(true);
         const m = btn._meta;
         const liveWins = windowsByAppKey.get(m.appKey) || [];
-        window.deskpulse.showDockAppMenu({
+        const info = {
           isPinned: !!m.isPinned,
           itemId: m.itemId || undefined,
           name: m.name,
@@ -1071,7 +1074,11 @@
           pfn: m.pfn || '',
           runningCount: liveWins.length,
           hwnds: liveWins.map((w) => w.hwnd)
-        });
+        };
+        const res = await window.deskpulse.showDockAppMenu(info).catch(() => null);
+        if (!res || !res.nativeMenu) {
+          showInlineDockAppActions(info);
+        }
       };
 
       return btn;
@@ -1212,15 +1219,88 @@
       renderApps();
     }
 
-    document.getElementById('unpinYes').onclick = async () => {
-      if (pendingUnpinId) await window.deskpulse.removeDockItem(pendingUnpinId);
+    let inlineBarTimer = null;
+    function closeInlineBar() {
+      if (inlineBarTimer) { clearTimeout(inlineBarTimer); inlineBarTimer = null; }
       pendingUnpinId = null;
       unpinToast.classList.remove('open');
-    };
-    document.getElementById('unpinNo').onclick = () => {
-      pendingUnpinId = null;
-      unpinToast.classList.remove('open');
-    };
+    }
+
+    function openInlineBar(labelText, buttons) {
+      if (inlineBarTimer) clearTimeout(inlineBarTimer);
+      unpinToast.innerHTML = '';
+      const lbl = document.createElement('span');
+      lbl.textContent = labelText;
+      lbl.style.cssText = 'font-weight:700; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+      unpinToast.appendChild(lbl);
+      for (const b of buttons) {
+        const btn = document.createElement('button');
+        btn.className = b.cls || 'unpin-no';
+        btn.textContent = b.label;
+        btn.onclick = async (ev) => {
+          ev.stopPropagation();
+          closeInlineBar();
+          if (typeof b.onClick === 'function') await b.onClick();
+        };
+        unpinToast.appendChild(btn);
+      }
+      const cancel = document.createElement('button');
+      cancel.className = 'unpin-no';
+      cancel.textContent = '✕';
+      cancel.title = 'Schließen';
+      cancel.onclick = (ev) => { ev.stopPropagation(); closeInlineBar(); };
+      unpinToast.appendChild(cancel);
+      unpinToast.classList.add('open');
+      inlineBarTimer = setTimeout(closeInlineBar, 7000);
+    }
+
+    function showInlineDockAppActions(info) {
+      const actions = [];
+      if (info.path) {
+        actions.push({
+          label: info.runningCount > 0 ? 'Neues Fenster' : 'Öffnen',
+          onClick: () => window.deskpulse.openPath(info.path)
+        });
+      }
+      if (info.isPinned && info.itemId) {
+        actions.push({
+          label: 'Lösen',
+          cls: 'unpin-yes',
+          onClick: () => window.deskpulse.removeDockItem(info.itemId)
+        });
+      } else if (info.path) {
+        actions.push({
+          label: 'Anpinnen',
+          onClick: () => window.deskpulse.addDockItems([info.path])
+        });
+      }
+      if (info.hwnds && info.hwnds.length > 0) {
+        actions.push({
+          label: info.hwnds.length > 1 ? `Alle schließen (${info.hwnds.length})` : 'Schließen',
+          cls: 'unpin-yes',
+          onClick: async () => {
+            for (const h of info.hwnds) await window.deskpulse.closeAppWindow(h);
+            setTimeout(pollRunningApps, 250);
+          }
+        });
+      }
+      openInlineBar(info.name || 'App', actions);
+    }
+
+    function showInlineTaskbarActions() {
+      openInlineBar('Taskleiste', [
+        { label: 'Task-Manager', onClick: () => window.deskpulse.systemAction('task-manager') },
+        { label: 'Studio', onClick: () => window.deskpulse.openStudio('dock') },
+        { label: 'Kontrollfeld', onClick: () => window.deskpulse.toggleControlCenter() },
+        { label: 'App anpinnen', onClick: () => window.deskpulse.pickDockApp() }
+      ]);
+    }
+
+    document.addEventListener('click', (e) => {
+      if (unpinToast.classList.contains('open') && !e.target.closest('#unpinToast')) {
+        closeInlineBar();
+      }
+    });
 
     function updateClock() {
       const now = new Date();
@@ -1385,11 +1465,13 @@
           btnTrayMic.title = st.micActive ? `Mikrofon aktiv (${st.micApp})` : 'Mikrofon nicht aktiv (Klick: Einstellungen)';
         }
         if (btnTrayNet) {
-          if (!st.netConnected) {
+          const isConnected = st.netConnected !== undefined ? !!st.netConnected : (st.wifi !== false);
+          const netType = st.netType || (st.wifi ? 'wifi' : 'ethernet');
+          if (!isConnected) {
             btnTrayNet.innerHTML = SVG_NET_OFF;
             btnTrayNet.title = 'Kein Internetzugriff';
             btnTrayNet.style.opacity = '0.55';
-          } else if (st.netType === 'wifi') {
+          } else if (netType === 'wifi') {
             btnTrayNet.innerHTML = SVG_NET_WIFI;
             btnTrayNet.title = 'Verbunden (WLAN)';
             btnTrayNet.style.opacity = '1';
@@ -1429,10 +1511,13 @@
     document.getElementById('btnShowDesktop').onclick = () => window.deskpulse.systemAction('show-desktop');
 
     // Empty taskbar right-click menu
-    dockPill.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('.tb-app-btn, #btnWinStart, #btnControlCenter')) return;
+    dockPill.addEventListener('contextmenu', async (e) => {
+      if (e.target.closest('.tb-app-btn, #btnWinStart, #btnControlCenter, #unpinToast')) return;
       e.preventDefault();
-      window.deskpulse.showTaskbarMenu();
+      const res = await window.deskpulse.showTaskbarMenu().catch(() => null);
+      if (!res || !res.nativeMenu) {
+        showInlineTaskbarActions();
+      }
     });
 
     document.querySelectorAll('[data-media]').forEach((btn) => {
@@ -1452,10 +1537,21 @@
       if (paths.length) await window.deskpulse.addDockItems(paths);
     });
 
-    window.deskpulse.onForegroundChanged((hwnd) => {
-      currentForegroundHwnd = Number(hwnd) || 0;
+    window.deskpulse.onForegroundChanged((payload) => {
+      const h = (payload && typeof payload === 'object') ? payload.hwnd : payload;
+      currentForegroundHwnd = Number(h) || 0;
       updateActiveHighlights();
     });
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        if (document.documentElement.getAttribute('data-anim-open') === 'off' || document.documentElement.getAttribute('data-anim') === 'off') return;
+        dockPill.classList.remove('dp-replay-in');
+        void dockPill.offsetWidth;
+        dockPill.classList.add('dp-replay-in');
+        dockPill.addEventListener('animationend', () => dockPill.classList.remove('dp-replay-in'), { once: true });
+      });
+    }
 
     window.deskpulse.onWindowPickerState((st) => {
       pickerState.open = !!(st && st.open);

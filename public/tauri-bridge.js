@@ -26,15 +26,33 @@
     } catch {}
   };
 
+  const getCurrentTauriWindow = () => {
+    try {
+      if (tauri.window && typeof tauri.window.getCurrentWindow === 'function') {
+        return tauri.window.getCurrentWindow();
+      }
+      if (tauri.webviewWindow && typeof tauri.webviewWindow.getCurrentWebviewWindow === 'function') {
+        return tauri.webviewWindow.getCurrentWebviewWindow();
+      }
+    } catch {}
+    return null;
+  };
+
   const listen = (eventName, callback, passPayload = true) => {
-    if (typeof callback !== 'function' || !eventApi || typeof eventApi.listen !== 'function') {
+    const curWin = getCurrentTauriWindow();
+    const listenerFn =
+      curWin && typeof curWin.listen === 'function'
+        ? (ev, cb) => curWin.listen(ev, cb)
+        : eventApi && typeof eventApi.listen === 'function'
+          ? (ev, cb) => eventApi.listen(ev, cb)
+          : null;
+    if (typeof callback !== 'function' || !listenerFn) {
       return () => {};
     }
     let unlistenFn = null;
     let disposed = false;
 
-    eventApi
-      .listen(eventName, (ev) => {
+    listenerFn(eventName, (ev) => {
         if (disposed) return;
         try {
           if (passPayload) {
@@ -66,24 +84,7 @@
     };
   };
 
-  // Track native dropped file paths from Tauri's drag-drop event for getPathForFile fallback
   const recentDroppedPathsByName = new Map();
-  if (eventApi && typeof eventApi.listen === 'function') {
-    eventApi
-      .listen('tauri://drag-drop', (ev) => {
-        const paths = ev && ev.payload && Array.isArray(ev.payload.paths) ? ev.payload.paths : [];
-        if (paths.length > 0) {
-          recentDroppedPathsByName.clear();
-          for (const p of paths) {
-            if (typeof p === 'string' && p.length > 0) {
-              const base = p.replace(/\\/g, '/').split('/').pop();
-              if (base) recentDroppedPathsByName.set(base, p);
-            }
-          }
-        }
-      })
-      .catch(() => {});
-  }
 
   const deskpulseBridge = {
     getState: () => invoke('state:get'),
@@ -327,8 +328,14 @@
   const INTERACTIVE_TAGS = new Set(['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'A', 'LABEL']);
   const isDragRegionTarget = (target) => {
     let el = target instanceof Element ? target : target && target.parentElement;
+    if (!el) return false;
+    // Never drag locked fences/widgets, explicit no-drag zones, or resize handles
+    if (el.closest('.locked, [data-locked="true"], .no-drag, .resize-handle')) return false;
     while (el && el !== document.documentElement) {
       if (INTERACTIVE_TAGS.has(el.tagName) || el.isContentEditable) return false;
+      if (el.classList && (el.classList.contains('locked') || el.classList.contains('resize-handle'))) {
+        return false;
+      }
       const style = window.getComputedStyle(el);
       const region = (style.getPropertyValue('-webkit-app-region') || style.getPropertyValue('app-region') || '').trim();
       if (region === 'no-drag') return false;
@@ -338,30 +345,18 @@
     return false;
   };
 
-  const getCurrentTauriWindow = () => {
-    try {
-      if (tauri.window && typeof tauri.window.getCurrentWindow === 'function') {
-        return tauri.window.getCurrentWindow();
-      }
-      if (tauri.webviewWindow && typeof tauri.webviewWindow.getCurrentWebviewWindow === 'function') {
-        return tauri.webviewWindow.getCurrentWebviewWindow();
-      }
-    } catch {}
-    return null;
-  };
-
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.defaultPrevented) return;
     if (!isDragRegionTarget(e.target)) return;
     const win = getCurrentTauriWindow();
     if (!win) return;
-    if (e.detail === 2 && typeof win.toggleMaximize === 'function') {
+    if (e.detail >= 2) {
       // Only maximize studio titlebar on double-click; fences/widgets handle their own dblclick
       const titlebar = e.target instanceof Element ? e.target.closest('.titlebar') : null;
-      if (titlebar) {
+      if (titlebar && e.detail === 2 && typeof win.toggleMaximize === 'function') {
         win.toggleMaximize().catch(() => {});
-        return;
       }
+      return;
     }
     if (typeof win.startDragging === 'function') {
       win.startDragging().catch(() => {});

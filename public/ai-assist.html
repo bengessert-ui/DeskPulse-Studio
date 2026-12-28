@@ -574,8 +574,9 @@
       ];
       try {
         if (window.deskpulse && typeof window.deskpulse.aiTtsVoices === 'function') {
-          const list = await window.deskpulse.aiTtsVoices();
-          if (Array.isArray(list) && list.length) voices = list;
+          const res = await window.deskpulse.aiTtsVoices();
+          const list = Array.isArray(res) ? res : (res && Array.isArray(res.voices) ? res.voices : []);
+          if (list.length) voices = list;
         }
       } catch {}
       selAssistVoice.innerHTML = '';
@@ -610,12 +611,18 @@
       btnCallVision.textContent = visionEnabled ? '👁️ Screen-Vision: AN' : '👁️ Screen-Vision: AUS';
     }
 
+    function isLightSurface(rgbStr) {
+      const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+      if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+      return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+    }
+
     function applyTheme(state) {
       if (!state || !state.settings) return;
       const s = state.settings;
       const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
       const root = document.documentElement;
-      root.setAttribute('data-theme-mode', theme.mode === 'light' ? 'light' : 'dark');
+      root.setAttribute('data-theme-mode', (theme.mode === 'light' || isLightSurface(theme.surfaceBg)) ? 'light' : 'dark');
       root.setAttribute('data-dock-pos', s.dockPosition || 'bottom');
       root.setAttribute('data-anim', s.animationStyle || 'fluid');
       root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
@@ -815,6 +822,65 @@
       return div;
     }
 
+    async function executeAiAction(action) {
+      if (!action || typeof action !== 'object' || !action.type) return;
+      const dp = window.deskpulse;
+      if (!dp) return;
+      try {
+        switch (action.type) {
+          case 'classify-desktop':
+            if (dp.openStudio) dp.openStudio('smart-sync');
+            break;
+          case 'toggle-fences':
+            if (dp.toggleFencesVisible) await dp.toggleFencesVisible();
+            break;
+          case 'draw-fence':
+            if (dp.startDrawFence) await dp.startDrawFence();
+            break;
+          case 'toggle-gaming-mode': {
+            const st = await dp.getState();
+            const cur = !!(st && st.settings && st.settings.gamingMode);
+            if (dp.updateSettings) await dp.updateSettings({ gamingMode: !cur });
+            break;
+          }
+          case 'sync-wallpaper-accent':
+            if (dp.autoThemeExtractNow) await dp.autoThemeExtractNow();
+            break;
+          case 'apply-theme': {
+            const tid = action.themeId || (typeof action.value === 'string' ? action.value : '');
+            if (tid && dp.applyTheme) await dp.applyTheme(tid);
+            break;
+          }
+          case 'system-action': {
+            const sysId = action.id || (typeof action.value === 'string' ? action.value : '');
+            if (sysId && dp.systemAction) await dp.systemAction(sysId);
+            break;
+          }
+          case 'open-control-center':
+            if (dp.toggleControlCenter) await dp.toggleControlCenter();
+            break;
+          case 'open-spotlight':
+            if (dp.toggleSpotlight) await dp.toggleSpotlight();
+            break;
+          case 'set-volume': {
+            const v = Number(action.value);
+            if (Number.isFinite(v) && dp.setMasterVolume) await dp.setMasterVolume(Math.max(0, Math.min(100, Math.round(v))));
+            break;
+          }
+          case 'media-key':
+            if (action.value && dp.mediaKey) await dp.mediaKey(String(action.value));
+            break;
+          case 'open-url':
+            if (action.value && dp.openExternalUrl) await dp.openExternalUrl(String(action.value));
+            break;
+          case 'open-path':
+          case 'open-app':
+            if (action.value && dp.openPath) await dp.openPath(String(action.value));
+            break;
+        }
+      } catch {}
+    }
+
     async function sendPrompt(rawText, forceVision = false) {
       const text = String(rawText !== undefined ? rawText : promptInput.value).trim();
       if (!text || busy) return;
@@ -841,6 +907,7 @@
         thinking.querySelector('.msg-meta').textContent = modeTag;
         thinking.lastChild.textContent = answer;
         succeeded = true;
+        if (res && res.action) executeAiAction(res.action);
       } catch (e) {
         answer = 'Fehler: ' + (e && e.message ? e.message : 'Unbekannt');
         thinking.lastChild.textContent = answer;
@@ -932,6 +999,7 @@
 
       if (transcript) pushChatHistory('user', transcript);
       pushChatHistory('assistant', answer);
+      if (res && res.action) executeAiAction(res.action);
 
       if (liveCallActive) {
         setCallVisual('speaking', '🔊 KI spricht…');
@@ -1170,13 +1238,22 @@
       releaseMicResources();
       if (liveCallActive) notifyCallState(false);
     });
-    window.deskpulse.onStateChanged(applyTheme);
-    window.deskpulse.onPanelOpen(() => {
+    function playOpenAnimation() {
       panel.classList.remove('is-closing', 'is-open');
       void panel.offsetWidth;
       panel.classList.add('is-open');
+    }
+
+    window.deskpulse.onStateChanged(applyTheme);
+    window.deskpulse.onPanelOpen(() => {
+      playOpenAnimation();
       setTimeout(() => promptInput.focus(), 60);
     });
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        playOpenAnimation();
+      });
+    }
     window.deskpulse.onPanelClose(() => {
       if (!liveCallActive) {
         stopCurrentSpeech();
@@ -1184,7 +1261,11 @@
       panel.classList.remove('is-open');
       panel.classList.add('is-closing');
     });
-    loadAssistVoices().then(() => window.deskpulse.getState().then(applyTheme));
+    loadAssistVoices().then(() => window.deskpulse.getState().then((st) => {
+      applyTheme(st);
+      playOpenAnimation();
+      setTimeout(() => promptInput.focus(), 60);
+    }));
   </script>
 </body>
 </html>

@@ -324,6 +324,7 @@
           if (e.target.closest('.win-card-close')) return;
           pickerCard.classList.remove('is-open');
           await window.deskpulse.focusAppWindow(w.hwnd);
+          window.deskpulse.hideWindowPicker(true);
         });
         card.addEventListener('auxclick', (e) => {
           if (e.button === 1) {
@@ -363,21 +364,34 @@
     window.deskpulse.onWindowPickerData(renderPicker);
 
     window.deskpulse.onWindowPickerThumbnails((msg) => {
-      if (!msg || msg.seq !== currentSeq || !msg.thumbs) return;
-      for (const [hwnd, dataUrl] of Object.entries(msg.thumbs)) {
+      if (!msg || typeof msg !== 'object') return;
+      // Support both wrapped `{ seq, thumbs }` and flat `{ "<hwnd>": "data:image/..." }` from Rust
+      if (msg.seq !== undefined && msg.seq !== currentSeq) return;
+      const thumbs = (msg.thumbs && typeof msg.thumbs === 'object') ? msg.thumbs : msg;
+      for (const [hwnd, dataUrl] of Object.entries(thumbs)) {
+        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) continue;
         const img = thumbStrip.querySelector(`img[data-thumb-for="${hwnd}"]`);
-        if (img && dataUrl) {
+        if (img) {
           img.onload = () => img.classList.add('loaded');
           img.src = dataUrl;
         }
       }
       thumbStrip.querySelectorAll('.win-thumb-img:not(.loaded)').forEach((img) => {
-        if (!msg.thumbs[img.dataset.thumbFor]) {
+        if (!thumbs[img.dataset.thumbFor]) {
           const span = img.nextElementSibling && img.nextElementSibling.querySelector('span');
           if (span) span.textContent = 'Minimiert';
         }
       });
     });
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        if (!pickerCard.classList.contains('is-open')) return;
+        pickerCard.classList.remove('is-open', 'is-closing');
+        void pickerCard.offsetWidth;
+        pickerCard.classList.add('is-open');
+      });
+    }
 
     window.deskpulse.onPanelClose(() => {
       pickerCard.classList.remove('is-open');

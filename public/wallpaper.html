@@ -216,13 +216,21 @@
 
       function filePathToUrl(filePath) {
         if (!filePath || typeof filePath !== 'string') return '';
-        if (/^(https?:|file:|data:|blob:|asset:)/i.test(filePath)) return filePath;
+        if (/^(https?:|data:|blob:|asset:)/i.test(filePath)) return filePath;
+        let localPath = filePath;
+        if (/^file:\/\//i.test(filePath)) {
+          try {
+            localPath = decodeURIComponent(filePath.replace(/^file:\/\/\/?/i, ''));
+          } catch {
+            localPath = filePath.replace(/^file:\/\/\/?/i, '');
+          }
+        }
         if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
           try {
-            return window.__TAURI__.core.convertFileSrc(filePath);
+            return window.__TAURI__.core.convertFileSrc(localPath);
           } catch {}
         }
-        const normalized = filePath.replace(/\\/g, '/');
+        const normalized = localPath.replace(/\\/g, '/');
         const encoded = normalized
           .split('/')
           .map((seg, idx) => (idx === 0 && /^[a-zA-Z]:$/.test(seg) ? seg : encodeURIComponent(seg)))
@@ -2679,8 +2687,11 @@
       // ---------------------------------------------------------------------------
       // Configuration Applier (window.deskpulse.onWallpaperConfig)
       // ---------------------------------------------------------------------------
+      const MY_MONITOR_ID = new URLSearchParams(window.location.search).get('monitor') || '';
+
       function applyWallpaperConfig(cfg) {
         if (!cfg || typeof cfg !== 'object') return;
+        if (MY_MONITOR_ID && cfg.monitorId && cfg.monitorId !== 'all' && cfg.monitorId !== MY_MONITOR_ID) return;
 
         if (typeof cfg.accentColor === 'string' && cfg.accentColor.trim()) {
           state.accentColor = cfg.accentColor.trim();
@@ -2830,6 +2841,7 @@
         if (s.accentColor) patch.accentColor = s.accentColor;
         if (typeof s.liveWallpaperDim === 'number') patch.dimOpacity = s.liveWallpaperDim;
         if (typeof s.audioVisualizerEnabled === 'boolean') patch.visualizerEnabled = s.audioVisualizerEnabled;
+        else if (typeof s.liveWallpaperAudioReactive === 'boolean') patch.visualizerEnabled = s.liveWallpaperAudioReactive;
         if (typeof s.audioVisualizerStyle === 'string') patch.visualizerStyle = s.audioVisualizerStyle;
         if (typeof s.audioVisualizerPosition === 'string') patch.visualizerPosition = s.audioVisualizerPosition;
         if (typeof s.audioVisualizerHeight === 'number') patch.visualizerHeight = s.audioVisualizerHeight;
@@ -2842,7 +2854,9 @@
         if (typeof s.audioVisualizerGlow === 'number') patch.visualizerGlow = s.audioVisualizerGlow;
         if (typeof s.audioVisualizerMirror === 'boolean') patch.visualizerMirror = s.audioVisualizerMirror;
 
-        if (s.wallpaper && typeof s.wallpaper === 'object') {
+        // Per-monitor wallpaper media is pushed strictly via monitor-scoped wallpaper:config;
+        // never overwrite another monitor's active media from global appState.
+        if (!MY_MONITOR_ID && s.wallpaper && typeof s.wallpaper === 'object') {
           applyWallpaperConfig({ ...patch, ...s.wallpaper });
         } else if (Object.keys(patch).length > 0) {
           applyWallpaperConfig(patch);

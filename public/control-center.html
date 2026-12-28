@@ -1004,10 +1004,13 @@
         if (st) updateAudioUI(st.volume, st.muted);
       }).catch(() => {});
       window.deskpulse.getBrightness().then((b) => {
-        if (b !== null && b !== undefined) {
+        const val = (b && typeof b === 'object') ? (b.supported ? b.brightness : null) : b;
+        if (typeof val === 'number' && Number.isFinite(val)) {
           brightRow.style.display = 'flex';
-          brightSlider.value = b;
-          brightVal.textContent = `${b}%`;
+          brightSlider.value = val;
+          brightVal.textContent = `${Math.round(val)}%`;
+        } else {
+          brightRow.style.display = 'none';
         }
       }).catch(() => {});
     }
@@ -1325,12 +1328,15 @@
       };
     }
 
-    // Zero-flicker lifecycle + poll stats ONLY while open!
-    window.deskpulse.onPanelOpen(() => {
-      isPanelOpen = true;
+    function playOpenAnimation() {
       ccPanel.classList.remove('is-open', 'is-closing');
       void ccPanel.offsetWidth;
       ccPanel.classList.add('is-open');
+    }
+
+    function openControlCenterPanel() {
+      isPanelOpen = true;
+      playOpenAnimation();
       syncHardwareSliders();
       refreshStats();
       if (devicesDrawerOpen || mixerDrawerOpen) {
@@ -1338,7 +1344,16 @@
       }
       if (statsInterval) clearInterval(statsInterval);
       statsInterval = setInterval(refreshStats, 2000);
-    });
+    }
+
+    // Zero-flicker lifecycle + poll stats ONLY while open!
+    window.deskpulse.onPanelOpen(openControlCenterPanel);
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        playOpenAnimation();
+      });
+    }
 
     window.deskpulse.onPanelClose(() => {
       isPanelOpen = false;
@@ -1381,7 +1396,10 @@
 
     btnCcMute.innerHTML = SVG_VOL_HIGH;
     window.deskpulse.onStateChanged(render);
-    window.deskpulse.getState().then(render);
+    window.deskpulse.getState().then((st) => {
+      render(st);
+      openControlCenterPanel();
+    });
     window.deskpulse.onMediaChanged(updateCcMedia);
     window.deskpulse.getMediaInfo().then(updateCcMedia);
   </script>

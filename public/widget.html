@@ -91,6 +91,7 @@
 
     .widget-shell.locked .widget-header {
       -webkit-app-region: no-drag;
+      cursor: default;
     }
 
     .widget-title-wrap {
@@ -2579,7 +2580,7 @@
         const meta = document.createElement('div');
         meta.className = 'clip-meta';
         if (isCopied) meta.innerHTML = `<span class="clip-copied-tag">Kopiert ✓</span>`;
-        else meta.textContent = `${formatClipTime(item.ts)} · ${item.text.length} Zeichen`;
+        else meta.textContent = `${formatClipTime(item.ts || item.timestamp)} · ${item.text.length} Zeichen`;
         main.append(txt, meta);
 
         const acts = document.createElement('div');
@@ -3028,7 +3029,12 @@
             applyBtn.disabled = true;
             applyBtn.textContent = 'Sortiere…';
             try {
-              const res = await window.deskpulse.aiApplySortPlan(suggestions);
+              const normalizedSuggestions = suggestions.map((s) => ({
+                ...s,
+                path: s.path || (s.item && s.item.path) || '',
+                name: s.name || (s.item && s.item.name) || ''
+              }));
+              const res = await window.deskpulse.aiApplySortPlan(normalizedSuggestions);
               aiSortAppliedCount = (res && typeof res.moved === 'number') ? res.moved : suggestions.length;
               aiSortPlan = null;
               renderAiStage();
@@ -3205,6 +3211,51 @@
       renderAiStage();
       try {
         const res = await window.deskpulse.aiVoiceListen();
+        if (res && res.useWebAudio) {
+          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (SpeechRec) {
+            const spoken = await new Promise((resolve) => {
+              try {
+                const rec = new SpeechRec();
+                rec.lang = 'de-DE';
+                rec.interimResults = false;
+                rec.maxAlternatives = 1;
+                let finished = false;
+                const done = (val) => { if (!finished) { finished = true; resolve(val); } };
+                rec.onresult = (ev) => {
+                  const t = ev && ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+                  done({ ok: !!t.trim(), text: t.trim() });
+                };
+                rec.onerror = () => done({ ok: false, error: 'Spracherkennung im Widget nicht verfügbar – nutze AI-Assist (Alt+A).' });
+                rec.onend = () => done({ ok: false, error: 'Keine Sprache erkannt – bitte etwas lauter sprechen.' });
+                rec.start();
+              } catch {
+                resolve({ ok: false, error: 'Spracherkennung im Widget nicht verfügbar – nutze AI-Assist (Alt+A).' });
+              }
+            });
+            aiVoiceListening = false;
+            if (spoken && spoken.ok && spoken.text) {
+              aiTtsEnabled = true;
+              const inp = document.getElementById('aiPrompt');
+              if (inp) inp.value = spoken.text;
+              updateAiVoiceControls();
+              if (/desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop|desktop\s+aufr[äa]umen/i.test(spoken.text)) {
+                if (inp) inp.value = '';
+                await runAiDesktopSort(true);
+              } else {
+                await askAiPrompt(spoken.text, { speakResponse: true });
+              }
+            } else {
+              aiVoiceError = (spoken && spoken.error) || 'Keine Sprache erkannt.';
+              renderAiStage();
+            }
+          } else {
+            aiVoiceListening = false;
+            aiVoiceError = 'Spracheingabe über AI-Assist (Alt+A) verfügbar.';
+            renderAiStage();
+          }
+          return;
+        }
         aiVoiceListening = false;
         if (res && res.ok && res.text && String(res.text).trim()) {
           const spoken = String(res.text).trim();
@@ -3486,8 +3537,12 @@
         shareBtn.onclick = async () => {
           try {
             const res = await window.deskpulse.phoneSyncPickShareFile();
-            if (res && res.ok) {
-              if (res.status) phoneSyncStatus = res.status;
+            if (res && (res.ok || res.Ok)) {
+              if (res.status) {
+                phoneSyncStatus = res.status;
+              } else {
+                try { phoneSyncStatus = await window.deskpulse.phoneSyncGetStatus(); } catch {}
+              }
               flashPhoneFeedback('file', 'Geteilt ✓');
             }
           } catch {}
@@ -3543,6 +3598,9 @@
 
     function toMediaFileUrl(filePath, hashSuffix = '') {
       if (!filePath) return '';
+      if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.convertFileSrc === 'function') {
+        return window.__TAURI__.core.convertFileSrc(String(filePath)) + hashSuffix;
+      }
       const normalized = String(filePath).replace(/\\/g, '/');
       return 'file:///' + encodeURI(normalized).replace(/#/g, '%23').replace(/\?/g, '%3F') + hashSuffix;
     }
@@ -3957,7 +4015,11 @@
 
     btnLock.onclick = () => {
       if (!currentWidget) return;
-      window.deskpulse.updateWidget(widgetId, { locked: !currentWidget.locked });
+      if (currentState && currentState.settings && currentState.settings.fencesLocked && !currentWidget.locked) {
+        window.deskpulse.updateSettings({ fencesLocked: false });
+      } else {
+        window.deskpulse.updateWidget(widgetId, { locked: !currentWidget.locked });
+      }
     };
 
     btnClose.onclick = () => {

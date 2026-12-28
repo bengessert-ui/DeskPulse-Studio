@@ -795,7 +795,7 @@
       for (const item of filteredItems) {
         const card = document.createElement('div');
         card.className = 'fence-item';
-        card.draggable = true;
+        card.draggable = false;
         card.title = `${item.name}\n${item.path}`;
 
         const img = document.createElement('img');
@@ -811,7 +811,6 @@
         card.appendChild(img);
         card.appendChild(label);
 
-        card.draggable = false;
         card.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 || !item.path) return;
           if (currentFence && currentFence.portalPath) return;
@@ -1283,6 +1282,8 @@
       e.preventDefault();
       dragCounter = 0;
       shellEl.classList.remove('drag-over');
+      // In Tauri v2, per-window Rust WindowEvent::DragDrop handles drops strictly for this exact fence!
+      if (window.__TAURI__) return;
       if (currentFence && currentFence.portalPath) {
         showPortalHint(2400);
         return;
@@ -1294,27 +1295,25 @@
       }
     });
 
-    // Native Tauri v2 Drag & Drop support (receives exact absolute file paths from Windows Explorer/Desktop)
-    if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.listen === 'function') {
-      window.__TAURI__.event.listen('tauri://drag-enter', () => {
-        if (currentFence && currentFence.portalPath) showPortalHint(0);
-        else shellEl.classList.add('drag-over');
-      }).catch(() => {});
-      window.__TAURI__.event.listen('tauri://drag-leave', () => {
-        shellEl.classList.remove('drag-over');
-        if (currentFence && currentFence.portalPath) hidePortalHint();
-      }).catch(() => {});
-      window.__TAURI__.event.listen('tauri://drag-drop', async (ev) => {
-        shellEl.classList.remove('drag-over');
-        if (currentFence && currentFence.portalPath) {
-          showPortalHint(2400);
-          return;
+    // Window-targeted drag hover glow from Rust WindowEvent::DragDrop (NEVER global!)
+    if (window.__TAURI__ && window.__TAURI__.window && typeof window.__TAURI__.window.getCurrentWindow === 'function') {
+      try {
+        const curWin = window.__TAURI__.window.getCurrentWindow();
+        if (curWin && typeof curWin.listen === 'function') {
+          curWin.listen('fence:drag-hover', (ev) => {
+            const over = !!(ev && ev.payload);
+            if (currentFence && currentFence.portalPath) {
+              if (over) showPortalHint(0);
+              else hidePortalHint();
+            } else {
+              shellEl.classList.toggle('drag-over', over);
+              if (over && currentFence && currentFence.rollUp && !currentFence.collapsed) {
+                setRollUpExpanded(true);
+              }
+            }
+          }).catch(() => {});
         }
-        const paths = ev && ev.payload && Array.isArray(ev.payload.paths) ? ev.payload.paths : [];
-        if (paths.length) {
-          await window.deskpulse.addItemsToFence(fenceId, paths);
-        }
-      }).catch(() => {});
+      } catch {}
     }
 
     window.deskpulse.onPanelOpen(() => {

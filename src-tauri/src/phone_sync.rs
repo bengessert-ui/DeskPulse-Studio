@@ -50,8 +50,8 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.0.0";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.0.0";
+pub const DESKTOP_VERSION: &str = "3.0.2";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.0.2";
 pub const MOBILE_APP_VERSION_CODE: u32 = 6;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
@@ -3139,7 +3139,7 @@ async fn route_screen_stream(
         );
     }
 
-    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(2);
+    let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(1);
     let task_inner = inner.clone();
     let frame_interval = Duration::from_millis(1000 / fps.max(1));
 
@@ -3157,6 +3157,10 @@ async fn route_screen_stream(
                     quality: Some(quality),
                 }) => res,
             };
+
+            if tx.is_closed() {
+                break;
+            }
 
             if let Some(jpg) = frame_opt {
                 if !jpg.is_empty() {
@@ -3182,7 +3186,7 @@ async fn route_screen_stream(
             let elapsed = t0.elapsed();
             let wait = frame_interval
                 .saturating_sub(elapsed)
-                .max(Duration::from_millis(15));
+                .max(Duration::from_millis(8));
             tokio::select! {
                 _ = &mut cancel_rx => break,
                 _ = tokio::time::sleep(wait) => {}
@@ -3615,15 +3619,30 @@ async fn route_deskpulse_toggle(
         return r;
     }
     let body = parse_json_or_empty(&body_bytes);
-    let key = body
+    let raw_key = body
         .get("key")
         .and_then(|v| v.as_str())
         .unwrap_or("")
+        .trim()
         .to_string();
-    let res = inner.callbacks.on_deskpulse_toggle(key.clone()).await;
+    let mapped_key = match raw_key.as_str() {
+        "clean" => "fencesVisible".to_string(),
+        "wallpaper" => "liveWallpaperEnabled".to_string(),
+        "visualizer" => "audioVisualizerEnabled".to_string(),
+        _ => raw_key.clone(),
+    };
+    let res = if mapped_key == "screenshot" {
+        inner.callbacks.on_quick_action("screenshot".to_string());
+        json!({ "ok": true, "key": "screenshot" })
+    } else {
+        inner.callbacks.on_deskpulse_toggle(mapped_key.clone()).await
+    };
+    if res.get("ok").and_then(|v| v.as_bool()) == Some(false) {
+        return json_response(StatusCode::BAD_REQUEST, res);
+    }
     inner.record_event(
         "remote",
-        format!("Deck-Aktion: {key}"),
+        format!("Deck-Aktion: {raw_key}"),
         normalize_client_ip(Some(peer)),
     );
     json_response(StatusCode::OK, merge_ok(res))
@@ -4728,7 +4747,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 2.4.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.2 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -5151,11 +5170,14 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       }
       const st = d.states || {};
       const setOn = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('on', !!on); };
-      setOn('dt-clean', !st.fencesVisible);
-      setOn('dt-gaming', st.gamingMode);
-      setOn('dt-wallpaper', st.liveWallpaperEnabled);
-      setOn('dt-visualizer', st.audioVisualizerEnabled);
-      sleepEndsAt = st.sleepTimerEndsAt || null;
+      const fencesVis = typeof st.fencesVisible === 'boolean' ? st.fencesVisible : (typeof st.fences === 'boolean' ? st.fences : true);
+      const wpOn = typeof st.liveWallpaperEnabled === 'boolean' ? st.liveWallpaperEnabled : !!st.liveWallpaper;
+      const vizOn = typeof st.audioVisualizerEnabled === 'boolean' ? st.audioVisualizerEnabled : !!st.audioReactive;
+      setOn('dt-clean', !fencesVis);
+      setOn('dt-gaming', !!st.gamingMode);
+      setOn('dt-wallpaper', wpOn);
+      setOn('dt-visualizer', vizOn);
+      sleepEndsAt = st.sleepTimerEndsAt || st.targetMs || null;
       updateSleepBadge();
     } catch {}
   }
@@ -5225,7 +5247,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       vibrate(20);
       try {
         const res = await api('/api/sleep-timer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minutes }) });
-        sleepEndsAt = res.endsAt || null;
+        sleepEndsAt = res.endsAt || res.targetMs || null;
         updateSleepBadge();
         showToast(minutes > 0 ? ('Sleep-Timer: PC fährt in ' + minutes + ' Min herunter') : 'Sleep-Timer abgebrochen');
       } catch (e) { showToast(e.message, true); }
@@ -5301,10 +5323,13 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     tWrap.innerHTML = '<span class="muted">Lade Designs…</span>';
     try {
       const res = await api('/api/themes-wallpapers');
+      const themeList = Array.isArray(res.themes) ? res.themes : Object.values(res.themes || {});
+      const activeThemeId = res.activeThemeId || res.activeTheme || '';
+      const activeWallpaperId = res.activeWallpaperId || res.activeWallpaper || '';
       tWrap.innerHTML = '';
-      (res.themes || []).forEach(th => {
+      themeList.forEach(th => {
         const b = document.createElement('button');
-        b.className = 'chip' + (res.activeThemeId === th.id ? ' active' : '');
+        b.className = 'chip' + (activeThemeId === th.id ? ' active' : '');
         b.textContent = th.name || th.id;
         b.addEventListener('click', async () => {
           vibrate(14);
@@ -5317,8 +5342,8 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       wWrap.innerHTML = '';
       (res.wallpapers || []).forEach(wp => {
         const b = document.createElement('button');
-        b.className = 'chip' + (res.activeWallpaperId === wp.id ? ' active' : '');
-        b.textContent = (wp.type === 'video' ? '🎬 ' : '✨ ') + (wp.name || wp.id);
+        b.className = 'chip' + (activeWallpaperId === wp.id ? ' active' : '');
+        b.textContent = (wp.type && String(wp.type).includes('video') ? '🎬 ' : '✨ ') + (wp.name || wp.id);
         b.addEventListener('click', async () => {
           vibrate(14);
           await api('/api/apply-theme-wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wallpaperId: wp.id }) });
@@ -5441,8 +5466,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   let rdPanX = 0;
   let rdPanY = 0;
 
+  const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   function getMonitorShortLabel(mon, idx) {
-    return 'M' + ((mon && mon.index) ? mon.index : (idx + 1));
+    return 'M' + (idx + 1);
   }
   function getSelectedMonitorLabel() {
     if (!monitorsList.length) return 'M1';
@@ -5549,7 +5575,13 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 
   function sendAbsMouse(action, extra) {
     const payload = Object.assign({ action }, extra || {});
-    if (selectedDisplayId) payload.displayId = selectedDisplayId;
+    if (typeof payload.xRatio === 'number' && typeof payload.xNorm !== 'number') payload.xNorm = payload.xRatio;
+    if (typeof payload.yRatio === 'number' && typeof payload.yNorm !== 'number') payload.yNorm = payload.yRatio;
+    if (selectedDisplayId) {
+      payload.displayId = selectedDisplayId;
+      const mIdx = monitorsList.findIndex(m => String(m.id) === String(selectedDisplayId));
+      if (mIdx >= 0) payload.monitor = mIdx;
+    }
     return api('/api/mouse', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -5599,7 +5631,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     if (btn) { btn.textContent = '▶ Live Stream'; btn.classList.remove('primary'); btn.classList.add('subtle'); }
     if (wasLive && img) {
       if (clearSrc) {
-        img.src = '';
+        img.src = BLANK_IMG;
       } else {
         img.src = buildPreviewUrl(false);
         if (badge) badge.textContent = 'Foto · ' + getSelectedMonitorLabel();
@@ -5758,7 +5790,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   function closeRdOverlay() {
     if (!rdOpen) return;
     rdOpen = false;
-    if (rdImg) rdImg.src = '';
+    if (rdImg) rdImg.src = BLANK_IMG;
     if (rdKbBar) rdKbBar.classList.remove('show');
     if (rdOverlay) rdOverlay.classList.remove('show');
     try {
@@ -6147,7 +6179,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       if (!grid.children.length) grid.innerHTML = '<div class="muted" style="grid-column:1/-1;text-align:center">Keine angehefteten Apps.</div>';
 
       const wList = document.getElementById('runningWinList');
-      const wins = d.windows || [];
+      const wins = Array.isArray(d.windows) ? d.windows : (Array.isArray(d.running) ? d.running : []);
       document.getElementById('winCountBadge').textContent = String(wins.length);
       wList.innerHTML = '';
       wins.forEach(w => {
@@ -6454,8 +6486,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     if (!qWrap || !dWrap) return;
     try {
       const res = await api('/api/fs/roots');
-      const quick = Array.isArray(res.quick) ? res.quick : (Array.isArray(res.folders) ? res.folders : (Array.isArray(res.shortcuts) ? res.shortcuts : []));
-      const drives = Array.isArray(res.drives) ? res.drives : [];
+      const allRoots = Array.isArray(res.roots) ? res.roots : [];
+      const quick = Array.isArray(res.quick) ? res.quick : (Array.isArray(res.folders) ? res.folders : (Array.isArray(res.shortcuts) ? res.shortcuts : allRoots.filter(r => r.kind !== 'drive')));
+      const drives = Array.isArray(res.drives) ? res.drives : allRoots.filter(r => r.kind === 'drive');
       qWrap.innerHTML = '';
       quick.forEach(item => {
         const b = document.createElement('button');
@@ -6958,7 +6991,13 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     });
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && (!es || es.readyState !== EventSource.OPEN)) {
+    if (document.hidden) {
+      stopInlineScreenStream(true);
+      if (rdOpen && rdImg) rdImg.src = BLANK_IMG;
+      return;
+    }
+    if (rdOpen) startRdStream();
+    if (!es || es.readyState !== EventSource.OPEN) {
       sseRetryDelay = 1500;
       scheduleSseReconnect(250);
     }
@@ -6971,7 +7010,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   });
   window.addEventListener('pagehide', () => {
     stopInlineScreenStream(true);
-    if (rdImg) rdImg.src = '';
+    if (rdImg) rdImg.src = BLANK_IMG;
   });
 
   connectSse();

@@ -443,6 +443,21 @@
       color: #ffffff;
     }
 
+    .ctx-menu {
+      position: fixed;
+      min-width: 190px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(var(--dp-surface-rgb), 0.98);
+      border: 1px solid var(--dp-border);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      z-index: 60;
+    }
+    .ctx-menu.open { display: flex; }
+
     @media (max-height: 660px) {
       .start-top { padding: 10px 14px 6px; gap: 6px; }
       .start-body { padding: 2px 14px 8px; gap: 8px; }
@@ -548,6 +563,7 @@
       </div>
     </div>
   </div>
+  <div class="ctx-menu" id="appCtxMenu"></div>
 
   <script>
     const startPanel = document.getElementById('startPanel');
@@ -562,6 +578,34 @@
     const listTitle = document.getElementById('listTitle');
     const powerPopup = document.getElementById('powerPopup');
     const toolsPopup = document.getElementById('toolsPopup');
+    const appCtxMenu = document.getElementById('appCtxMenu');
+
+    const DEFAULT_SYSTEM_CATALOG = [
+      { id: 'windows-settings', name: 'Windows-Einstellungen', keywords: 'settings einstellungen system', category: 'System' },
+      { id: 'task-manager', name: 'Task-Manager', keywords: 'prozesse cpu ram performance', category: 'System' },
+      { id: 'explorer', name: 'Datei-Explorer', keywords: 'ordner dateien laufwerke', category: 'System' },
+      { id: 'terminal', name: 'Windows Terminal / PowerShell', keywords: 'cmd konsole shell powershell', category: 'System' },
+      { id: 'snipping-tool', name: 'Snipping Tool (Screenshot)', keywords: 'bildschirmfoto screen capture', category: 'Werkzeug' },
+      { id: 'clipboard', name: 'Zwischenablage', keywords: 'copy paste ablage', category: 'Werkzeug' },
+      { id: 'control-panel', name: 'Systemsteuerung', keywords: 'control panel klassisch', category: 'System' },
+      { id: 'device-manager', name: 'Geräte-Manager', keywords: 'hardware treiber geräte', category: 'System' },
+      { id: 'disk-management', name: 'Datenträgerverwaltung', keywords: 'festplatte ssd partition', category: 'System' },
+      { id: 'installed-apps', name: 'Installierte Apps', keywords: 'programme deinstallieren apps', category: 'System' },
+      { id: 'windows-update', name: 'Windows Update', keywords: 'aktualisierung updates', category: 'System' },
+      { id: 'windows-security', name: 'Windows-Sicherheit', keywords: 'defender virus firewall', category: 'System' },
+      { id: 'system-info', name: 'Systeminformationen', keywords: 'pc specs hardware info', category: 'System' },
+      { id: 'sound-devices', name: 'Sound- & Audiogeräte', keywords: 'audio kopfhörer lautsprecher', category: 'Audio' },
+      { id: 'sound-mixer', name: 'Lautstärkemixer', keywords: 'audio mixer volume', category: 'Audio' },
+      { id: 'wifi-settings', name: 'WLAN & Netzwerk', keywords: 'wifi internet netzwerk', category: 'Netzwerk' },
+      { id: 'bluetooth-settings', name: 'Bluetooth & Geräte', keywords: 'bluetooth headset maus', category: 'Geräte' },
+      { id: 'vpn-settings', name: 'VPN-Einstellungen', keywords: 'vpn netzwerk', category: 'Netzwerk' },
+      { id: 'night-light', name: 'Nachtmodus / Blaufilter', keywords: 'anzeige display nacht', category: 'Anzeige' },
+      { id: 'focus-settings', name: 'Fokus / Nicht stören', keywords: 'benachrichtigungen ruhe', category: 'System' },
+      { id: 'recycle-bin', name: 'Papierkorb', keywords: 'müll gelöscht', category: 'Ordner' },
+      { id: 'win-run', name: 'Ausführen (Win+R)', keywords: 'run befehl starten', category: 'System' },
+      { id: 'lock-pc', name: 'PC sperren', keywords: 'lock abmelden', category: 'Energie' },
+      { id: 'sleep-pc', name: 'Energie sparen (Standby)', keywords: 'sleep ruhemodus', category: 'Energie' }
+    ];
 
     let latestState = null;
     let startData = { apps: [], folders: [], recent: [], catalog: [], username: 'Windows' };
@@ -664,12 +708,43 @@
       }
     }
 
+    function closeAppCtxMenu() {
+      if (appCtxMenu) appCtxMenu.classList.remove('open');
+    }
+
+    function openAppCtxMenu(e, item) {
+      if (!appCtxMenu || !item || !item.path) return;
+      appCtxMenu.innerHTML = '';
+      const opts = [
+        { label: '▶ Öffnen', run: () => launchPath(item.path) },
+        { label: '📌 An Taskleiste anpinnen', run: () => window.deskpulse.addDockItems([item.path]) },
+        { label: '📂 Im Explorer zeigen', run: () => { window.deskpulse.closeStartMenu(); window.deskpulse.showInFolder(item.path); } }
+      ];
+      for (const o of opts) {
+        const b = document.createElement('button');
+        b.className = 'popup-opt';
+        b.textContent = o.label;
+        b.onclick = (ev) => { ev.stopPropagation(); closeAppCtxMenu(); o.run(); };
+        appCtxMenu.appendChild(b);
+      }
+      appCtxMenu.classList.add('open');
+      const mw = appCtxMenu.offsetWidth || 195;
+      const mh = appCtxMenu.offsetHeight || 110;
+      const left = Math.min(window.innerWidth - mw - 10, Math.max(10, e.clientX));
+      const top = Math.min(window.innerHeight - mh - 10, Math.max(10, e.clientY));
+      appCtxMenu.style.left = `${left}px`;
+      appCtxMenu.style.top = `${top}px`;
+    }
+
     function attachContextMenu(el, item) {
       if (!item || !item.path) return;
-      el.oncontextmenu = (e) => {
+      el.oncontextmenu = async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        window.deskpulse.showStartAppMenu({ name: item.name, path: item.path });
+        const res = await window.deskpulse.showStartAppMenu({ name: item.name, path: item.path }).catch(() => null);
+        if (!res || !res.nativeMenu) {
+          openAppCtxMenu(e, item);
+        }
       };
     }
 
@@ -886,7 +961,8 @@
           scored.push({ type: 'app', name: a.name, path: a.path, category: a.category || 'App', score: sc + 20 });
         }
       }
-      for (const c of startData.catalog || []) {
+      const sysCatalog = (startData.catalog && startData.catalog.length) ? startData.catalog : DEFAULT_SYSTEM_CATALOG;
+      for (const c of sysCatalog) {
         const sc = Math.max(fuzzyScore(c.name, q), fuzzyScore(c.keywords || '', q) * 0.75);
         if (sc > 0) {
           scored.push({ type: 'sys', id: c.id, name: c.name, category: c.category || 'System', score: sc });
@@ -962,12 +1038,15 @@
     window.addEventListener('click', () => {
       powerPopup.classList.remove('open');
       toolsPopup.classList.remove('open');
+      closeAppCtxMenu();
       disarmPowerBtn();
     });
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (powerPopup.classList.contains('open') || toolsPopup.classList.contains('open')) {
+        if (appCtxMenu && appCtxMenu.classList.contains('open')) {
+          closeAppCtxMenu();
+        } else if (powerPopup.classList.contains('open') || toolsPopup.classList.contains('open')) {
           powerPopup.classList.remove('open');
           toolsPopup.classList.remove('open');
           disarmPowerBtn();
@@ -993,6 +1072,18 @@
       }
     });
 
+    function playOpenAnimation() {
+      startPanel.classList.remove('is-open', 'is-closing');
+      void startPanel.offsetWidth;
+      startPanel.classList.add('is-open');
+    }
+
+    function updateUserDisplay(data) {
+      const uname = (data && (data.username || data.user)) || 'Windows';
+      document.getElementById('userName').textContent = uname;
+      document.getElementById('userAvatar').textContent = uname.charAt(0).toUpperCase();
+    }
+
     window.deskpulse.onPanelOpen(async () => {
       // Reset view cleanly BEFORE animating in (zero mid-close visual flash)
       searchInput.value = '';
@@ -1001,26 +1092,33 @@
       defaultView.style.display = 'block';
       powerPopup.classList.remove('open');
       toolsPopup.classList.remove('open');
+      closeAppCtxMenu();
       disarmPowerBtn();
       startBody.scrollTop = 0;
 
-      startPanel.classList.remove('is-open', 'is-closing');
-      void startPanel.offsetWidth;
-      startPanel.classList.add('is-open');
+      playOpenAnimation();
       searchInput.focus();
 
       const fresh = await window.deskpulse.getStartMenuData();
       if (fresh) {
         startData = fresh;
+        updateUserDisplay(startData);
         renderDefaultView(false);
       }
     });
+
+    if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
+      window.deskpulse.onPanelAnimateIn(() => {
+        playOpenAnimation();
+      });
+    }
 
     window.deskpulse.onPanelClose(() => {
       startPanel.classList.remove('is-open');
       startPanel.classList.add('is-closing');
       powerPopup.classList.remove('open');
       toolsPopup.classList.remove('open');
+      closeAppCtxMenu();
       disarmPowerBtn();
     });
 
@@ -1030,12 +1128,12 @@
         window.deskpulse.getState()
       ]);
       if (data) startData = data;
-      const uname = startData.username || 'Windows';
-      document.getElementById('userName').textContent = uname;
-      document.getElementById('userAvatar').textContent = uname.charAt(0).toUpperCase();
+      updateUserDisplay(startData);
       latestState = state;
       applyTheme(state);
       renderDefaultView(true);
+      playOpenAnimation();
+      searchInput.focus();
     }
 
     window.deskpulse.onStateChanged((state) => {

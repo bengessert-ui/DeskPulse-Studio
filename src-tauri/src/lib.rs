@@ -41,7 +41,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.1";
+const APP_VERSION: &str = "3.0.2";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -336,10 +336,15 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                     },
                     "states": {
                         "fences": settings["fencesVisible"].as_bool().unwrap_or(true),
+                        "fencesVisible": settings["fencesVisible"].as_bool().unwrap_or(true),
+                        "gamingMode": settings["gamingMode"].as_bool().unwrap_or(false),
                         "liveWallpaper": settings["liveWallpaperEnabled"].as_bool().unwrap_or(false),
+                        "liveWallpaperEnabled": settings["liveWallpaperEnabled"].as_bool().unwrap_or(false),
                         "audioReactive": settings["audioVisualizerEnabled"].as_bool().unwrap_or(false),
+                        "audioVisualizerEnabled": settings["audioVisualizerEnabled"].as_bool().unwrap_or(false),
                         "dock": settings["dockEnabled"].as_bool().unwrap_or(true),
-                        "cleanDesktop": !settings["deskPulseActive"].as_bool().unwrap_or(true)
+                        "cleanDesktop": !settings["deskPulseActive"].as_bool().unwrap_or(true),
+                        "sleepTimerEndsAt": *s.active_sleep_timer.lock()
                     }
                 })
             })
@@ -439,16 +444,31 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             .get("button")
             .and_then(Value::as_str)
             .map(str::to_string);
-        let x_norm = payload.get("xNorm").and_then(Value::as_f64);
-        let y_norm = payload.get("yNorm").and_then(Value::as_f64);
+        let x_norm = payload
+            .get("xNorm")
+            .or_else(|| payload.get("xRatio"))
+            .and_then(Value::as_f64);
+        let y_norm = payload
+            .get("yNorm")
+            .or_else(|| payload.get("yRatio"))
+            .and_then(Value::as_f64);
+        let display_id = payload
+            .get("displayId")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let monitor_idx = payload
             .get("monitor")
             .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
+            .map(|n| n as usize);
         std::thread::spawn(move || {
             let (abs_x, abs_y) = if let (Some(xn), Some(yn)) = (x_norm, y_norm) {
                 let mons = win32_shell::get_monitors();
-                let m = mons.get(monitor_idx).or_else(|| mons.first());
+                let m = display_id
+                    .as_deref()
+                    .and_then(|did| mons.iter().find(|mon| mon.id == did))
+                    .or_else(|| monitor_idx.and_then(|idx| mons.get(idx)))
+                    .or_else(|| mons.iter().find(|mon| mon.is_primary))
+                    .or_else(|| mons.first());
                 if let Some(mon) = m {
                     (
                         mon.x + (xn.clamp(0.0, 1.0) * mon.width as f64).round() as i32,
@@ -699,6 +719,10 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                     let cur = settings["fencesVisible"].as_bool().unwrap_or(true);
                     json!({ "fencesVisible": !cur })
                 }
+                "gaming" | "gamingMode" => {
+                    let cur = settings["gamingMode"].as_bool().unwrap_or(false);
+                    json!({ "gamingMode": !cur })
+                }
                 "liveWallpaper" | "liveWallpaperEnabled" => {
                     let cur = settings["liveWallpaperEnabled"].as_bool().unwrap_or(false);
                     json!({ "liveWallpaperEnabled": !cur })
@@ -714,6 +738,25 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                 "cleanDesktop" | "deskPulseActive" | "deskpulseActive" => {
                     let cur = settings["deskPulseActive"].as_bool().unwrap_or(true);
                     json!({ "deskPulseActive": !cur })
+                }
+                "shelf" => {
+                    if let Some(app) = s.app_handle.lock().clone() {
+                        let (x, y) = popup_dock_coords(&s, 360.0, 440.0, "right");
+                        open_or_toggle_popup(&app, "shelf", "shelf.html", 360.0, 440.0, Some(x), Some(y), true, false);
+                    }
+                    return json!({ "ok": true });
+                }
+                "snap" => {
+                    if let Some(app) = s.app_handle.lock().clone() {
+                        let fg = win32_shell::get_foreground_hwnd();
+                        s.snap_target_hwnd.store(fg, Ordering::Relaxed);
+                        let mons = win32_shell::get_monitors();
+                        if let Some(m) = mons.iter().find(|m| m.is_primary).or_else(|| mons.first()) {
+                            let sf = m.scale_factor.max(1.0);
+                            open_or_toggle_popup(&app, "snap-overlay", "snap-overlay.html", m.work_width as f64 / sf, m.work_height as f64 / sf, Some(m.work_x as f64 / sf), Some(m.work_y as f64 / sf), true, false);
+                        }
+                    }
+                    return json!({ "ok": true });
                 }
                 _ => return json!({ "ok": false, "error": "Unbekannter Toggle" }),
             };
@@ -869,6 +912,7 @@ fn push_clipboard_entry(state: &AppState, text: &str) {
             "id": id,
             "text": text,
             "pinned": pinned_existing,
+            "ts": now_ms(),
             "timestamp": now_ms()
         }),
     );
@@ -1083,12 +1127,29 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                         win32_shell::pin_fence_window(hwnd);
                     }
                     let fid_owned = fid.to_string();
+                    let label_owned = label.clone();
                     let app_c = app.clone();
+                    let created_at = Instant::now();
                     win.on_window_event(move |ev| match ev {
                         WindowEvent::Moved(pos) => {
+                            if created_at.elapsed() < Duration::from_secs(2) {
+                                return;
+                            }
                             if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
+                                let cur_state = st_ref.store.get_state();
+                                if cur_state["settings"]["fencesLocked"].as_bool().unwrap_or(false) {
+                                    return;
+                                }
+                                let is_locked = cur_state["fences"]
+                                    .as_array()
+                                    .and_then(|arr| arr.iter().find(|f| f["id"].as_str() == Some(fid_owned.as_str())))
+                                    .and_then(|f| f["locked"].as_bool())
+                                    .unwrap_or(false);
+                                if is_locked {
+                                    return;
+                                }
                                 let sf = app_c
-                                    .get_webview_window(&format!("fence-{fid_owned}"))
+                                    .get_webview_window(&label_owned)
                                     .and_then(|w| w.scale_factor().ok())
                                     .unwrap_or(1.0);
                                 let lx = (pos.x as f64 / sf).round() as i64;
@@ -1098,7 +1159,14 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                                     .update_fence(&fid_owned, json!({ "x": lx, "y": ly }));
                             }
                         }
+                        WindowEvent::DragDrop(tauri::DragDropEvent::Enter { .. }) => {
+                            let _ = app_c.emit_to(&label_owned, "fence:drag-hover", true);
+                        }
+                        WindowEvent::DragDrop(tauri::DragDropEvent::Leave) => {
+                            let _ = app_c.emit_to(&label_owned, "fence:drag-hover", false);
+                        }
                         WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                            let _ = app_c.emit_to(&label_owned, "fence:drag-hover", false);
                             if !paths.is_empty() {
                                 if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
                                     let is_portal = st_ref.store.get_state()["fences"]
@@ -1202,12 +1270,29 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
                         win32_shell::pin_fence_window(hwnd);
                     }
                     let wid_owned = wid.to_string();
+                    let label_w = label.clone();
                     let app_c = app.clone();
+                    let created_at = Instant::now();
                     win.on_window_event(move |ev| {
                         if let WindowEvent::Moved(pos) = ev {
+                            if created_at.elapsed() < Duration::from_secs(2) {
+                                return;
+                            }
                             if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
+                                let cur_state = st_ref.store.get_state();
+                                if cur_state["settings"]["fencesLocked"].as_bool().unwrap_or(false) {
+                                    return;
+                                }
+                                let is_locked = cur_state["widgets"]
+                                    .as_array()
+                                    .and_then(|arr| arr.iter().find(|w| w["id"].as_str() == Some(wid_owned.as_str())))
+                                    .and_then(|w| w["locked"].as_bool())
+                                    .unwrap_or(false);
+                                if is_locked {
+                                    return;
+                                }
                                 let sf = app_c
-                                    .get_webview_window(&format!("widget-{wid_owned}"))
+                                    .get_webview_window(&label_w)
                                     .and_then(|w| w.scale_factor().ok())
                                     .unwrap_or(1.0);
                                 let lx = (pos.x as f64 / sf).round() as i64;
@@ -1409,7 +1494,7 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
         let payload = build_wallpaper_payload(state, &mon.id, mon.index);
 
         if let Some(win) = app.get_webview_window(&label) {
-            let _ = win.emit("wallpaper:config", payload);
+            let _ = app.emit_to(&label, "wallpaper:config", payload);
             if let Some(hwnd) = get_hwnd(&win) {
                 let cx = mon.x + mon.width / 2;
                 let cy = mon.y + mon.height / 2;
@@ -1434,12 +1519,13 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
                     let _ = win32_shell::pin_wallpaper_window(hwnd, cx, cy);
                 }
                 let _ = win.show();
-                let win_c = win.clone();
+                let app_c = app.clone();
+                let label_c = label.clone();
                 let payload_c = payload.clone();
                 std::thread::spawn(move || {
                     for delay in [250u64, 700, 1500] {
                         std::thread::sleep(Duration::from_millis(delay));
-                        let _ = win_c.emit("wallpaper:config", payload_c.clone());
+                        let _ = app_c.emit_to(&label_c, "wallpaper:config", payload_c.clone());
                     }
                 });
             }
@@ -1515,8 +1601,15 @@ fn open_or_toggle_popup(
 
     if let Ok(win) = builder.build() {
         let _ = win.set_focus();
-        let _ = win.emit("panel:open", json!({}));
-        let _ = win.emit("panel:animate-in", json!({}));
+        let app_c = app.clone();
+        let lbl = label.to_string();
+        std::thread::spawn(move || {
+            for delay in [120u64, 420] {
+                std::thread::sleep(Duration::from_millis(delay));
+                let _ = app_c.emit_to(&lbl, "panel:open", json!({}));
+                let _ = app_c.emit_to(&lbl, "panel:animate-in", json!({}));
+            }
+        });
         true
     } else {
         false
@@ -1643,8 +1736,15 @@ async fn dp_invoke(
                 let app_c = app.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(90));
-                    let _ = app_c.emit("panel:open", json!({}));
                     let _ = app_c.emit("panel:animate-in", json!({}));
+                    // Replay animation on visible fences & widgets without waking hidden popups
+                    for (lbl, w) in app_c.webview_windows() {
+                        if (lbl.starts_with("fence-") || lbl.starts_with("widget-") || lbl == "studio")
+                            && w.is_visible().unwrap_or(false)
+                        {
+                            let _ = app_c.emit_to(&lbl, "panel:open", json!({}));
+                        }
+                    }
                 });
             }
             Ok(updated)
@@ -2210,11 +2310,13 @@ async fn dp_invoke(
             })
             .await
             .unwrap_or_default();
+            let user_name = std::env::var("USERNAME").unwrap_or_else(|_| "Benutzer".into());
             Ok(json!({
                 "apps": apps,
                 "folders": folders,
                 "recent": recent,
-                "user": std::env::var("USERNAME").unwrap_or_else(|_| "Benutzer".into()),
+                "user": user_name,
+                "username": user_name,
                 "pinned": st.store.get_state()["dockItems"]
             }))
         }
@@ -2613,6 +2715,8 @@ async fn dp_invoke(
                 "volume": audio_st.volume,
                 "muted": audio_st.muted,
                 "wifi": true,
+                "netConnected": true,
+                "netType": "ethernet",
                 "battery": null
             }))
         }
@@ -2699,10 +2803,18 @@ async fn dp_invoke(
             };
             let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
             let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
-            let _ = win.emit("window-picker:data", payload.clone());
+            let _ = app.emit_to("window-picker", "window-picker:data", payload.clone());
             let _ = win.show();
+            let _ = app.emit_to("dock", "window-picker:state", json!({ "open": true, "appKey": payload["appKey"] }));
+            // Re-emit data shortly after first build so newly created WebView2 never misses it
+            let app_re = app.clone();
+            let payload_re = payload.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(160));
+                let _ = app_re.emit_to("window-picker", "window-picker:data", payload_re);
+            });
             // Capture real live window thumbnails asynchronously
-            let win_c = win.clone();
+            let app_th = app.clone();
             tokio::spawn(async move {
                 let thumbs = tokio::task::spawn_blocking(move || {
                     let mut map = serde_json::Map::new();
@@ -2717,7 +2829,7 @@ async fn dp_invoke(
                 })
                 .await
                 .unwrap_or_else(|_| json!({}));
-                let _ = win_c.emit("window-picker:thumbnails", thumbs);
+                let _ = app_th.emit_to("window-picker", "window-picker:thumbnails", thumbs);
             });
             Ok(json!({ "ok": true }))
         }
@@ -2728,6 +2840,7 @@ async fn dp_invoke(
                 if let Some(win) = app.get_webview_window("window-picker") {
                     let _ = win.hide();
                 }
+                let _ = app.emit_to("dock", "window-picker:state", json!({ "open": false }));
             }
             Ok(json!({ "ok": true }))
         }
@@ -2828,8 +2941,14 @@ async fn dp_invoke(
 
         "phone-sync:share-file" => {
             let fp = arg(0).as_str().unwrap_or("").to_string();
-            let res = st.phone_sync.share_pc_file(&fp);
-            Ok(serde_json::to_value(res).unwrap_or_default())
+            match st.phone_sync.share_pc_file(&fp) {
+                Ok(file) => Ok(json!({
+                    "ok": true,
+                    "file": file,
+                    "status": st.phone_sync.get_status()
+                })),
+                Err(e) => Ok(json!({ "ok": false, "error": e })),
+            }
         }
 
         "phone-sync:pick-share-file" => {
@@ -2841,8 +2960,14 @@ async fn dp_invoke(
                 let _ = tx.send(p);
             });
             if let Ok(Some(p)) = rx.await {
-                let res = st.phone_sync.share_pc_file(&p);
-                return Ok(serde_json::to_value(res).unwrap_or_default());
+                return match st.phone_sync.share_pc_file(&p) {
+                    Ok(file) => Ok(json!({
+                        "ok": true,
+                        "file": file,
+                        "status": st.phone_sync.get_status()
+                    })),
+                    Err(e) => Ok(json!({ "ok": false, "error": e })),
+                };
             }
             Ok(json!({ "ok": false, "cancelled": true }))
         }
@@ -2854,7 +2979,14 @@ async fn dp_invoke(
         }
 
         "phone-sync:push-clipboard" => {
-            let text = arg(0).as_str().unwrap_or("").to_string();
+            let mut text = arg(0).as_str().unwrap_or("").to_string();
+            if text.trim().is_empty() {
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    if let Ok(t) = cb.get_text() {
+                        text = t;
+                    }
+                }
+            }
             let res = st.phone_sync.push_pc_clipboard(&text);
             Ok(serde_json::to_value(res).unwrap_or_default())
         }
@@ -2954,6 +3086,7 @@ async fn dp_invoke(
             let assignments = arg(0).as_array().cloned().unwrap_or_default();
             let before_fences = st.store.get_state()["fences"].clone();
             let mut moved_paths = Vec::new();
+            let mut created_by_title: HashMap<String, String> = HashMap::new();
             for entry in &assignments {
                 let target_id = entry["targetFenceId"]
                     .as_str()
@@ -2963,20 +3096,33 @@ async fn dp_invoke(
                     .as_str()
                     .or_else(|| entry["category"].as_str())
                     .unwrap_or("Sortiert");
-                let path = entry["path"].as_str().unwrap_or("");
+                let path = entry["path"]
+                    .as_str()
+                    .or_else(|| entry["item"]["path"].as_str())
+                    .unwrap_or("");
                 if path.is_empty() {
                     continue;
                 }
                 let fid = if !target_id.is_empty() {
                     target_id.to_string()
                 } else {
-                    let created = st.store.create_fence(json!({ "title": target_title }));
-                    created["id"].as_str().unwrap_or("").to_string()
+                    let key = target_title.to_lowercase();
+                    if let Some(existing_id) = created_by_title.get(&key) {
+                        existing_id.clone()
+                    } else {
+                        let created = st.store.create_fence(json!({ "title": target_title }));
+                        let new_id = created["id"].as_str().unwrap_or("").to_string();
+                        if !new_id.is_empty() {
+                            created_by_title.insert(key, new_id.clone());
+                        }
+                        new_id
+                    }
                 };
                 if !fid.is_empty() {
                     let p = Path::new(path);
                     let name = entry["name"]
                         .as_str()
+                        .or_else(|| entry["item"]["name"].as_str())
                         .map(str::to_string)
                         .unwrap_or_else(|| {
                             p.file_stem()
@@ -2996,6 +3142,7 @@ async fn dp_invoke(
                     moved_paths.push(path.to_string());
                 }
             }
+            let moved_count = moved_paths.len();
             *st.desktop_sort_undo.lock() = Some(json!({
                 "fences": before_fences,
                 "paths": moved_paths,
@@ -3003,7 +3150,7 @@ async fn dp_invoke(
             }));
             sync_fences_windows(&app, &st);
             st.broadcast_state();
-            Ok(json!({ "ok": true, "canUndo": true }))
+            Ok(json!({ "ok": true, "canUndo": true, "moved": moved_count }))
         }
 
         "ai:can-undo-sort" => {
@@ -3173,7 +3320,28 @@ async fn dp_invoke(
                 .unwrap_or_default();
 
             let all_mons = win32_shell::get_monitors();
-            let mon_label = if target_mon == "all" || target_mon.is_empty() {
+            // Seed every monitor with its currently resolved wallpaper so changing 1 monitor NEVER alters others
+            for m in &all_mons {
+                let prev_id = resolve_wallpaper_id_for_monitor(&state_now["settings"], &m.id, m.index);
+                let mut entry = monitors_map
+                    .get(&m.id)
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                entry
+                    .entry("wallpaperId".to_string())
+                    .or_insert_with(|| Value::String(prev_id.clone()));
+                entry
+                    .entry("enabled".to_string())
+                    .or_insert_with(|| Value::Bool(is_monitor_wallpaper_enabled(&state_now["settings"], m)));
+                monitors_map.insert(m.id.clone(), Value::Object(entry));
+                per_index_map
+                    .entry(m.index.to_string())
+                    .or_insert_with(|| Value::String(prev_id));
+            }
+
+            let is_all_targets = target_mon == "all" || target_mon.is_empty();
+            let mon_label = if is_all_targets {
                 for m in &all_mons {
                     let mut entry = monitors_map
                         .get(&m.id)
@@ -3206,12 +3374,15 @@ async fn dp_invoke(
             let per_idx_str = serde_json::to_string(&Value::Object(per_index_map))
                 .unwrap_or_else(|_| "{}".into());
 
-            st.store.update_settings(json!({
+            let mut patch = json!({
                 "liveWallpaperEnabled": true,
-                "liveWallpaperId": wp_id,
                 "liveWallpaperMonitors": Value::Object(monitors_map),
                 "liveWallpaperPerIndexMap": per_idx_str
-            }));
+            });
+            if is_all_targets {
+                patch["liveWallpaperId"] = Value::String(wp_id.clone());
+            }
+            st.store.update_settings(patch);
             st.store.record_wallpaper_history(wp_item_val.clone(), &mon_label);
             sync_wallpaper_windows(&app, &st);
             st.broadcast_state();
@@ -3263,11 +3434,60 @@ async fn dp_invoke(
                 )?;
                 let id = imported.id.clone();
                 let item_val = serde_json::to_value(&imported).unwrap_or_default();
-                st.store.update_settings(json!({
+                let state_now = st.store.get_state();
+                let mut monitors_map = state_now["settings"]["liveWallpaperMonitors"]
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                let mut per_index_map: serde_json::Map<String, Value> = state_now["settings"]
+                    ["liveWallpaperPerIndexMap"]
+                    .as_str()
+                    .and_then(|r| serde_json::from_str::<Value>(r).ok())
+                    .and_then(|v| v.as_object().cloned())
+                    .unwrap_or_default();
+                let all_mons = win32_shell::get_monitors();
+                let is_all = target_mon == "all" || target_mon.is_empty();
+                let mon_label = if is_all {
+                    for m in &all_mons {
+                        let mut entry = monitors_map
+                            .get(&m.id)
+                            .and_then(Value::as_object)
+                            .cloned()
+                            .unwrap_or_default();
+                        entry.insert("enabled".into(), Value::Bool(true));
+                        entry.insert("wallpaperId".into(), Value::String(id.clone()));
+                        monitors_map.insert(m.id.clone(), Value::Object(entry));
+                        per_index_map.insert(m.index.to_string(), Value::String(id.clone()));
+                    }
+                    "Alle Monitore".to_string()
+                } else {
+                    let mut entry = monitors_map
+                        .get(&target_mon)
+                        .and_then(Value::as_object)
+                        .cloned()
+                        .unwrap_or_default();
+                    entry.insert("enabled".into(), Value::Bool(true));
+                    entry.insert("wallpaperId".into(), Value::String(id.clone()));
+                    monitors_map.insert(target_mon.clone(), Value::Object(entry));
+                    if let Some(m) = all_mons.iter().find(|m| m.id == target_mon) {
+                        per_index_map.insert(m.index.to_string(), Value::String(id.clone()));
+                        format!("Monitor {}", m.index + 1)
+                    } else {
+                        target_mon.clone()
+                    }
+                };
+                let per_idx_str = serde_json::to_string(&Value::Object(per_index_map))
+                    .unwrap_or_else(|_| "{}".into());
+                let mut patch = json!({
                     "liveWallpaperEnabled": true,
-                    "liveWallpaperId": id
-                }));
-                st.store.record_wallpaper_history(item_val.clone(), &target_mon);
+                    "liveWallpaperMonitors": Value::Object(monitors_map),
+                    "liveWallpaperPerIndexMap": per_idx_str
+                });
+                if is_all {
+                    patch["liveWallpaperId"] = Value::String(id);
+                }
+                st.store.update_settings(patch);
+                st.store.record_wallpaper_history(item_val.clone(), &mon_label);
                 sync_wallpaper_windows(&app, &st);
                 st.broadcast_state();
                 return Ok(json!({ "ok": true, "item": item_val }));
@@ -3688,11 +3908,16 @@ async fn dp_invoke(
         // ---- 9. Screenshot & NVIDIA Clip Hub ----
         "screenshots:scan" => {
             let limit = arg(0).as_u64().map(|n| n as usize);
-            let custom_dirs: Vec<String> = st.store.get_state()["settings"]["screenshotCustomDir"]
+            let s = st.store.get_state()["settings"].clone();
+            let custom_dirs: Vec<String> = s["screenshotCustomDirs"]
                 .as_str()
-                .filter(|d| !d.trim().is_empty())
-                .map(|d| vec![d.to_string()])
-                .unwrap_or_default();
+                .or_else(|| s["screenshotCustomDir"].as_str())
+                .unwrap_or("")
+                .split(|c| c == ';' || c == '\n')
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(str::to_string)
+                .collect();
             let res = tokio::task::spawn_blocking(move || {
                 portals_rules::scan_media_captures(&custom_dirs, limit)
             })
@@ -3703,11 +3928,16 @@ async fn dp_invoke(
         }
 
         "screenshots:folders" => {
-            let custom_dirs: Vec<String> = st.store.get_state()["settings"]["screenshotCustomDir"]
+            let s = st.store.get_state()["settings"].clone();
+            let custom_dirs: Vec<String> = s["screenshotCustomDirs"]
                 .as_str()
-                .filter(|d| !d.trim().is_empty())
-                .map(|d| vec![d.to_string()])
-                .unwrap_or_default();
+                .or_else(|| s["screenshotCustomDir"].as_str())
+                .unwrap_or("")
+                .split(|c| c == ';' || c == '\n')
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(str::to_string)
+                .collect();
             let folders = portals_rules::discover_capture_folders(&custom_dirs);
             Ok(serde_json::to_value(folders).unwrap_or_default())
         }
@@ -3739,8 +3969,10 @@ async fn dp_invoke(
                 let _ = tx.send(p);
             });
             if let Ok(Some(dir)) = rx.await {
-                st.store
-                    .update_settings(json!({ "screenshotCustomDir": dir }));
+                st.store.update_settings(json!({
+                    "screenshotCustomDirs": dir,
+                    "screenshotCustomDir": dir
+                }));
                 st.broadcast_state();
                 return Ok(json!({ "ok": true, "dir": dir }));
             }

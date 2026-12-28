@@ -141,7 +141,7 @@
   --dp-anim-speed: 100;
 }
 
-/* Bulletproof Keyframe Animations (NEVER skipped by Chromium on freshly shown hidden Electron windows!) */
+/* Bulletproof Keyframe Animations (NEVER skipped by Chromium/WebView2 on freshly shown hidden windows!) */
 @keyframes dpWindowIn {
   from {
     opacity: 0;
@@ -156,11 +156,15 @@
 @keyframes dpBouncyIn {
   0% {
     opacity: 0;
-    transform: translateY(calc(var(--dp-enter-y, 22px) * 1.3)) scale(0.88);
+    transform: translateY(calc(var(--dp-enter-y, 22px) * 1.6)) scale(0.76);
   }
-  62% {
+  52% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.025);
+    transform: translateY(-9px) scale(1.055);
+  }
+  76% {
+    opacity: 1;
+    transform: translateY(3px) scale(0.98);
   }
   100% {
     opacity: 1;
@@ -169,11 +173,15 @@
 }
 
 @keyframes dpZoomIn {
-  from {
+  0% {
     opacity: 0;
-    transform: scale(0.84);
+    transform: scale(0.68);
   }
-  to {
+  68% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+  100% {
     opacity: 1;
     transform: scale(1);
   }
@@ -182,7 +190,7 @@
 @keyframes dpSlideIn {
   from {
     opacity: 0;
-    transform: translateY(calc(var(--dp-enter-y, 22px) * 1.45));
+    transform: translateY(calc(var(--dp-enter-y, 22px) * 2.4));
   }
   to {
     opacity: 1;
@@ -207,24 +215,32 @@
 }
 
 @keyframes dpFlipIn {
-  from {
+  0% {
     opacity: 0;
-    transform: perspective(900px) rotateX(20deg) translateY(var(--dp-enter-y, 22px)) scale(0.92);
+    transform: perspective(750px) rotateX(46deg) translateY(var(--dp-enter-y, 22px)) scale(0.88);
   }
-  to {
+  72% {
     opacity: 1;
-    transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+    transform: perspective(750px) rotateX(-5deg) translateY(-2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(750px) rotateX(0deg) translateY(0) scale(1);
   }
 }
 
 @keyframes dpLiquidIn {
   0% {
     opacity: 0;
-    transform: scale(0.84, 1.12) translateY(var(--dp-enter-y, 22px));
+    transform: scale(0.68, 1.24) translateY(calc(var(--dp-enter-y, 22px) * 1.2));
   }
-  58% {
+  52% {
     opacity: 1;
-    transform: scale(1.03, 0.97) translateY(-3px);
+    transform: scale(1.06, 0.94) translateY(-4px);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(0.985, 1.015) translateY(1px);
   }
   100% {
     opacity: 1;
@@ -235,11 +251,15 @@
 @keyframes dpSpringGlideIn {
   0% {
     opacity: 0;
-    transform: translateY(calc(var(--dp-enter-y, 22px) * 1.5)) scale(0.92);
+    transform: translateY(calc(var(--dp-enter-y, 22px) * 2.2)) scale(0.9);
   }
-  65% {
+  62% {
     opacity: 1;
-    transform: translateY(-5px) scale(1.015);
+    transform: translateY(-8px) scale(1.02);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(2px) scale(0.995);
   }
   100% {
     opacity: 1;
@@ -250,27 +270,33 @@
 @keyframes dpGlassBloomIn {
   0% {
     opacity: 0;
-    transform: scale(0.88);
-    filter: brightness(1.35);
+    transform: scale(0.84);
+    filter: blur(8px) brightness(1.65);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.01);
+    filter: blur(0px) brightness(1.12);
   }
   100% {
     opacity: 1;
     transform: scale(1);
-    filter: brightness(1);
+    filter: none;
   }
 }
 
 @keyframes dpGravityDropIn {
   0% {
     opacity: 0;
-    transform: translateY(-34px) scale(0.94);
+    transform: translateY(-54px) scale(0.92);
   }
-  64% {
+  58% {
     opacity: 1;
-    transform: translateY(6px) scale(1.02, 0.98);
+    transform: translateY(10px) scale(1.04, 0.95);
   }
-  84% {
-    transform: translateY(-2px) scale(0.995, 1.005);
+  80% {
+    opacity: 1;
+    transform: translateY(-4px) scale(0.99, 1.015);
   }
   100% {
     opacity: 1;
@@ -281,13 +307,18 @@
 @keyframes dpHologramIn {
   0% {
     opacity: 0;
-    transform: skewX(-7deg) translateX(-14px) scale(0.95);
-    filter: hue-rotate(45deg) brightness(1.4);
+    transform: skewX(-12deg) translateX(-22px) scale(0.93);
+    filter: hue-rotate(85deg) brightness(1.6) contrast(1.2);
   }
-  45% {
-    opacity: 0.92;
-    transform: skewX(3deg) translateX(4px) scale(1.01);
-    filter: hue-rotate(-15deg) brightness(1.15);
+  35% {
+    opacity: 0.9;
+    transform: skewX(7deg) translateX(10px) scale(1.015);
+    filter: hue-rotate(-40deg) brightness(1.25);
+  }
+  68% {
+    opacity: 0.96;
+    transform: skewX(-3deg) translateX(-4px) scale(0.995);
+    filter: hue-rotate(15deg) brightness(1.08);
   }
   100% {
     opacity: 1;
@@ -299,11 +330,11 @@
 @keyframes dpVortexIn {
   0% {
     opacity: 0;
-    transform: rotate(-4.5deg) scale(0.84) translateY(18px);
+    transform: rotate(-12deg) scale(0.72) translateY(24px);
   }
-  70% {
+  68% {
     opacity: 1;
-    transform: rotate(0.9deg) scale(1.015) translateY(-2px);
+    transform: rotate(2.2deg) scale(1.03) translateY(-3px);
   }
   100% {
     opacity: 1;
@@ -315,12 +346,50 @@
   0% {
     opacity: 0;
     clip-path: inset(0 0 100% 0 round var(--dp-radius, 16px));
-    transform: translateY(10px);
+    transform: translateY(14px);
   }
   100% {
     opacity: 1;
     clip-path: inset(0 0 0% 0 round var(--dp-radius, 16px));
     transform: translateY(0);
+  }
+}
+
+@keyframes dpAuroraWaveIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px) translateY(18px) skewY(-2deg) scale(0.91);
+    filter: hue-rotate(28deg) brightness(1.25);
+  }
+  62% {
+    opacity: 1;
+    transform: translateX(5px) translateY(-3px) skewY(0.7deg) scale(1.015);
+    filter: hue-rotate(-8deg) brightness(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) skewY(0deg) scale(1);
+    filter: none;
+  }
+}
+
+@keyframes dpCyberIn {
+  0% {
+    opacity: 0;
+    transform: scaleX(1.12) scaleY(0.76) translateY(10px);
+    filter: brightness(1.75) saturate(1.6);
+    box-shadow: 0 0 28px var(--dp-accent);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(0.98) scaleY(1.035) translateY(-2px);
+    filter: brightness(1.2) saturate(1.25);
+    box-shadow: 0 0 18px var(--dp-accent);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1) scaleY(1) translateY(0);
+    filter: none;
   }
 }
 
@@ -382,126 +451,138 @@ body {
 .dp-panel {
   opacity: 0;
   will-change: transform, opacity;
-  contain: layout style paint;
 }
 
 .dp-panel.is-open {
   opacity: 1;
-  animation: dpWindowIn calc(0.28s / var(--dp-anim-speed)) var(--dp-ease) both;
+  animation: dpWindowIn calc(0.28s / var(--dp-anim-speed, 1)) var(--dp-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.dp-replay-in {
+  animation: dpWindowIn calc(0.3s / var(--dp-anim-speed, 1)) var(--dp-ease, cubic-bezier(0.22, 1, 0.36, 1)) both !important;
 }
 
 .dp-panel.is-closing {
-  animation: dpPanelOut calc(0.15s / var(--dp-anim-speed)) ease-in both !important;
+  animation: dpPanelOut calc(0.15s / var(--dp-anim-speed, 1)) ease-in both !important;
 }
 
 :root[data-anim="bouncy"] .dp-panel.is-open,
 :root[data-anim="bouncy"] .fence-shell,
 :root[data-anim="bouncy"] .widget-shell,
 :root[data-anim="bouncy"] .dp-replay-in {
-  animation: dpBouncyIn calc(0.36s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpBouncyIn calc(0.44s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="zoom-pop"] .dp-panel.is-open,
 :root[data-anim="zoom-pop"] .fence-shell,
 :root[data-anim="zoom-pop"] .widget-shell,
 :root[data-anim="zoom-pop"] .dp-replay-in {
-  animation: dpZoomIn calc(0.28s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpZoomIn calc(0.32s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="slide-glide"] .dp-panel.is-open,
 :root[data-anim="slide-glide"] .fence-shell,
 :root[data-anim="slide-glide"] .widget-shell,
 :root[data-anim="slide-glide"] .dp-replay-in {
-  animation: dpSlideIn calc(0.28s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpSlideIn calc(0.32s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="flip-3d"] .dp-panel.is-open,
 :root[data-anim="flip-3d"] .fence-shell,
 :root[data-anim="flip-3d"] .widget-shell,
 :root[data-anim="flip-3d"] .dp-replay-in {
-  animation: dpFlipIn calc(0.32s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpFlipIn calc(0.4s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="liquid-morph"] .dp-panel.is-open,
 :root[data-anim="liquid-morph"] .fence-shell,
 :root[data-anim="liquid-morph"] .widget-shell,
 :root[data-anim="liquid-morph"] .dp-replay-in {
-  animation: dpLiquidIn calc(0.36s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpLiquidIn calc(0.42s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="spring-glide"] .dp-panel.is-open,
 :root[data-anim="spring-glide"] .fence-shell,
 :root[data-anim="spring-glide"] .widget-shell,
 :root[data-anim="spring-glide"] .dp-replay-in {
-  animation: dpSpringGlideIn calc(0.38s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpSpringGlideIn calc(0.42s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="glass-bloom"] .dp-panel.is-open,
 :root[data-anim="glass-bloom"] .fence-shell,
 :root[data-anim="glass-bloom"] .widget-shell,
 :root[data-anim="glass-bloom"] .dp-replay-in {
-  animation: dpGlassBloomIn calc(0.32s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpGlassBloomIn calc(0.36s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="gravity-drop"] .dp-panel.is-open,
 :root[data-anim="gravity-drop"] .fence-shell,
 :root[data-anim="gravity-drop"] .widget-shell,
 :root[data-anim="gravity-drop"] .dp-replay-in {
-  animation: dpGravityDropIn calc(0.42s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpGravityDropIn calc(0.46s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="hologram-glitch"] .dp-panel.is-open,
 :root[data-anim="hologram-glitch"] .fence-shell,
 :root[data-anim="hologram-glitch"] .widget-shell,
 :root[data-anim="hologram-glitch"] .dp-replay-in {
-  animation: dpHologramIn calc(0.34s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpHologramIn calc(0.38s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="vortex-spin"] .dp-panel.is-open,
 :root[data-anim="vortex-spin"] .fence-shell,
 :root[data-anim="vortex-spin"] .widget-shell,
 :root[data-anim="vortex-spin"] .dp-replay-in {
-  animation: dpVortexIn calc(0.36s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpVortexIn calc(0.4s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim="silk-reveal"] .dp-panel.is-open,
 :root[data-anim="silk-reveal"] .fence-shell,
 :root[data-anim="silk-reveal"] .widget-shell,
 :root[data-anim="silk-reveal"] .dp-replay-in {
-  animation: dpSilkRevealIn calc(0.34s / var(--dp-anim-speed)) var(--dp-ease) both !important;
+  animation: dpSilkRevealIn calc(0.38s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
+}
+
+:root[data-anim="cyber"] .dp-panel.is-open,
+:root[data-anim="cyber"] .fence-shell,
+:root[data-anim="cyber"] .widget-shell,
+:root[data-anim="cyber"] .dp-replay-in {
+  animation: dpCyberIn calc(0.32s / var(--dp-anim-speed, 1)) var(--dp-ease) both !important;
 }
 
 :root[data-anim-stagger="on"] .dp-stagger-item {
-  animation: dpStaggerItemIn calc(0.26s / var(--dp-anim-speed)) var(--dp-ease) both;
+  animation: dpStaggerItemIn calc(0.26s / var(--dp-anim-speed, 1)) var(--dp-ease) both;
 }
 
 :root[data-anim="minimal"] .dp-panel.is-open,
 :root[data-anim="minimal"] .fence-shell,
 :root[data-anim="minimal"] .widget-shell,
 :root[data-anim="minimal"] .dp-replay-in {
-  animation: dpFadeIn calc(0.14s / var(--dp-anim-speed)) ease-out both !important;
+  animation: dpFadeIn calc(0.16s / var(--dp-anim-speed, 1)) ease-out both !important;
 }
 
 :root[data-anim="aurora-wave"] .fence-shell,
 :root[data-anim="aurora-wave"] .widget-shell,
-:root[data-anim="aurora-wave"] .dp-panel.is-open {
-  animation: dpWindowIn calc(0.3s / var(--dp-anim-speed)) var(--dp-ease) both,
-             dpAuroraBorder calc(3.2s / var(--dp-anim-speed)) ease-in-out infinite !important;
+:root[data-anim="aurora-wave"] .dp-panel.is-open,
+:root[data-anim="aurora-wave"] .dp-replay-in {
+  animation: dpAuroraWaveIn calc(0.38s / var(--dp-anim-speed, 1)) var(--dp-ease) both,
+             dpAuroraBorder calc(3.2s / var(--dp-anim-speed, 1)) ease-in-out infinite !important;
 }
 
 :root[data-anim="aurora-wave"] .fence-dot,
 :root[data-anim="aurora-wave"] .widget-dot {
-  animation: dpPulseGlow calc(2.0s / var(--dp-anim-speed)) ease-in-out infinite;
+  animation: dpPulseGlow calc(2.0s / var(--dp-anim-speed, 1)) ease-in-out infinite;
 }
 
 :root[data-anim="cyber"] .fence-dot,
 :root[data-anim="cyber"] .widget-dot {
-  animation: dpPulseGlow calc(2.2s / var(--dp-anim-speed)) ease-in-out infinite;
+  animation: dpPulseGlow calc(2.2s / var(--dp-anim-speed, 1)) ease-in-out infinite;
 }
 
-:root[data-anim="off"] .dp-panel.is-open {
+:root[data-anim="off"] .dp-panel.is-open,
+:root[data-anim="off"] .dp-replay-in {
   opacity: 1;
-  transform: none;
+  transform: none !important;
   animation: none !important;
 }
 
@@ -510,7 +591,8 @@ body {
   transition: none !important;
 }
 
-:root[data-anim-open="off"] .dp-panel.is-open {
+:root[data-anim-open="off"] .dp-panel.is-open,
+:root[data-anim-open="off"] .dp-replay-in {
   opacity: 1;
   transform: none !important;
   animation: none !important;
@@ -531,10 +613,6 @@ body {
 :root[data-anim-hover="off"] {
   --dp-hover-lift: 0px !important;
   --dp-hover-scale: 1 !important;
-}
-
-.dp-replay-in {
-  animation: dpWindowIn calc(0.3s / var(--dp-anim-speed, 1)) var(--dp-ease, cubic-bezier(0.22, 1, 0.36, 1)) both !important;
 }
 
 /* Custom sleek scrollbars */
