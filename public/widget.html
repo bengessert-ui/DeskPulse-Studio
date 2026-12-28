@@ -916,9 +916,95 @@
     .np-ul { color: #a855f7; }
     .np-spark { width: 100%; height: 30px; display: block; margin-top: 2px; }
 
-    /* ================= 12. AI ASSISTANT & SORTER ================= */
-    .ai-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
-    .ai-input-row { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
+    /* ================= 12. AI ASSISTANT (APRIL — UNIFIED WITH AI-ASSIST) ================= */
+    .ai-wrap { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; }
+    .ai-top-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 2px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); flex-shrink: 0;
+    }
+    .ai-brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .ai-orb {
+      width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--dp-accent), #a855f7);
+      color: var(--dp-on-accent); display: grid; place-items: center; font-size: 12.5px; font-weight: 800;
+      box-shadow: 0 0 12px color-mix(in srgb, var(--dp-accent) 48%, transparent);
+    }
+    .ai-brand-meta { min-width: 0; display: flex; flex-direction: column; }
+    .ai-brand-row { display: flex; align-items: center; gap: 5px; }
+    .ai-brand-name { font-size: 12px; font-weight: 800; color: var(--dp-text); line-height: 1.1; white-space: nowrap; }
+    .ai-brand-hint { font-size: 9.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ai-head-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .ai-hbtn {
+      height: 24px; min-width: 24px; padding: 0 6px; border-radius: 7px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1); color: var(--dp-text);
+      font-size: 11px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-hbtn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .ai-hbtn.active { background: color-mix(in srgb, var(--dp-accent) 22%, transparent); border-color: var(--dp-accent); color: var(--dp-accent); }
+    .ai-hbtn.call-live { background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.65); color: #86efac; }
+    .ai-hbtn.call-live:hover { background: rgba(34, 197, 94, 0.32); border-color: #22c55e; }
+    .ai-hbtn.tts-stop { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+
+    .ai-pills { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; align-items: center; }
+    .ai-pill {
+      height: 22px; padding: 0 7px; border-radius: 999px;
+      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
+      color: var(--dp-text); font-size: 10px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ai-pill:hover { background: color-mix(in srgb, var(--dp-accent) 18%, transparent); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .ai-pill.active { background: color-mix(in srgb, var(--dp-accent) 22%, transparent); border-color: var(--dp-accent); color: var(--dp-text); }
+
+    .ai-stage {
+      flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      padding: 2px 2px 2px 0; user-select: text;
+    }
+    .ai-stage::-webkit-scrollbar { width: 4px; }
+    .ai-stage::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+
+    .ai-msg {
+      padding: 7px 9px; border-radius: 10px; font-size: 11.5px; line-height: 1.44;
+      white-space: pre-wrap; word-break: break-word; user-select: text;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .ai-msg.user {
+      align-self: flex-end; max-width: 88%;
+      background: color-mix(in srgb, var(--dp-accent) 22%, rgba(15, 23, 42, 0.55));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent);
+      color: var(--dp-text);
+    }
+    .ai-msg.bot {
+      align-self: flex-start; max-width: 96%;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); color: var(--dp-text);
+    }
+    .ai-msg-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 9.5px; font-weight: 700; color: var(--dp-muted);
+    }
+    .ai-msg-tools { display: inline-flex; align-items: center; gap: 3px; opacity: 0.72; }
+    .ai-msg:hover .ai-msg-tools { opacity: 1; }
+    .ai-mini-btn {
+      height: 18px; padding: 0 5px; border-radius: 5px;
+      border: 1px solid var(--dp-border); background: transparent; color: var(--dp-muted);
+      font-size: 9.5px; font-weight: 600; cursor: pointer;
+    }
+    .ai-mini-btn:hover { background: var(--dp-tint-hover); color: var(--dp-text); border-color: var(--dp-accent); }
+    .ai-action-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+    .ai-action-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1.5px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 700;
+      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
+      color: var(--dp-text);
+    }
+
+    .ai-input-row {
+      display: flex; gap: 5px; flex-shrink: 0; align-items: center;
+      padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
     .ai-input {
       flex: 1; min-width: 0; height: 30px; border-radius: 8px;
       border: 1px solid var(--dp-border); background: var(--dp-input-bg);
@@ -952,70 +1038,17 @@
     }
     .ai-send-btn:hover { transform: scale(1.04); }
     .ai-send-btn:disabled { opacity: 0.5; cursor: default; transform: none; }
-    .ai-pills { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; align-items: center; }
-    .ai-pill {
-      height: 24px; padding: 0 8px; border-radius: 999px;
-      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
-      color: var(--dp-text); font-size: 10.5px; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
-      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
-    }
-    .ai-pill:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
-    .ai-pill.active, .ai-pill.tts-on {
-      background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
-      border-color: var(--dp-accent); color: var(--dp-text);
-    }
-    .ai-pill.tts-stop {
-      background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.55); color: #fecaca;
-    }
-    .ai-pill.tts-stop:hover { background: rgba(239, 68, 68, 0.34); border-color: #ef4444; }
-    .ai-stage {
-      flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
-    }
-    .ai-welcome {
-      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; gap: 4px; padding: 10px 8px; border-radius: 10px;
-      background: var(--dp-tint-1); border: 1px dashed var(--dp-border); color: var(--dp-muted); font-size: 11px;
-    }
-    .ai-welcome.listening {
-      border-style: solid; border-color: rgba(239, 68, 68, 0.5);
-      background: rgba(239, 68, 68, 0.1);
-    }
-    .ai-voice-ring {
-      width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 18px;
-      background: rgba(239, 68, 68, 0.22); border: 1.5px solid #ef4444;
-      animation: aiVoicePulse 1.15s ease-in-out infinite; margin-bottom: 2px;
-    }
-    .ai-voice-err {
-      font-size: 10.5px; color: #fca5a5; padding: 5px 8px; border-radius: 8px;
-      background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35);
-      flex-shrink: 0;
-    }
-    .ai-welcome strong { color: var(--dp-text); font-size: 11.5px; }
-    .ai-bubble {
-      display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
-      background: var(--dp-tint-1); border: 1px solid var(--dp-border);
-    }
-    .ai-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .ai-bubble-actions { display: inline-flex; align-items: center; gap: 4px; }
     .ai-mode-badge {
-      font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      font-size: 9px; font-weight: 700; padding: 1.5px 6px; border-radius: 999px;
       background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
       border: 1px solid color-mix(in srgb, var(--dp-accent) 40%, transparent);
-      color: var(--dp-accent); letter-spacing: 0.02em;
+      color: var(--dp-accent); letter-spacing: 0.02em; white-space: nowrap;
     }
     .ai-mode-badge.gemini { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.42); color: #38bdf8; }
     .ai-mode-badge.openai { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.42); color: #34d399; }
-    .ai-mode-badge.disabled { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.36); color: var(--dp-danger); }
-    .ai-copy-btn {
-      height: 21px; padding: 0 7px; border-radius: 6px;
-      border: 1px solid var(--dp-border); background: var(--dp-tint-1);
-      color: var(--dp-muted); font-size: 10px; font-weight: 600; cursor: pointer;
-    }
-    .ai-copy-btn:hover { background: var(--dp-tint-hover); color: var(--dp-text); border-color: var(--dp-accent); }
-    .ai-copy-btn.copied { color: var(--dp-success); border-color: var(--dp-success); }
+    .ai-mode-badge.local { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.34); color: var(--dp-muted); }
     .ai-answer-text {
-      font-size: 11.5px; line-height: 1.45; color: var(--dp-text); word-break: break-word; user-select: text;
+      font-size: 11.5px; line-height: 1.44; color: var(--dp-text); word-break: break-word; user-select: text;
     }
     .ai-answer-text code {
       font-family: Consolas, monospace; font-size: 10.5px; padding: 1px 4px; border-radius: 4px;
@@ -1402,20 +1435,21 @@
     let swTimer = null;
     let lastStorageWarnThr = null;
 
-    // AI Assistant state
-    let aiViewMode = 'welcome'; // 'welcome' | 'answer' | 'sort' | 'context'
+    // AI Assistant (April) state
     let aiLoading = false;
     let aiVoiceListening = false;
-    let aiVoiceError = '';
-    let aiTtsEnabled = false;
+    let aiTtsEnabled = true;
+    let aiVisionEnabled = true;
     let aiSpeaking = false;
     let aiTtsAudio = null;
     let aiTtsToken = 0;
-    let aiLastAnswer = null;
-    let aiSortPlan = null;
-    let aiSortAppliedCount = null;
-    let aiContextData = null;
-    let aiCopiedTimer = null;
+    const aiChatHistory = [];
+    const AI_MAX_HISTORY = 16;
+    let aiWidgetMicStream = null;
+    let aiWidgetAudioCtx = null;
+    let aiWidgetAnalyser = null;
+    let aiWidgetRecorderCtrl = null;
+    let aiCachedStartApps = null;
 
     // Phone Sync state
     let phoneSyncStatus = null;
@@ -2817,23 +2851,54 @@
       const voiceBtn = document.getElementById('aiVoiceBtn');
       const ttsToggle = document.getElementById('aiTtsToggle');
       const ttsStopBtn = document.getElementById('aiTtsStopBtn');
-      const speakAnsBtn = document.getElementById('aiSpeakAns');
+      const visionBtn = document.getElementById('aiVisionToggle');
+      const sendBtn = document.getElementById('aiSend');
       if (voiceBtn) {
         voiceBtn.classList.toggle('listening', aiVoiceListening);
-        voiceBtn.disabled = aiLoading || aiVoiceListening;
-        voiceBtn.title = aiVoiceListening ? 'Ich höre zu…' : 'Per Sprache fragen (Deutsch)';
+        voiceBtn.disabled = aiLoading;
+        voiceBtn.title = aiVoiceListening ? 'Klicken zum Stoppen & Senden' : 'Per Sprache fragen (April hört zu)';
       }
       if (ttsToggle) {
-        ttsToggle.classList.toggle('tts-on', aiTtsEnabled);
-        ttsToggle.textContent = aiTtsEnabled ? '🔊 Sprache' : '🔇 Stumm';
-        ttsToggle.title = aiTtsEnabled ? 'Sprachausgabe aktiv (klicken zum Deaktivieren)' : 'Sprachausgabe aktivieren';
+        ttsToggle.classList.toggle('active', aiTtsEnabled);
+        ttsToggle.textContent = aiTtsEnabled ? '🔊' : '🔇';
+        ttsToggle.title = aiTtsEnabled ? 'Neural-Sprachausgabe AN' : 'Neural-Sprachausgabe AUS';
+      }
+      if (visionBtn) {
+        visionBtn.classList.toggle('active', aiVisionEnabled);
+        visionBtn.title = aiVisionEnabled ? 'Screen-Vision AN (April sieht deinen Bildschirm)' : 'Screen-Vision AUS';
       }
       if (ttsStopBtn) {
         ttsStopBtn.style.display = aiSpeaking ? 'inline-flex' : 'none';
       }
-      if (speakAnsBtn) {
-        speakAnsBtn.textContent = aiSpeaking ? '⏹ Stopp' : '🔊 Vorlesen';
+      if (sendBtn) {
+        sendBtn.disabled = aiLoading;
       }
+    }
+
+    function getAiProviderInfo() {
+      const s = (currentState && currentState.settings) || {};
+      const key = String(s.aiApiKey || '').trim();
+      const provRaw = String(s.aiProvider || '').toLowerCase().trim();
+      const isOpenAiOrRouter =
+        provRaw === 'openai' ||
+        provRaw === 'openrouter' ||
+        provRaw === 'openai-compatible' ||
+        provRaw === 'custom' ||
+        /^sk-or-/i.test(key) ||
+        /^(sk-|gsk_|xai-|or-)/i.test(key);
+      const hasGemini = Boolean(key && !isOpenAiOrRouter);
+      if (!key) return { label: 'Lokal', cls: 'local', hasGemini: false };
+      if (provRaw === 'openrouter' || /^sk-or-/i.test(key)) return { label: 'OpenRouter', cls: 'openai', hasGemini: false };
+      if (isOpenAiOrRouter) return { label: 'OpenAI', cls: 'openai', hasGemini: false };
+      return { label: 'Gemini', cls: 'gemini', hasGemini };
+    }
+
+    function updateAiProviderBadge() {
+      const badge = document.getElementById('aiProvBadge');
+      if (!badge) return;
+      const info = getAiProviderInfo();
+      badge.textContent = info.label;
+      badge.className = `ai-mode-badge ${info.cls}`;
     }
 
     function stopAiSpeech() {
@@ -2947,360 +3012,684 @@
       }
     }
 
-    function renderAiStage() {
-      const stage = document.getElementById('aiStage');
-      const btnSort = document.getElementById('aiBtnSort');
-      const btnClip = document.getElementById('aiBtnClip');
-      const btnCtx = document.getElementById('aiBtnCtx');
-      const sendBtn = document.getElementById('aiSend');
-      if (!stage) return;
-
-      if (btnSort) btnSort.classList.toggle('active', aiViewMode === 'sort');
-      if (btnCtx) btnCtx.classList.toggle('active', aiViewMode === 'context');
-      if (btnClip) btnClip.classList.toggle('active', false);
-      if (sendBtn) sendBtn.disabled = aiLoading || aiVoiceListening;
-      updateAiVoiceControls();
-
-      if (aiVoiceListening) {
-        stage.innerHTML = `
-          <div class="ai-welcome listening">
-            <div class="ai-voice-ring">🎙️</div>
-            <strong>🎙️ Ich höre zu… (sprich jetzt)</strong>
-            <span>Sag z. B. „Desktop sortieren“ oder stelle direkt eine Frage auf Deutsch.</span>
-          </div>
-        `;
-        return;
-      }
-
-      if (aiLoading) {
-        stage.innerHTML = `<div class="ai-welcome"><span style="font-size:18px;">✨</span><strong>KI verarbeitet Anfrage…</strong><span>Einen kurzen Moment bitte.</span></div>`;
-        return;
-      }
-
-      const voiceErrHtml = aiVoiceError ? `<div class="ai-voice-err">🎙️ ${escapeHtml(aiVoiceError)}</div>` : '';
-
-      if (aiViewMode === 'sort') {
-        if (aiSortAppliedCount !== null) {
-          stage.innerHTML = `
-            ${voiceErrHtml}
-            <div class="ai-sort-card">
-              <div class="ai-sort-title"><span>✅ Sortierung abgeschlossen</span></div>
-              <div style="font-size:11px; color:var(--dp-muted);">${aiSortAppliedCount} ${aiSortAppliedCount === 1 ? 'Element wurde' : 'Elemente wurden'} automatisch in Kacheln eingeordnet.</div>
-            </div>
-          `;
-          return;
-        }
-        const suggestions = (aiSortPlan && Array.isArray(aiSortPlan.suggestions)) ? aiSortPlan.suggestions : [];
-        const byCat = (aiSortPlan && aiSortPlan.summary && aiSortPlan.summary.byCategory) || {};
-        if (!suggestions.length) {
-          stage.innerHTML = `
-            ${voiceErrHtml}
-            <div class="ai-sort-card">
-              <div class="ai-sort-title"><span>✨ Desktop ist aufgeräumt</span></div>
-              <div style="font-size:11px; color:var(--dp-muted);">Keine unsortierten Desktop-Elemente gefunden. Alle Dateien sind bereits in Kacheln organisiert.</div>
-            </div>
-          `;
-          return;
-        }
-        const catChips = Object.entries(byCat)
-          .filter(([, count]) => count > 0)
-          .map(([cat, count]) => `<span class="ai-sort-chip">${escapeHtml(cat)}: ${count}</span>`)
-          .join('');
-        const previewRows = suggestions.slice(0, 4).map((s) => {
-          const nm = (s.item && s.item.name) || 'Element';
-          const target = s.targetFenceTitle || s.category || 'Kachel';
-          return `<div class="ai-sort-row"><strong>${escapeHtml(nm)}</strong><span>→ ${escapeHtml(target)}${s.isNewFence ? ' (Neu)' : ''}</span></div>`;
-        }).join('');
-        const moreText = suggestions.length > 4 ? `<div style="font-size:10px; color:var(--dp-muted); text-align:center;">+ ${suggestions.length - 4} weitere Elemente</div>` : '';
-        stage.innerHTML = `
-          ${voiceErrHtml}
-          <div class="ai-sort-card">
-            <div class="ai-sort-title">
-              <span>✨ ${suggestions.length} unsortierte ${suggestions.length === 1 ? 'Datei' : 'Dateien'}</span>
-            </div>
-            ${catChips ? `<div class="ai-sort-chips">${catChips}</div>` : ''}
-            <div class="ai-sort-preview">${previewRows}${moreText}</div>
-            <button class="ai-primary-btn" id="aiApplySort">✨ Jetzt in Kacheln sortieren</button>
-          </div>
-        `;
-        const applyBtn = document.getElementById('aiApplySort');
-        if (applyBtn) {
-          applyBtn.onclick = async () => {
-            applyBtn.disabled = true;
-            applyBtn.textContent = 'Sortiere…';
-            try {
-              const normalizedSuggestions = suggestions.map((s) => ({
-                ...s,
-                path: s.path || (s.item && s.item.path) || '',
-                name: s.name || (s.item && s.item.name) || ''
-              }));
-              const res = await window.deskpulse.aiApplySortPlan(normalizedSuggestions);
-              aiSortAppliedCount = (res && typeof res.moved === 'number') ? res.moved : suggestions.length;
-              aiSortPlan = null;
-              renderAiStage();
-              if (aiTtsEnabled) {
-                speakAiAnswer(`Fertig! ${aiSortAppliedCount} ${aiSortAppliedCount === 1 ? 'Element wurde' : 'Elemente wurden'} in Kacheln sortiert.`);
-              }
-            } catch {
-              applyBtn.disabled = false;
-              applyBtn.textContent = '✨ Jetzt in Kacheln sortieren';
-            }
-          };
-        }
-        return;
-      }
-
-      if (aiViewMode === 'context') {
-        const items = (aiContextData && Array.isArray(aiContextData.suggestions)) ? aiContextData.suggestions : [];
-        const label = (aiContextData && aiContextData.label) || 'Kontext-Apps';
-        stage.innerHTML = `
-          ${voiceErrHtml}
-          <div class="ai-ctx-head">
-            <span>⚡ ${escapeHtml(label)}</span>
-            <span style="font-weight:500;">${items.length} Vorschläge</span>
-          </div>
-          <div class="ai-ctx-grid" id="aiCtxGrid"></div>
-        `;
-        const grid = document.getElementById('aiCtxGrid');
-        if (!grid) return;
-        for (const item of items) {
-          const btn = document.createElement('button');
-          btn.className = 'ai-ctx-item';
-          btn.title = `${item.name}${item.reason ? ' · ' + item.reason : ''}`;
-          const ico = document.createElement('span');
-          ico.className = 'ai-ctx-ico';
-          ico.textContent = item.isDirectory ? '📁' : '🚀';
-          const meta = document.createElement('span');
-          meta.className = 'ai-ctx-meta';
-          const nm = document.createElement('span');
-          nm.className = 'ai-ctx-name';
-          nm.textContent = item.name || 'App';
-          const rs = document.createElement('span');
-          rs.className = 'ai-ctx-reason';
-          rs.textContent = item.reason || item.fenceTitle || 'Schnellstart';
-          meta.append(nm, rs);
-          btn.append(ico, meta);
-          btn.onclick = () => {
-            if (item.path) window.deskpulse.openPath(item.path);
-          };
-          grid.appendChild(btn);
-          if (item.path && !item.path.startsWith('ms-') && window.deskpulse.getIcon) {
-            window.deskpulse.getIcon(item.path).then((dataUrl) => {
-              if (dataUrl && ico.isConnected) {
-                ico.innerHTML = `<img src="${dataUrl}" alt="" />`;
-              }
-            }).catch(() => {});
-          }
-        }
-        return;
-      }
-
-      if (aiViewMode === 'answer' && aiLastAnswer) {
-        const badge = getAiModeMeta(aiLastAnswer);
-        const answerText = String(aiLastAnswer.answer || 'Keine Antwort erhalten.');
-        stage.innerHTML = `
-          ${voiceErrHtml}
-          <div class="ai-bubble">
-            <div class="ai-bubble-head">
-              <span class="ai-mode-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
-              <div class="ai-bubble-actions">
-                <button class="ai-copy-btn" id="aiSpeakAns" title="Antwort vorlesen / stoppen">${aiSpeaking ? '⏹ Stopp' : '🔊 Vorlesen'}</button>
-                <button class="ai-copy-btn" id="aiCopyAns">📋 Kopieren</button>
-              </div>
-            </div>
-            <div class="ai-answer-text">${formatAiText(answerText)}</div>
-          </div>
-        `;
-        const speakBtn = document.getElementById('aiSpeakAns');
-        if (speakBtn) {
-          speakBtn.onclick = () => {
-            if (aiSpeaking) stopAiSpeech();
-            else speakAiAnswer(answerText);
-          };
-        }
-        const copyBtn = document.getElementById('aiCopyAns');
-        if (copyBtn) {
-          copyBtn.onclick = async () => {
-            try {
-              if (window.deskpulse.copyToClipboard) await window.deskpulse.copyToClipboard(answerText);
-              else if (navigator.clipboard) await navigator.clipboard.writeText(answerText);
-            } catch {}
-            copyBtn.textContent = '✓ Kopiert';
-            copyBtn.classList.add('copied');
-            if (aiCopiedTimer) clearTimeout(aiCopiedTimer);
-            aiCopiedTimer = setTimeout(() => {
-              if (copyBtn.isConnected) {
-                copyBtn.textContent = '📋 Kopieren';
-                copyBtn.classList.remove('copied');
-              }
-            }, 1300);
-          };
-        }
-        return;
-      }
-
-      stage.innerHTML = `
-        ${voiceErrHtml}
-        <div class="ai-welcome">
-          <span style="font-size:20px;">✨</span>
-          <strong>DeskPulse KI bereit</strong>
-          <span>Stell eine Frage, sprich über 🎙️ mit der KI oder sortiere deinen Desktop mit 1 Klick.</span>
-        </div>
-      `;
+    function pushWidgetAiHistory(role, text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      aiChatHistory.push({ role: role === 'assistant' ? 'assistant' : 'user', text: clean });
+      while (aiChatHistory.length > AI_MAX_HISTORY) aiChatHistory.shift();
     }
 
-    async function runAiDesktopSort(fromVoice = false) {
-      if (aiLoading) return;
-      aiLoading = true;
-      aiVoiceError = '';
-      aiSortAppliedCount = null;
-      aiViewMode = 'sort';
-      renderAiStage();
+    function appendWidgetMsg(role, text, metaLabel, opts = {}) {
+      const stage = document.getElementById('aiStage');
+      if (!stage) return null;
+      const div = document.createElement('div');
+      div.className = `ai-msg ${role}`;
+      const head = document.createElement('div');
+      head.className = 'ai-msg-head';
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'ai-msg-meta';
+      metaSpan.textContent = metaLabel || (role === 'user' ? 'Du' : '✨ April');
+      head.appendChild(metaSpan);
+
+      if (role === 'bot' && !opts.noTools) {
+        const tools = document.createElement('span');
+        tools.className = 'ai-msg-tools';
+        const btnSpk = document.createElement('button');
+        btnSpk.className = 'ai-mini-btn';
+        btnSpk.textContent = '🔊';
+        btnSpk.title = 'Vorlesen';
+        btnSpk.onclick = () => {
+          const bodyNode = div.querySelector('.ai-answer-text');
+          const txt = bodyNode ? bodyNode.innerText : String(text || '');
+          if (aiSpeaking) stopAiSpeech();
+          else speakAiAnswer(txt);
+        };
+        const btnCpy = document.createElement('button');
+        btnCpy.className = 'ai-mini-btn';
+        btnCpy.textContent = '📋';
+        btnCpy.title = 'Kopieren';
+        btnCpy.onclick = async () => {
+          const bodyNode = div.querySelector('.ai-answer-text');
+          const txt = bodyNode ? bodyNode.innerText : String(text || '');
+          try {
+            if (window.deskpulse.copyToClipboard) await window.deskpulse.copyToClipboard(txt);
+            else if (navigator.clipboard) await navigator.clipboard.writeText(txt);
+            btnCpy.textContent = '✓';
+            setTimeout(() => { if (btnCpy.isConnected) btnCpy.textContent = '📋'; }, 1100);
+          } catch {}
+        };
+        tools.append(btnSpk, btnCpy);
+        head.appendChild(tools);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'ai-answer-text';
+      body.innerHTML = formatAiText(text);
+      div.append(head, body);
+      stage.appendChild(div);
+      stage.scrollTop = stage.scrollHeight;
+      return div;
+    }
+
+    function renderWidgetActionPills(msgEl, pills) {
+      if (!msgEl || !Array.isArray(pills) || !pills.length) return;
+      let wrap = msgEl.querySelector('.ai-action-pills');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'ai-action-pills';
+        msgEl.appendChild(wrap);
+      }
+      wrap.innerHTML = pills.map((p) => `<span class="ai-action-pill">⚡ ${escapeHtml(p)}</span>`).join('');
+    }
+
+    async function resolveWidgetOpenApp(rawName) {
+      const dp = window.deskpulse;
+      const name = String(rawName || '').trim();
+      if (!name || !dp) return false;
+      const lower = name.toLowerCase();
+      if (lower === 'settings' || lower === 'einstellungen') { if (dp.systemAction) { await dp.systemAction('settings'); return true; } }
+      if (lower === 'taskmgr' || lower === 'task-manager' || lower === 'taskmanager') { if (dp.systemAction) { await dp.systemAction('task-manager'); return true; } }
+      if (lower === 'terminal' || lower === 'powershell' || lower === 'cmd') { if (dp.systemAction) { await dp.systemAction('terminal'); return true; } }
+      if (lower === 'calc' || lower === 'calculator' || lower === 'rechner') { if (dp.systemAction) { await dp.systemAction('calculator'); return true; } }
+      if (lower === 'explorer') { if (dp.systemAction) { await dp.systemAction('explorer'); return true; } }
+      if (lower === 'notepad' || lower === 'editor') { if (dp.openPath) { await dp.openPath('notepad.exe'); return true; } }
+      if (lower === 'mspaint' || lower === 'paint') { if (dp.openPath) { await dp.openPath('mspaint.exe'); return true; } }
       try {
-        aiSortPlan = await window.deskpulse.aiClassifyDesktop();
-      } catch {
-        aiSortPlan = { suggestions: [], summary: { total: 0, byCategory: {} } };
-      } finally {
-        aiLoading = false;
-        renderAiStage();
-        if (fromVoice && aiTtsEnabled) {
-          const count = (aiSortPlan && Array.isArray(aiSortPlan.suggestions)) ? aiSortPlan.suggestions.length : 0;
-          if (count > 0) {
-            speakAiAnswer(`Ich habe ${count} unsortierte ${count === 1 ? 'Datei' : 'Dateien'} auf deinem Desktop gefunden. Klicke zum Einsortieren in Kacheln.`);
-          } else {
-            speakAiAnswer('Dein Desktop ist bereits komplett aufgeräumt.');
+        if (!aiCachedStartApps && typeof dp.getStartMenuData === 'function') {
+          const sm = await dp.getStartMenuData();
+          if (sm && Array.isArray(sm.apps)) aiCachedStartApps = sm.apps;
+        }
+        if (Array.isArray(aiCachedStartApps) && aiCachedStartApps.length) {
+          const match =
+            aiCachedStartApps.find((a) => String(a.name || '').toLowerCase() === lower) ||
+            aiCachedStartApps.find((a) => String(a.name || '').toLowerCase().includes(lower));
+          if (match && match.path && dp.openPath) {
+            await dp.openPath(match.path);
+            return true;
           }
         }
+      } catch {}
+      const uriMap = {
+        spotify: 'spotify:', discord: 'discord:', steam: 'steam:', whatsapp: 'whatsapp:', telegram: 'tg:',
+        msedge: 'msedge.exe', chrome: 'chrome.exe', firefox: 'firefox.exe', opera: 'opera.exe',
+        vscode: 'code', code: 'code', winword: 'winword.exe', excel: 'excel.exe', powerpnt: 'powerpnt.exe', outlook: 'outlook.exe', vlc: 'vlc.exe'
+      };
+      const target = uriMap[lower] || name;
+      if (target.endsWith(':') && dp.openExternalUrl) { await dp.openExternalUrl(target); return true; }
+      if (dp.openPath) { await dp.openPath(target); return true; }
+      return false;
+    }
+
+    async function executeWidgetSingleAction(action) {
+      if (!action || typeof action !== 'object' || !action.type) return null;
+      const dp = window.deskpulse;
+      if (!dp) return null;
+      const normType = String(action.type).trim().toLowerCase().replace(/_/g, '-');
+      const val = action.value;
+      try {
+        switch (normType) {
+          case 'sort-desktop':
+          case 'classify-desktop': {
+            if (dp.aiClassifyDesktop && dp.aiApplySortPlan) {
+              const plan = await dp.aiClassifyDesktop();
+              const list = (plan && Array.isArray(plan.suggestions)) ? plan.suggestions : [];
+              if (list.length > 0) {
+                const normalized = list.map((s) => ({
+                  ...s,
+                  path: s.path || (s.item && s.item.path) || '',
+                  name: s.name || (s.item && s.item.name) || ''
+                }));
+                const applied = await dp.aiApplySortPlan(normalized);
+                const moved = (applied && typeof applied.moved === 'number') ? applied.moved : list.length;
+                return { pill: `${moved} Icons sortiert` };
+              }
+              return { pill: 'Desktop bereits sauber' };
+            }
+            if (dp.openStudio) dp.openStudio('smart-sync');
+            return { pill: 'Smart Sort geöffnet' };
+          }
+          case 'undo-sort':
+            if (dp.aiUndoSort) { await dp.aiUndoSort(); return { pill: 'Sortierung rückgängig' }; }
+            break;
+          case 'toggle-fences':
+          case 'clean-desktop':
+            if (dp.toggleFencesVisible) await dp.toggleFencesVisible();
+            return { pill: 'Clean Desktop umgeschaltet' };
+          case 'create-fence': {
+            const title = typeof val === 'string' && val.trim() ? val.trim() : 'Neue Kachel';
+            if (dp.createFence) await dp.createFence({ title });
+            return { pill: `Kachel „${title}“` };
+          }
+          case 'draw-fence':
+            if (dp.startDrawFence) await dp.startDrawFence();
+            return { pill: 'Kachel zeichnen' };
+          case 'toggle-gaming':
+          case 'toggle-gaming-mode': {
+            const st = await dp.getState();
+            const cur = !!(st && st.settings && st.settings.gamingMode);
+            const next = typeof val === 'boolean' ? val : !cur;
+            if (dp.updateSettings) await dp.updateSettings({ gamingMode: next });
+            return { pill: `Gaming ${next ? 'AN' : 'AUS'}` };
+          }
+          case 'sync-wallpaper-accent':
+            if (dp.autoThemeExtractNow) await dp.autoThemeExtractNow();
+            return { pill: 'Akzent synchronisiert' };
+          case 'apply-theme': {
+            const tid = action.themeId || (typeof val === 'string' ? val : '');
+            if (tid && dp.applyTheme) { await dp.applyTheme(tid); return { pill: `Theme: ${tid}` }; }
+            break;
+          }
+          case 'take-screenshot':
+          case 'screenshot':
+            if (dp.systemAction) await dp.systemAction('snipping-tool');
+            return { pill: 'Screenshot gestartet' };
+          case 'lock-pc':
+            if (dp.systemAction) await dp.systemAction('lock');
+            return { pill: 'PC gesperrt' };
+          case 'system-action': {
+            const sysId = action.id || (typeof val === 'string' ? val : '');
+            if (sysId && dp.systemAction) { await dp.systemAction(sysId); return { pill: `System: ${sysId}` }; }
+            break;
+          }
+          case 'open-control-center':
+            if (dp.toggleControlCenter) await dp.toggleControlCenter();
+            return { pill: 'Kontrollfeld' };
+          case 'open-spotlight':
+            if (dp.toggleSpotlight) await dp.toggleSpotlight();
+            return { pill: 'Spotlight' };
+          case 'open-studio':
+            if (dp.openStudio) await dp.openStudio(typeof val === 'string' ? val : 'home');
+            return { pill: 'Studio geöffnet' };
+          case 'open-shelf':
+            if (dp.shelfToggle) await dp.shelfToggle();
+            return { pill: 'Dynamic Shelf' };
+          case 'open-snap':
+            if (dp.snapOpenOverlay) await dp.snapOpenOverlay();
+            return { pill: 'Snap-Zonen' };
+          case 'set-volume': {
+            const v = Number(val);
+            if (Number.isFinite(v) && dp.setMasterVolume) {
+              const c = Math.max(0, Math.min(100, Math.round(v)));
+              await dp.setMasterVolume(c);
+              return { pill: `Lautstärke ${c}%` };
+            }
+            break;
+          }
+          case 'volume-delta': {
+            const delta = Number(val);
+            if (Number.isFinite(delta) && dp.getMasterVolume && dp.setMasterVolume) {
+              const cur = await dp.getMasterVolume();
+              const base = typeof cur === 'number' ? cur : (cur && typeof cur.volume === 'number' ? cur.volume : 50);
+              const next = Math.max(0, Math.min(100, Math.round(base + delta)));
+              await dp.setMasterVolume(next);
+              return { pill: `Lautstärke ${next}%` };
+            }
+            break;
+          }
+          case 'toggle-mute':
+            if (dp.toggleMasterMute) await dp.toggleMasterMute();
+            return { pill: 'Mute umgeschaltet' };
+          case 'media-play-pause':
+            if (dp.mediaKey) await dp.mediaKey('play-pause');
+            return { pill: 'Play / Pause' };
+          case 'media-next':
+            if (dp.mediaKey) await dp.mediaKey('next');
+            return { pill: 'Nächster Titel' };
+          case 'media-prev':
+            if (dp.mediaKey) await dp.mediaKey('prev');
+            return { pill: 'Vorheriger Titel' };
+          case 'media':
+          case 'media-key': {
+            const k = String(val || 'play-pause');
+            if (k === 'mute' && dp.toggleMasterMute) { await dp.toggleMasterMute(); return { pill: 'Mute' }; }
+            if (dp.mediaKey) await dp.mediaKey(k);
+            return { pill: `Medien: ${k}` };
+          }
+          case 'media-info': {
+            if (dp.getMediaInfo) {
+              const info = await dp.getMediaInfo();
+              if (info && info.title) {
+                return { pill: 'Medien abgefragt', extraText: `🎵 **${info.title}**${info.artist ? ' – ' + info.artist : ''}` };
+              }
+              return { pill: 'Medien abgefragt', extraText: 'Aktuell läuft kein erkannter Song.' };
+            }
+            break;
+          }
+          case 'pc-status': {
+            try {
+              const [pro, media] = await Promise.all([
+                dp.getProTelemetry ? dp.getProTelemetry().catch(() => null) : Promise.resolve(null),
+                dp.getMediaInfo ? dp.getMediaInfo().catch(() => null) : Promise.resolve(null)
+              ]);
+              const bits = [];
+              if (pro && pro.gpu && Number.isFinite(pro.gpu.load)) {
+                bits.push(`GPU: **${Math.round(pro.gpu.load)}%**${pro.gpu.tempC ? ` (${Math.round(pro.gpu.tempC)} °C)` : ''}`);
+              }
+              if (media && media.title) bits.push(`🎵 ${media.title}`);
+              return { pill: 'Live-Status', extraText: bits.join(' · ') };
+            } catch {
+              return { pill: 'Status geprüft' };
+            }
+          }
+          case 'web-search': {
+            let engine = 'google';
+            let query = '';
+            if (typeof val === 'string') query = val.trim();
+            else if (val && typeof val === 'object') {
+              engine = String(val.engine || 'google').toLowerCase();
+              query = String(val.query || '').trim();
+            }
+            if (query && dp.openExternalUrl) {
+              const enc = encodeURIComponent(query);
+              const urls = {
+                youtube: `https://www.youtube.com/results?search_query=${enc}`,
+                spotify: `https://open.spotify.com/search/${enc}`,
+                wikipedia: `https://de.wikipedia.org/wiki/Special:Search?search=${enc}`,
+                amazon: `https://www.amazon.de/s?k=${enc}`,
+                google: `https://www.google.com/search?q=${enc}`
+              };
+              await dp.openExternalUrl(urls[engine] || urls.google);
+              return { pill: `${engine}: ${query}` };
+            }
+            break;
+          }
+          case 'open-url':
+            if (val && dp.openExternalUrl) { await dp.openExternalUrl(String(val)); return { pill: 'Website geöffnet' }; }
+            break;
+          case 'open-folder': {
+            const fkey = String(val || 'downloads').toLowerCase();
+            const map = {
+              downloads: 'shell:Downloads', documents: 'shell:Personal', pictures: 'shell:My Pictures',
+              music: 'shell:My Music', videos: 'shell:My Video', desktop: 'shell:Desktop', home: 'shell:Profile'
+            };
+            if (dp.openPath) { await dp.openPath(map[fkey] || String(val || '')); return { pill: `Ordner: ${fkey}` }; }
+            break;
+          }
+          case 'open-path':
+          case 'open-app':
+            if (val) { await resolveWidgetOpenApp(String(val)); return { pill: `${String(val)} gestartet` }; }
+            break;
+          case 'window-action': {
+            const op = val && typeof val === 'object' ? String(val.op || 'focus').toLowerCase() : 'focus';
+            const appName = val && typeof val === 'object' ? String(val.app || '').toLowerCase() : String(val || '').toLowerCase();
+            if (appName && dp.getRunningApps) {
+              const apps = await dp.getRunningApps();
+              const match = (Array.isArray(apps) ? apps : []).find((a) =>
+                String(a.title || a.name || a.processName || '').toLowerCase().includes(appName)
+              );
+              if (match && match.hwnd) {
+                if (op === 'close' && dp.closeAppWindow) { await dp.closeAppWindow(match.hwnd); return { pill: `${match.name || appName} geschlossen` }; }
+                if (op === 'minimize' && dp.toggleAppWindow) { await dp.toggleAppWindow(match.hwnd); return { pill: `${match.name || appName} minimiert` }; }
+                if (dp.focusAppWindow) { await dp.focusAppWindow(match.hwnd); return { pill: `${match.name || appName} fokussiert` }; }
+              }
+            }
+            break;
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    async function executeWidgetAiActions(res, msgEl) {
+      const list = [];
+      if (res && Array.isArray(res.actions) && res.actions.length) list.push(...res.actions);
+      else if (res && res.action) list.push(res.action);
+      if (!list.length) return '';
+      const pills = [];
+      const extraLines = [];
+      for (const act of list) {
+        const out = await executeWidgetSingleAction(act);
+        if (out && out.pill) pills.push(out.pill);
+        if (out && out.extraText) extraLines.push(out.extraText);
       }
+      if (msgEl && pills.length) renderWidgetActionPills(msgEl, pills);
+      return extraLines.join('\n');
+    }
+
+    function releaseWidgetMic() {
+      if (aiWidgetRecorderCtrl) { try { aiWidgetRecorderCtrl.cancel(); } catch {} aiWidgetRecorderCtrl = null; }
+      if (aiWidgetAudioCtx) { try { aiWidgetAudioCtx.close(); } catch {} aiWidgetAudioCtx = null; }
+      aiWidgetAnalyser = null;
+      if (aiWidgetMicStream) {
+        try { for (const t of aiWidgetMicStream.getTracks()) t.stop(); } catch {}
+        aiWidgetMicStream = null;
+      }
+    }
+
+    async function recordWidgetVoiceVad() {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      aiWidgetMicStream = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      aiWidgetAudioCtx = ctx;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      aiWidgetAnalyser = analyser;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+      const mimeType = (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported)
+        ? (candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '')
+        : '';
+
+      return await new Promise((resolve) => {
+        let settled = false;
+        let recorder = null;
+        let chunks = [];
+        let speechStarted = false;
+        let speechStart = 0;
+        let silenceStart = 0;
+        let peakRms = 0;
+        let voicedFrames = 0;
+        const startedAt = Date.now();
+        const td = new Uint8Array(analyser.fftSize);
+        let timer = null;
+
+        const finish = (res) => {
+          if (settled) return;
+          settled = true;
+          if (timer) { clearInterval(timer); timer = null; }
+          aiWidgetRecorderCtrl = null;
+          releaseWidgetMic();
+          resolve(res);
+        };
+
+        const stopRec = (cancelled) => {
+          if (!recorder || recorder.state === 'inactive') {
+            finish(cancelled ? { cancelled: true } : { silent: true });
+            return;
+          }
+          recorder.onstop = () => {
+            if (cancelled) { finish({ cancelled: true }); return; }
+            const dur = Date.now() - speechStart;
+            const outMime = (recorder && recorder.mimeType) || mimeType || 'audio/webm';
+            const blob = new Blob(chunks, { type: outMime });
+            chunks = [];
+            if (dur < 240 || blob.size < 800 || peakRms < 0.022 || voicedFrames < 2) {
+              finish({ silent: true });
+              return;
+            }
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const s = String(reader.result || '');
+              const idx = s.indexOf(',');
+              finish({ ok: true, base64: idx >= 0 ? s.slice(idx + 1) : s, mimeType: outMime });
+            };
+            reader.onerror = () => finish({ error: 'Audio-Kodierung fehlgeschlagen' });
+            reader.readAsDataURL(blob);
+          };
+          try { recorder.stop(); } catch { finish({ silent: true }); }
+        };
+
+        aiWidgetRecorderCtrl = {
+          stopNow: () => { if (timer) { clearInterval(timer); timer = null; } speechStarted ? stopRec(false) : finish({ silent: true }); },
+          cancel: () => { if (timer) { clearInterval(timer); timer = null; } speechStarted ? stopRec(true) : finish({ cancelled: true }); }
+        };
+
+        timer = setInterval(() => {
+          if (settled) return;
+          analyser.getByteTimeDomainData(td);
+          let sum = 0;
+          for (let i = 0; i < td.length; i++) { const n = (td[i] - 128) / 128; sum += n * n; }
+          const rms = Math.sqrt(sum / td.length);
+          const now = Date.now();
+          if (!speechStarted) {
+            if (rms > 0.022) {
+              speechStarted = true;
+              speechStart = now;
+              peakRms = rms;
+              voicedFrames = 1;
+              try {
+                recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+                recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+                recorder.onerror = () => finish({ error: 'Aufnahme fehlgeschlagen' });
+                recorder.start(200);
+              } catch { finish({ error: 'MediaRecorder nicht verfügbar' }); }
+            } else if (now - startedAt >= 9000) {
+              finish({ silent: true });
+            }
+          } else {
+            if (rms > peakRms) peakRms = rms;
+            if (rms >= 0.014) voicedFrames += 1;
+            if (now - speechStart >= 14000) { clearInterval(timer); timer = null; stopRec(false); return; }
+            if (rms < 0.014) {
+              if (!silenceStart) silenceStart = now;
+              else if (now - silenceStart >= 1050) { clearInterval(timer); timer = null; stopRec(false); }
+            } else {
+              silenceStart = 0;
+            }
+          }
+        }, 50);
+      });
     }
 
     async function askAiPrompt(promptText, opts = {}) {
       const q = String(promptText || '').trim();
       if (!q || aiLoading) return;
-      aiVoiceError = '';
+      const useVis = Boolean(opts.forceVision || aiVisionEnabled);
+      const historySnapshot = aiChatHistory.slice(-AI_MAX_HISTORY);
       aiLoading = true;
-      aiViewMode = 'answer';
       stopAiSpeech();
-      renderAiStage();
+      updateAiVoiceControls();
+
+      appendWidgetMsg('user', q, useVis ? 'Du · 👁️' : 'Du');
+      const thinking = appendWidgetMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'April denkt nach…', '✨ April');
+
+      let answer = 'Erledigt.';
+      let succeeded = false;
       try {
-        aiLastAnswer = await window.deskpulse.aiAsk(q);
+        const res = await window.deskpulse.aiAsk(q, {
+          includeScreen: useVis,
+          history: historySnapshot
+        });
+        const modeTag = res && res.mode === 'online'
+          ? `✨ April (${res.provider}${res.usedVision ? ' · 👁️' : ''})`
+          : '✨ April (Lokal)';
+        answer = (res && res.answer) ? res.answer : 'Erledigt.';
+        if (thinking) {
+          const metaEl = thinking.querySelector('.ai-msg-meta');
+          const bodyEl = thinking.querySelector('.ai-answer-text');
+          if (metaEl) metaEl.textContent = modeTag;
+          if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+        }
+        succeeded = true;
+        const extra = await executeWidgetAiActions(res, thinking);
+        if (extra) {
+          answer = `${answer}\n${extra}`;
+          const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
+          if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+        }
       } catch (err) {
-        aiLastAnswer = { ok: false, mode: 'local', answer: `Fehler bei der Anfrage: ${(err && err.message) || 'Unbekannt'}` };
+        answer = `Fehler: ${(err && err.message) || 'Unbekannt'}`;
+        const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
+        if (bodyEl) bodyEl.textContent = answer;
       } finally {
         aiLoading = false;
         const inp = document.getElementById('aiPrompt');
         if (inp && inp.value.trim() === q) inp.value = '';
-        renderAiStage();
-        const shouldSpeak = Boolean(opts.speakResponse || aiTtsEnabled);
-        if (shouldSpeak && aiLastAnswer && aiLastAnswer.answer) {
-          speakAiAnswer(aiLastAnswer.answer);
-        }
+        updateAiVoiceControls();
+        const stage = document.getElementById('aiStage');
+        if (stage) stage.scrollTop = stage.scrollHeight;
+      }
+
+      if (succeeded) {
+        pushWidgetAiHistory('user', q);
+        pushWidgetAiHistory('assistant', answer);
+      }
+      if ((opts.speakResponse || aiTtsEnabled) && answer) {
+        speakAiAnswer(answer);
       }
     }
 
     async function startAiVoiceListen() {
-      if (aiLoading || aiVoiceListening) return;
-      stopAiSpeech();
-      if (!window.deskpulse || typeof window.deskpulse.aiVoiceListen !== 'function') {
-        aiVoiceError = 'Spracherkennung in dieser Version nicht verfügbar.';
-        renderAiStage();
+      if (aiLoading) return;
+      if (aiVoiceListening && aiWidgetRecorderCtrl) {
+        try { aiWidgetRecorderCtrl.stopNow(); } catch {}
         return;
       }
+      if (aiVoiceListening) return;
+      stopAiSpeech();
+
+      const inp = document.getElementById('aiPrompt');
+      const info = getAiProviderInfo();
+      const canGeminiAudio = Boolean(
+        info.hasGemini &&
+        window.deskpulse &&
+        typeof window.deskpulse.aiAskAudio === 'function' &&
+        navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === 'function' &&
+        typeof MediaRecorder !== 'undefined'
+      );
+
       aiVoiceListening = true;
-      aiVoiceError = '';
-      renderAiStage();
-      try {
-        const res = await window.deskpulse.aiVoiceListen();
-        if (res && res.useWebAudio) {
-          const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-          if (SpeechRec) {
-            const spoken = await new Promise((resolve) => {
-              try {
-                const rec = new SpeechRec();
-                rec.lang = 'de-DE';
-                rec.interimResults = false;
-                rec.maxAlternatives = 1;
-                let finished = false;
-                const done = (val) => { if (!finished) { finished = true; resolve(val); } };
-                rec.onresult = (ev) => {
-                  const t = ev && ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
-                  done({ ok: !!t.trim(), text: t.trim() });
-                };
-                rec.onerror = () => done({ ok: false, error: 'Spracherkennung im Widget nicht verfügbar – nutze AI-Assist (Alt+A).' });
-                rec.onend = () => done({ ok: false, error: 'Keine Sprache erkannt – bitte etwas lauter sprechen.' });
-                rec.start();
-              } catch {
-                resolve({ ok: false, error: 'Spracherkennung im Widget nicht verfügbar – nutze AI-Assist (Alt+A).' });
-              }
-            });
-            aiVoiceListening = false;
-            if (spoken && spoken.ok && spoken.text) {
-              aiTtsEnabled = true;
-              const inp = document.getElementById('aiPrompt');
-              if (inp) inp.value = spoken.text;
-              updateAiVoiceControls();
-              if (/desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop|desktop\s+aufr[äa]umen/i.test(spoken.text)) {
-                if (inp) inp.value = '';
-                await runAiDesktopSort(true);
-              } else {
-                await askAiPrompt(spoken.text, { speakResponse: true });
-              }
-            } else {
-              aiVoiceError = (spoken && spoken.error) || 'Keine Sprache erkannt.';
-              renderAiStage();
-            }
-          } else {
-            aiVoiceListening = false;
-            aiVoiceError = 'Spracheingabe über AI-Assist (Alt+A) verfügbar.';
-            renderAiStage();
-          }
-          return;
-        }
-        aiVoiceListening = false;
-        if (res && res.ok && res.text && String(res.text).trim()) {
-          const spoken = String(res.text).trim();
-          aiTtsEnabled = true;
-          const inp = document.getElementById('aiPrompt');
-          if (inp) inp.value = spoken;
+      updateAiVoiceControls();
+      if (inp) inp.placeholder = '🎙️ Sprich jetzt (erneut klicken zum Senden)…';
+
+      if (canGeminiAudio) {
+        let fallbackOffline = false;
+        try {
+          const rec = await recordWidgetVoiceVad();
+          aiVoiceListening = false;
           updateAiVoiceControls();
-          if (/desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop|desktop\s+aufr[äa]umen/i.test(spoken)) {
-            if (inp) inp.value = '';
-            await runAiDesktopSort(true);
-          } else {
-            await askAiPrompt(spoken, { speakResponse: true });
+          if (inp) inp.placeholder = 'Frag April oder sag „Hey April“…';
+
+          if (rec && rec.ok && rec.base64) {
+            aiLoading = true;
+            updateAiVoiceControls();
+            const thinking = appendWidgetMsg('bot', '🎧 Verstehe dich…', '✨ April');
+            try {
+              const res = await window.deskpulse.aiAskAudio(rec.base64, rec.mimeType, {
+                includeScreen: aiVisionEnabled,
+                history: aiChatHistory.slice(-12)
+              });
+              if (res && res.silent) {
+                if (thinking) thinking.remove();
+              } else if (res && res.unsupportedAudio) {
+                if (thinking) thinking.remove();
+                fallbackOffline = true;
+              } else if (res && res.ok) {
+                const transcript = String(res.transcript || '').trim();
+                let answer = String(res.answer || 'Verstanden!').trim();
+                if (transcript && thinking && thinking.parentNode) {
+                  const stage = document.getElementById('aiStage');
+                  const userEl = document.createElement('div');
+                  userEl.className = 'ai-msg user';
+                  userEl.innerHTML = `<div class="ai-msg-head"><span class="ai-msg-meta">Du (🎙️)</span></div><div class="ai-answer-text">${formatAiText(transcript)}</div>`;
+                  stage.insertBefore(userEl, thinking);
+                }
+                if (thinking) {
+                  const metaEl = thinking.querySelector('.ai-msg-meta');
+                  const bodyEl = thinking.querySelector('.ai-answer-text');
+                  if (metaEl) metaEl.textContent = `✨ April (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️' : ''} · 🎙️)`;
+                  if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+                }
+                const extra = await executeWidgetAiActions(res, thinking);
+                if (extra) {
+                  answer = `${answer}\n${extra}`;
+                  const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
+                  if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+                }
+                if (transcript) pushWidgetAiHistory('user', transcript);
+                pushWidgetAiHistory('assistant', answer);
+                if (aiTtsEnabled) speakAiAnswer(answer);
+              } else {
+                const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
+                if (bodyEl) bodyEl.textContent = (res && res.error) ? `Fehler: ${res.error}` : 'Audio-Fehler.';
+              }
+            } finally {
+              aiLoading = false;
+              updateAiVoiceControls();
+              const stage = document.getElementById('aiStage');
+              if (stage) stage.scrollTop = stage.scrollHeight;
+            }
+          } else if (rec && rec.error) {
+            fallbackOffline = true;
           }
-        } else {
-          aiVoiceError = (res && res.error) ? String(res.error) : 'Keine Sprache erkannt – bitte etwas lauter sprechen.';
-          renderAiStage();
+        } catch {
+          aiVoiceListening = false;
+          updateAiVoiceControls();
+          if (inp) inp.placeholder = 'Frag April oder sag „Hey April“…';
+          fallbackOffline = true;
         }
-      } catch (err) {
-        aiVoiceListening = false;
-        aiVoiceError = `Sprachfehler: ${(err && err.message) || 'Unbekannt'}`;
-        renderAiStage();
+        if (!fallbackOffline) return;
       }
+
+      // Offline / non-Gemini STT fallback
+      aiVoiceListening = true;
+      updateAiVoiceControls();
+      if (inp) inp.placeholder = '🎙️ Ich höre zu (Deutsch)…';
+      try {
+        const res = await window.deskpulse.aiVoiceListen(9);
+        aiVoiceListening = false;
+        updateAiVoiceControls();
+        if (inp) inp.placeholder = 'Frag April oder sag „Hey April“…';
+        if (res && res.ok && res.text && String(res.text).trim()) {
+          await askAiPrompt(String(res.text).trim(), { speakResponse: true });
+        } else {
+          appendWidgetMsg('bot', (res && res.error) || 'Keine Sprache erkannt – sprich gern etwas lauter oder nutze 📞 Call.', '🎙️ Spracherkennung', { noTools: true });
+        }
+      } catch {
+        aiVoiceListening = false;
+        updateAiVoiceControls();
+        if (inp) inp.placeholder = 'Frag April oder sag „Hey April“…';
+        appendWidgetMsg('bot', 'Spracherkennung gerade nicht verfügbar – starte oben per 📞 Call den Live-Call.', '🎙️ Spracherkennung', { noTools: true });
+      }
+    }
+
+    function clearWidgetAiChat() {
+      aiChatHistory.length = 0;
+      const stage = document.getElementById('aiStage');
+      if (stage) stage.innerHTML = '';
+      appendWidgetMsg(
+        'bot',
+        'Hey! Ich bin **April**, deine DeskPulse-KI. ✨\nFrag mich etwas, nutze die Schnell-Aktionen oder sag **„Hey April“**!',
+        '✨ April · Bereit',
+        { noTools: true }
+      );
     }
 
     function initAiAssistant() {
       wBody.style.justifyContent = 'flex-start';
       wBody.innerHTML = `
         <div class="ai-wrap">
-          <div class="ai-input-row">
-            <input class="ai-input" id="aiPrompt" placeholder="Frag die KI oder sprich per 🎙️…" />
-            <button class="ai-voice-btn" id="aiVoiceBtn" title="Per Sprache fragen (Deutsch)">🎙️</button>
-            <button class="ai-send-btn" id="aiSend" title="Senden (Enter)">➤</button>
+          <div class="ai-top-bar">
+            <div class="ai-brand">
+              <div class="ai-orb">✨</div>
+              <div class="ai-brand-meta">
+                <div class="ai-brand-row">
+                  <span class="ai-brand-name">✨ April</span>
+                  <span class="ai-mode-badge local" id="aiProvBadge">Lokal</span>
+                </div>
+                <span class="ai-brand-hint">Sag „Hey April“ zum Öffnen</span>
+              </div>
+            </div>
+            <div class="ai-head-btns">
+              <button class="ai-hbtn call-live" id="aiCallBtn" title="Live-Sprach-Call in April öffnen">📞 Call</button>
+              <button class="ai-hbtn active" id="aiVisionToggle" title="Screen-Vision an/aus">👁️</button>
+              <button class="ai-hbtn active" id="aiTtsToggle" title="Neural-Sprachausgabe an/aus">🔊</button>
+              <button class="ai-hbtn tts-stop" id="aiTtsStopBtn" style="display:none;" title="Sprachausgabe stoppen">⏹</button>
+              <button class="ai-hbtn" id="aiClearBtn" title="Chat leeren">🗑️</button>
+            </div>
           </div>
           <div class="ai-pills">
-            <button class="ai-pill" id="aiBtnSort">✨ Desktop sortieren</button>
-            <button class="ai-pill" id="aiBtnClip">📋 Ablage prüfen</button>
-            <button class="ai-pill" id="aiBtnCtx">⚡ Kontext-Apps</button>
-            <button class="ai-pill" id="aiTtsToggle" title="Sprachausgabe umschalten">🔇 Stumm</button>
-            <button class="ai-pill tts-stop" id="aiTtsStopBtn" style="display:none;" title="Sprachausgabe stoppen">⏹ Stopp</button>
+            <button class="ai-pill" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁️ Bildschirm</button>
+            <button class="ai-pill" data-prompt="Desktop aufräumen">🧹 Sortieren</button>
+            <button class="ai-pill" data-prompt="Musik play/pause">🎵 Musik</button>
+            <button class="ai-pill" data-prompt="Wie ist mein Systemstatus?">📊 PC-Status</button>
+            <button class="ai-pill" data-prompt="Gaming-Modus umschalten">🎮 Gaming</button>
+            <button class="ai-pill" data-prompt="Mach einen Screenshot">📸 Screenshot</button>
           </div>
           <div class="ai-stage" id="aiStage"></div>
+          <div class="ai-input-row">
+            <button class="ai-voice-btn" id="aiVoiceBtn" title="Per Sprache fragen (April hört zu)">🎙️</button>
+            <input class="ai-input" id="aiPrompt" placeholder="Frag April oder sag „Hey April“…" autocomplete="off" />
+            <button class="ai-send-btn" id="aiSend" title="Senden (Enter)">➤</button>
+          </div>
         </div>
       `;
 
-      // Pre-warm speechSynthesis voices list in Chromium
       try {
         if (window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function') {
           window.speechSynthesis.getVoices();
@@ -3312,20 +3701,33 @@
         const val = inp.value.trim();
         if (!val) return;
         inp.value = '';
-        if (/^(?:desktop\s+sortieren|sortiere\s+(?:meinen\s+)?desktop)$/i.test(val)) {
-          runAiDesktopSort(false);
-          return;
-        }
         askAiPrompt(val);
       };
       document.getElementById('aiSend').onclick = submit;
       document.getElementById('aiVoiceBtn').onclick = () => startAiVoiceListen();
+      document.getElementById('aiCallBtn').onclick = async () => {
+        try {
+          if (window.deskpulse && typeof window.deskpulse.toggleAiAssist === 'function') {
+            await window.deskpulse.toggleAiAssist();
+          }
+          if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.emit === 'function') {
+            setTimeout(() => {
+              window.__TAURI__.event.emit('ai:wake-command', { startCall: true }).catch(() => {});
+            }, 220);
+          }
+        } catch {}
+      };
+      document.getElementById('aiVisionToggle').onclick = () => {
+        aiVisionEnabled = !aiVisionEnabled;
+        updateAiVoiceControls();
+      };
       document.getElementById('aiTtsToggle').onclick = () => {
         aiTtsEnabled = !aiTtsEnabled;
         if (!aiTtsEnabled) stopAiSpeech();
         updateAiVoiceControls();
       };
       document.getElementById('aiTtsStopBtn').onclick = () => stopAiSpeech();
+      document.getElementById('aiClearBtn').onclick = () => clearWidgetAiChat();
 
       inp.onkeydown = (e) => {
         if (e.key === 'Enter') {
@@ -3334,42 +3736,13 @@
         }
       };
 
-      document.getElementById('aiBtnSort').onclick = () => runAiDesktopSort(false);
+      wBody.querySelectorAll('.ai-pill[data-prompt]').forEach((chip) => {
+        chip.onclick = () => askAiPrompt(chip.dataset.prompt, { forceVision: chip.dataset.vision === '1' });
+      });
 
-      document.getElementById('aiBtnClip').onclick = async () => {
-        if (aiLoading) return;
-        let clip = '';
-        try {
-          const hist = await window.deskpulse.getClipboardHistory();
-          if (Array.isArray(hist) && hist.length && hist[0].text) {
-            clip = String(hist[0].text).trim();
-          }
-        } catch {}
-        const prompt = clip ? `Zusammenfassen: ${clip.slice(0, 1200)}` : 'Zusammenfassen: Zwischenablage';
-        askAiPrompt(prompt);
-      };
-
-      document.getElementById('aiBtnCtx').onclick = async () => {
-        if (aiLoading) return;
-        if (aiViewMode === 'context') {
-          aiViewMode = aiLastAnswer ? 'answer' : 'welcome';
-          renderAiStage();
-          return;
-        }
-        aiLoading = true;
-        aiViewMode = 'context';
-        renderAiStage();
-        try {
-          aiContextData = await window.deskpulse.aiGetContextSuggestions();
-        } catch {
-          aiContextData = { label: 'Kontext-Apps', suggestions: [] };
-        } finally {
-          aiLoading = false;
-          renderAiStage();
-        }
-      };
-
-      renderAiStage();
+      updateAiProviderBadge();
+      updateAiVoiceControls();
+      clearWidgetAiChat();
     }
 
     /* ================= 13. PHONE SYNC & QR ================= */
@@ -4010,6 +4383,8 @@
         if (nextThr !== lastStorageWarnThr) loadStorage(false);
       } else if (widget.type === 'quickactions') {
         updateQuickActionsState();
+      } else if (widget.type === 'ai-assistant') {
+        updateAiProviderBadge();
       }
     }
 

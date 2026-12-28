@@ -1,7 +1,7 @@
 {
   "name": "deskpulse-studio",
   "productName": "DeskPulse Studio",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "Ultra-Fast Native Rust & Tauri v2 Windows 11 Desktop Customization Suite — Fences & Folder Portals, Taskbar Replacement, Zero-Gap Live Wallpapers & Native WASAPI Audio Visualizer, Zero-Logout Smartphone LAN Sync, Smart AI & Neural TTS, Per-App Audio Mixer, Window Snap Zones & Dynamic Shelf",
   "author": "bengessert-ui",
   "main": "src/main.js",

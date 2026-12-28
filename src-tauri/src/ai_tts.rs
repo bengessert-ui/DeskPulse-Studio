@@ -21,17 +21,17 @@ use uuid::Uuid;
 // Constants & Shared HTTP Client
 // ============================================================================
 
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-latest";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
 pub const GEMINI_FALLBACK_MODELS: &[&str] = &[
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.5-flash-lite",
     "gemini-flash-latest",
-    "gemini-3-flash-preview",
-    "gemini-flash-lite-latest",
-    "gemini-3.1-flash-lite",
 ];
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
 
 const API_TIMEOUT_SECS: u64 = 28;
-const GEMINI_TTS_MODELS: &[&str] = &["gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"];
+const GEMINI_TTS_MODELS: &[&str] = &["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts"];
 const DEFAULT_EDGE_VOICE: &str = "de-DE-SeraphinaMultilingualNeural";
 const DEFAULT_GEMINI_VOICE: &str = "Aoede";
 const EDGE_TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
@@ -263,6 +263,8 @@ pub struct AiAssistantResponse {
     pub provider: String,
     pub model: String,
     pub action: Option<AiAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<AiAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_vision: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -284,6 +286,8 @@ pub struct AiAudioResponse {
     pub transcript: String,
     pub answer: String,
     pub action: Option<AiAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<AiAction>,
     pub used_vision: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1264,14 +1268,256 @@ fn try_text_utilities(prompt: &str) -> Option<String> {
 }
 
 // ============================================================================
-// 5. Offline Desktop Commands & Smart Fallback
+// 5. Offline Desktop Commands & Smart Local Engine (April)
 // ============================================================================
 
+fn mk_action(action_type: &str, value: Option<Value>) -> AiAction {
+    AiAction {
+        action_type: action_type.into(),
+        value,
+        theme_id: None,
+        id: None,
+    }
+}
+
+fn extract_after_any(raw: &str, patterns: &[&str]) -> Option<String> {
+    let lower = raw.to_lowercase();
+    for pat in patterns {
+        if let Some(pos) = lower.find(pat) {
+            let end_idx = pos + pat.len();
+            let slice = if raw.len() == lower.len() && raw.is_char_boundary(end_idx) {
+                &raw[end_idx..]
+            } else {
+                &lower[end_idx..]
+            };
+            let rest = slice.trim().trim_end_matches(['?', '!', '.', ',']).trim();
+            if !rest.is_empty() {
+                return Some(rest.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn extract_number_in_range(text: &str, min: i32, max: i32) -> Option<i32> {
+    let mut num = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_digit() {
+            num.push(ch);
+        } else if !num.is_empty() {
+            if let Ok(v) = num.parse::<i32>() {
+                if (min..=max).contains(&v) {
+                    return Some(v);
+                }
+            }
+            num.clear();
+        }
+    }
+    if !num.is_empty() {
+        if let Ok(v) = num.parse::<i32>() {
+            if (min..=max).contains(&v) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
 fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(String, Option<AiAction>)> {
-    let lower = prompt.to_lowercase();
+    let raw_trimmed = prompt.trim();
+    let lower = raw_trimmed.to_lowercase();
     let lower = lower.trim();
 
-    if (lower.contains("desktop") || lower.contains("icon"))
+    // 1. Web / YouTube / Spotify / Wikipedia / Amazon Search
+    if let Some(q) = extract_after_any(
+        raw_trimmed,
+        &[
+            "suche auf youtube nach ",
+            "such auf youtube nach ",
+            "auf youtube nach ",
+            "youtube suche nach ",
+            "youtube suche ",
+            "suche youtube ",
+            "spiel auf youtube ",
+            "spiele auf youtube ",
+        ],
+    ) {
+        return Some((
+            format!("Klar! Ich suche auf YouTube nach **{}**.", q),
+            Some(mk_action("web_search", Some(json!({ "engine": "youtube", "query": q })))),
+        ));
+    }
+
+    if let Some(q) = extract_after_any(
+        raw_trimmed,
+        &[
+            "suche auf spotify nach ",
+            "such auf spotify nach ",
+            "auf spotify nach ",
+            "spotify suche ",
+            "spiel auf spotify ",
+            "spiele auf spotify ",
+        ],
+    ) {
+        return Some((
+            format!("Ich suche auf Spotify nach **{}**.", q),
+            Some(mk_action("web_search", Some(json!({ "engine": "spotify", "query": q })))),
+        ));
+    }
+
+    if let Some(q) = extract_after_any(
+        raw_trimmed,
+        &[
+            "suche auf wikipedia nach ",
+            "wikipedia ",
+        ],
+    ) {
+        return Some((
+            format!("Ich schlage **{}** auf Wikipedia nach.", q),
+            Some(mk_action("web_search", Some(json!({ "engine": "wikipedia", "query": q })))),
+        ));
+    }
+
+    if let Some(q) = extract_after_any(
+        raw_trimmed,
+        &[
+            "suche auf amazon nach ",
+            "amazon ",
+        ],
+    ) {
+        return Some((
+            format!("Ich suche auf Amazon nach **{}**.", q),
+            Some(mk_action("web_search", Some(json!({ "engine": "amazon", "query": q })))),
+        ));
+    }
+
+    if let Some(q) = extract_after_any(
+        raw_trimmed,
+        &[
+            "google nach ",
+            "google mal ",
+            "google ",
+            "suche im web nach ",
+            "suche im internet nach ",
+            "suche nach ",
+            "such nach ",
+            "search for ",
+        ],
+    ) {
+        return Some((
+            format!("Ich suche im Web nach **{}**.", q),
+            Some(mk_action("web_search", Some(json!({ "engine": "google", "query": q })))),
+        ));
+    }
+
+    // 2. Volume & Mute Controls
+    if lower.contains("stumm")
+        || lower.contains("mute")
+        || lower.contains("ton aus")
+        || lower.contains("ton an")
+        || lower.contains("lautlos")
+        || lower.contains("entstumm")
+    {
+        return Some((
+            "Alles klar, ich schalte die Stummschaltung um.".into(),
+            Some(mk_action("toggle_mute", None)),
+        ));
+    }
+
+    if lower.contains("lautstärke") || lower.contains("volume") || lower.contains("ton auf") {
+        if let Some(pct) = extract_number_in_range(lower, 0, 100) {
+            return Some((
+                format!("Lautstärke auf **{}%** eingestellt.", pct),
+                Some(mk_action("set_volume", Some(json!(pct)))),
+            ));
+        }
+    }
+
+    if lower.contains("lauter") || lower.contains("louder") || lower.contains("volume up") {
+        let step = extract_number_in_range(lower, 1, 50).unwrap_or(15);
+        return Some((
+            format!("Ich drehe die Lautstärke um **+{}%** hoch.", step),
+            Some(mk_action("volume_delta", Some(json!(step)))),
+        ));
+    }
+
+    if lower.contains("leiser") || lower.contains("quieter") || lower.contains("volume down") {
+        let step = extract_number_in_range(lower, 1, 50).unwrap_or(15);
+        return Some((
+            format!("Ich drehe die Lautstärke um **-{}%** runter.", step),
+            Some(mk_action("volume_delta", Some(json!(-step)))),
+        ));
+    }
+
+    // 3. Media Playback & Now Playing
+    if lower.contains("welches lied")
+        || lower.contains("was läuft")
+        || lower.contains("welcher song")
+        || lower.contains("aktueller song")
+        || lower.contains("now playing")
+        || lower.contains("aktuelle musik")
+    {
+        return Some((
+            "Ich prüfe kurz, was gerade auf deinem PC läuft…".into(),
+            Some(mk_action("media_info", None)),
+        ));
+    }
+
+    if lower.contains("nächstes lied")
+        || lower.contains("nächster song")
+        || lower.contains("nächster titel")
+        || lower.contains("skip")
+        || lower.contains("next track")
+        || lower.contains("musik weiter")
+        || lower.contains("lied weiter")
+    {
+        return Some((
+            "Nächster Titel läuft! ⏭️".into(),
+            Some(mk_action("media_next", None)),
+        ));
+    }
+
+    if lower.contains("vorheriges lied")
+        || lower.contains("vorheriger song")
+        || lower.contains("letztes lied")
+        || lower.contains("lied zurück")
+        || lower.contains("musik zurück")
+        || lower.contains("previous track")
+    {
+        return Some((
+            "Springe zum vorherigen Titel zurück. ⏮️".into(),
+            Some(mk_action("media_prev", None)),
+        ));
+    }
+
+    if (lower.contains("musik") || lower.contains("song") || lower.contains("lied") || lower.contains("wiedergabe") || lower.contains("media"))
+        && (lower.contains("pause")
+            || lower.contains("stop")
+            || lower.contains("play")
+            || lower.contains("start")
+            || lower.contains("abspiel")
+            || lower.contains("anhalten")
+            || lower.contains("fortsetz")
+            || lower.contains("pausier"))
+        || matches!(lower.trim_end_matches(['!', '.']), "pause" | "play" | "play pause" | "musik pause" | "musik an" | "musik aus")
+    {
+        return Some((
+            "Wiedergabe umgeschaltet (Play/Pause). ⏯️".into(),
+            Some(mk_action("media_play_pause", None)),
+        ));
+    }
+
+    // 4. Desktop Sorting & Undo
+    if (lower.contains("sortier") || lower.contains("undo"))
+        && (lower.contains("rückgängig") || lower.contains("undo") || lower.contains("zurück"))
+    {
+        return Some((
+            "Ich mache die letzte Desktop-Sortierung rückgängig.".into(),
+            Some(mk_action("undo_sort", None)),
+        ));
+    }
+
+    if (lower.contains("desktop") || lower.contains("icon") || lower.contains("symbole"))
         && (lower.contains("sortier")
             || lower.contains("aufräum")
             || lower.contains("organis")
@@ -1280,35 +1526,29 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
             || lower.contains("autosort"))
     {
         return Some((
-            "Ich kann deine unsortierten Desktop-Icons automatisch in passende Kacheln (Spiele, Programme, Ordner, Medien, Dokumente) einordnen. Starte **Smart Sort** im Studio oder klicke auf die Aktion.".into(),
-            Some(AiAction {
-                action_type: "classify-desktop".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
+            "Ich starte **Smart Sort** und ordne deine unsortierten Desktop-Icons automatisch in passende Kacheln ein!".into(),
+            Some(mk_action("sort_desktop", None)),
         ));
     }
 
-    if lower.contains("clean desktop")
-        || ((lower.contains("kachel") || lower.contains("fence"))
-            && (lower.contains("ausblend")
-                || lower.contains("versteck")
-                || lower.contains("anzeig")
-                || lower.contains("umschalt")
-                || lower.contains("hide")
-                || lower.contains("show")
-                || lower.contains("toggle")))
-    {
-        return Some((
-            "Mit **Alt+D** blendest du alle DeskPulse-Kacheln & Widgets sofort ein oder aus (Clean Desktop).".into(),
-            Some(AiAction {
-                action_type: "toggle-fences".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
-        ));
+    // 5. Fences / Clean Desktop / Create Fence
+    if let Some(title) = extract_after_any(
+        raw_trimmed,
+        &[
+            "erstelle kachel ",
+            "erstelle eine kachel ",
+            "neue kachel namens ",
+            "neue kachel ",
+            "kachel erstellen ",
+            "create fence ",
+        ],
+    ) {
+        if !matches!(title.to_lowercase().as_str(), "zeichnen" | "auf dem desktop") {
+            return Some((
+                format!("Erstelle eine neue Kachel namens **{}**!", title),
+                Some(mk_action("create_fence", Some(json!(title)))),
+            ));
+        }
     }
 
     if lower.contains("neue kachel")
@@ -1318,49 +1558,139 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         || lower.contains("draw fence")
     {
         return Some((
-            "Drücke **Alt+N** oder ziehe direkt ein Rechteck auf dem Desktop, um eine neue Kachel zu zeichnen.".into(),
-            Some(AiAction {
-                action_type: "draw-fence".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
+            "Du kannst jetzt direkt ein Rechteck auf dem Desktop ziehen (oder **Alt+N** drücken), um eine neue Kachel zu zeichnen.".into(),
+            Some(mk_action("draw_fence", None)),
         ));
     }
 
+    if lower.contains("clean desktop")
+        || ((lower.contains("kachel") || lower.contains("fence"))
+            && (lower.contains("ausblend")
+                || lower.contains("versteck")
+                || lower.contains("anzeig")
+                || lower.contains("einblend")
+                || lower.contains("umschalt")
+                || lower.contains("hide")
+                || lower.contains("show")
+                || lower.contains("toggle")))
+    {
+        return Some((
+            "Ich schalte deine DeskPulse-Kacheln & Widgets um (Clean Desktop · **Alt+D**).".into(),
+            Some(mk_action("toggle_fences", None)),
+        ));
+    }
+
+    // 6. Gaming Mode
     if lower.contains("gaming-modus")
         || lower.contains("gaming modus")
         || lower.contains("gaming-mode")
         || lower.contains("gaming mode")
         || lower.contains("spielmodus")
     {
+        let explicit = if lower.contains(" an") || lower.contains("aktivier") || lower.contains("ein") || lower.contains(" on") {
+            Some(json!(true))
+        } else if lower.contains(" aus") || lower.contains("deaktivier") || lower.contains(" off") {
+            Some(json!(false))
+        } else {
+            None
+        };
+        let msg = match explicit.as_ref().and_then(Value::as_bool) {
+            Some(true) => "Gaming-Modus aktiviert – Hintergrund-Effekte runter, volle FPS! 🎮",
+            Some(false) => "Gaming-Modus deaktiviert – alle Desktop-Effekte sind wieder aktiv.",
+            None => "Ich schalte den **Gaming-Modus** um! 🎮",
+        };
+        return Some((msg.into(), Some(mk_action("toggle_gaming", explicit))));
+    }
+
+    // 7. System Power & Tools (Lock, Sleep, Screenshot, Task Manager, Settings)
+    if lower.contains("sperre") || lower.contains("pc sperren") || lower.contains("bildschirm sperren") || lower.contains("lock pc") {
         return Some((
-            "Der **Gaming-Modus** reduziert Hintergrund-Effekte und versteckt das Dock im Vollbild für maximale FPS.".into(),
-            Some(AiAction {
-                action_type: "toggle-gaming-mode".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
+            "Alles klar, ich sperre deinen PC. Bis gleich! 🔒".into(),
+            Some(mk_action("system_action", Some(json!("lock")))),
         ));
     }
 
+    if lower.contains("ruhezustand") || lower.contains("energiespar") || lower.contains("sleep pc") || lower.contains("pc schlafen") {
+        return Some((
+            "Ich versetze deinen PC in den Energiesparmodus. 🌙".into(),
+            Some(mk_action("system_action", Some(json!("sleep")))),
+        ));
+    }
+
+    if lower.contains("screenshot") || lower.contains("bildschirmfoto") || lower.contains("snipping") || lower.contains("snap erstellen") {
+        return Some((
+            "Screenshot-Werkzeug gestartet (alternativ jederzeit **Win+Shift+S**). 📸".into(),
+            Some(mk_action("take_screenshot", None)),
+        ));
+    }
+
+    // 8. Window Actions (focus / minimize / close app)
+    if let Some(app) = extract_after_any(raw_trimmed, &["schließe ", "schliesse ", "beende ", "close "]) {
+        if app.len() >= 2 && app.len() <= 40 {
+            return Some((
+                format!("Ich schließe **{}**.", app),
+                Some(mk_action("window_action", Some(json!({ "op": "close", "app": app })))),
+            ));
+        }
+    }
+    if let Some(app) = extract_after_any(raw_trimmed, &["minimiere ", "minimize "]) {
+        if app.len() >= 2 && app.len() <= 40 {
+            return Some((
+                format!("Ich minimiere **{}**.", app),
+                Some(mk_action("window_action", Some(json!({ "op": "minimize", "app": app })))),
+            ));
+        }
+    }
+    if let Some(app) = extract_after_any(raw_trimmed, &["fokussiere ", "wechsle zu ", "zeig mir ", "zeig ", "focus "]) {
+        if app.len() >= 2 && app.len() <= 40 && !app.to_lowercase().contains("status") && !app.to_lowercase().contains("bildschirm") {
+            return Some((
+                format!("Ich hole **{}** in den Vordergrund.", app),
+                Some(mk_action("window_action", Some(json!({ "op": "focus", "app": app })))),
+            ));
+        }
+    }
+
+    // 9. DeskPulse UI Shortcuts
     if lower.contains("wallpaper-farbe")
         || lower.contains("wallpaper-akzent")
         || lower.contains("akzent synchronisier")
         || lower.contains("accent sync")
     {
         return Some((
-            "Die **Wallpaper-Akzent-Synchronisation** extrahiert automatisch die lebendigste Hauptfarbe deines Hintergrundbildes für Kacheln, Dock & Widgets.".into(),
-            Some(AiAction {
-                action_type: "sync-wallpaper-accent".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
+            "Ich synchronisiere die Akzentfarbe direkt aus deinem aktuellen Hintergrundbild!".into(),
+            Some(mk_action("sync_wallpaper_accent", None)),
         ));
     }
 
+    if lower.contains("control center") || lower.contains("kontrollfeld") {
+        return Some((
+            "Ich öffne das **Kontrollfeld** (**Alt+C**).".into(),
+            Some(mk_action("open_control_center", None)),
+        ));
+    }
+
+    if lower.contains("spotlight") || lower.contains("schnellsuche") {
+        return Some((
+            "Ich öffne die **Spotlight-Suche** (**Alt+Space**).".into(),
+            Some(mk_action("open_spotlight", None)),
+        ));
+    }
+
+    if lower.contains("shelf") || lower.contains("ablage öffnen") {
+        return Some((
+            "Ich öffne das **Dynamic Shelf**.".into(),
+            Some(mk_action("open_shelf", None)),
+        ));
+    }
+
+    if lower.contains("snap") && (lower.contains("zone") || lower.contains("fenster") || lower.contains("overlay")) {
+        return Some((
+            "Ich öffne das **Fenster-Snap-Overlay**.".into(),
+            Some(mk_action("open_snap", None)),
+        ));
+    }
+
+    // 10. Themes
     if lower.contains("theme")
         || lower.contains("design")
         || lower.contains("nordic")
@@ -1392,12 +1722,9 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         };
         if let Some(tid) = theme_id {
             return Some((
-                format!(
-                    "Wechsle zum Theme **{}**. Tipp: Im Studio kannst du außerdem den automatischen Tag-/Nacht-Zeitplan aktivieren.",
-                    tid
-                ),
+                format!("Wechsle zum Theme **{}**! ✨", tid),
                 Some(AiAction {
-                    action_type: "apply-theme".into(),
+                    action_type: "apply_theme".into(),
                     value: Some(json!(tid)),
                     theme_id: Some(tid.into()),
                     id: None,
@@ -1406,49 +1733,182 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         }
     }
 
-    if lower.contains("screenshot") || lower.contains("bildschirmfoto") || lower.contains("snipping") {
-        return Some((
-            "Screenshot-Werkzeug (Snipping Tool) bereit – alternativ direkt per **Win+Shift+S**.".into(),
-            Some(AiAction {
-                action_type: "system-action".into(),
-                value: None,
-                theme_id: None,
-                id: Some("snipping-tool".into()),
-            }),
-        ));
+    // 11. Open Folders / URLs / Apps ("Öffne ...", "Starte ...", "Mach ... auf")
+    let open_target = extract_after_any(
+        raw_trimmed,
+        &[
+            "öffne bitte ",
+            "oeffne bitte ",
+            "starte bitte ",
+            "öffne mal ",
+            "starte mal ",
+            "öffne ",
+            "oeffne ",
+            "starte ",
+            "open ",
+            "launch ",
+            "mach ",
+        ],
+    )
+    .map(|s| {
+        let mut t = s.trim().to_string();
+        for suffix in [" auf", " an", " bitte", " mal"] {
+            if t.to_lowercase().ends_with(suffix) {
+                let new_len = t.len().saturating_sub(suffix.len());
+                if t.is_char_boundary(new_len) {
+                    t = t[..new_len].trim().to_string();
+                }
+            }
+        }
+        t
+    })
+    .filter(|s| !s.is_empty());
+
+    if let Some(target) = open_target {
+        let tl = target.to_lowercase();
+
+        // Folders
+        let folder_key = match tl.as_str() {
+            "downloads" | "download" | "downloads-ordner" | "download-ordner" => Some(("downloads", "Downloads")),
+            "dokumente" | "documents" | "dokumente-ordner" => Some(("documents", "Dokumente")),
+            "bilder" | "fotos" | "pictures" | "bilder-ordner" => Some(("pictures", "Bilder")),
+            "musik-ordner" | "musikordner" | "music" => Some(("music", "Musik")),
+            "videos" | "video-ordner" => Some(("videos", "Videos")),
+            "desktop-ordner" | "desktop" => Some(("desktop", "Desktop")),
+            "papierkorb" | "recycle bin" => Some(("recycle-bin", "Papierkorb")),
+            _ => None,
+        };
+        if let Some((fkey, flabel)) = folder_key {
+            if fkey == "recycle-bin" {
+                return Some((
+                    "Ich öffne den **Papierkorb**.".into(),
+                    Some(mk_action("system_action", Some(json!("recycle-bin")))),
+                ));
+            }
+            return Some((
+                format!("Ich öffne den Ordner **{}**. 📂", flabel),
+                Some(mk_action("open_folder", Some(json!(fkey)))),
+            ));
+        }
+
+        // Direct URLs / Websites
+        let known_sites: &[(&str, &str, &str)] = &[
+            ("youtube", "YouTube", "https://www.youtube.com"),
+            ("twitch", "Twitch", "https://www.twitch.tv"),
+            ("netflix", "Netflix", "https://www.netflix.com"),
+            ("github", "GitHub", "https://github.com"),
+            ("chatgpt", "ChatGPT", "https://chatgpt.com"),
+            ("google", "Google", "https://www.google.com"),
+            ("reddit", "Reddit", "https://www.reddit.com"),
+            ("gmail", "Gmail", "https://mail.google.com"),
+            ("amazon", "Amazon", "https://www.amazon.de"),
+            ("wikipedia", "Wikipedia", "https://de.wikipedia.org"),
+        ];
+        for &(kw, label, url) in known_sites {
+            if tl == kw || tl == format!("{}.com", kw) || tl == format!("{}.de", kw) {
+                return Some((
+                    format!("Ich öffne **{}** im Browser. 🌐", label),
+                    Some(mk_action("open_url", Some(json!(url)))),
+                ));
+            }
+        }
+        if tl.starts_with("http://") || tl.starts_with("https://") {
+            return Some((
+                format!("Ich öffne **{}**.", target),
+                Some(mk_action("open_url", Some(json!(target)))),
+            ));
+        }
+        if !tl.contains(' ')
+            && (tl.ends_with(".de")
+                || tl.ends_with(".com")
+                || tl.ends_with(".org")
+                || tl.ends_with(".net")
+                || tl.ends_with(".io")
+                || tl.ends_with(".tv")
+                || tl.ends_with(".gg"))
+        {
+            let url = format!("https://{}", target);
+            return Some((
+                format!("Ich öffne **{}** im Browser. 🌐", target),
+                Some(mk_action("open_url", Some(json!(url)))),
+            ));
+        }
+
+        // DeskPulse Studio
+        if tl.contains("deskpulse") || tl == "studio" {
+            return Some((
+                "Ich öffne **DeskPulse Studio**.".into(),
+                Some(mk_action("open_studio", None)),
+            ));
+        }
+
+        // Known Windows / Desktop Apps
+        let app_aliases: &[(&[&str], &str, &str)] = &[
+            (&["opera gx", "operagx", "opera"], "opera", "Opera"),
+            (&["spotify"], "spotify", "Spotify"),
+            (&["discord"], "discord", "Discord"),
+            (&["chrome", "google chrome"], "chrome", "Google Chrome"),
+            (&["firefox", "mozilla"], "firefox", "Firefox"),
+            (&["edge", "microsoft edge"], "msedge", "Microsoft Edge"),
+            (&["brave"], "brave", "Brave"),
+            (&["steam"], "steam", "Steam"),
+            (&["epic", "epic games"], "epic", "Epic Games"),
+            (&["vs code", "vscode", "visual studio code", "code"], "vscode", "VS Code"),
+            (&["obs", "obs studio"], "obs", "OBS Studio"),
+            (&["whatsapp"], "whatsapp", "WhatsApp"),
+            (&["telegram"], "telegram", "Telegram"),
+            (&["explorer", "datei-explorer", "dateimanager"], "explorer", "Datei-Explorer"),
+            (&["terminal", "eingabeaufforderung", "powershell", "cmd"], "terminal", "Terminal"),
+            (&["editor", "notepad", "texteditor"], "notepad", "Editor"),
+            (&["rechner", "taschenrechner", "calc", "calculator"], "calc", "Rechner"),
+            (&["task-manager", "taskmanager", "task manager", "taskmgr"], "taskmgr", "Task-Manager"),
+            (&["einstellungen", "windows einstellungen", "settings"], "settings", "Windows-Einstellungen"),
+            (&["paint", "mspaint"], "mspaint", "Paint"),
+            (&["word", "winword"], "winword", "Microsoft Word"),
+            (&["excel"], "excel", "Microsoft Excel"),
+            (&["powerpoint"], "powerpnt", "PowerPoint"),
+            (&["outlook"], "outlook", "Outlook"),
+            (&["teams"], "teams", "Microsoft Teams"),
+            (&["vlc"], "vlc", "VLC Media Player"),
+        ];
+
+        for &(keys, id, label) in app_aliases {
+            if keys.iter().any(|k| tl == *k || tl.contains(k)) {
+                return Some((
+                    format!("Starte **{}**! 🚀", label),
+                    Some(mk_action("open_app", Some(json!(id)))),
+                ));
+            }
+        }
+
+        // Generic app launch fallback for single/short app names
+        if target.len() <= 32 {
+            return Some((
+                format!("Ich versuche **{}** zu öffnen. 🚀", target),
+                Some(mk_action("open_app", Some(json!(target)))),
+            ));
+        }
     }
 
-    if lower.contains("control center") || lower.contains("kontrollfeld") {
-        return Some((
-            "Das **Kontrollfeld** öffnest du jederzeit mit **Alt+C** (Lautstärke, Helligkeit, Medien, Themes & Quick-Actions).".into(),
-            Some(AiAction {
-                action_type: "open-control-center".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
-        ));
-    }
-
-    if lower.contains("spotlight") || lower.contains("schnellsuche") {
-        return Some((
-            "Die **Spotlight-Suche** öffnest du per **Alt+Space** für Apps, Windows-Einstellungen & Schnellbefehle.".into(),
-            Some(AiAction {
-                action_type: "open-spotlight".into(),
-                value: None,
-                theme_id: None,
-                id: None,
-            }),
-        ));
-    }
-
+    // 12. System Status (CPU, GPU, RAM, Fences)
     if lower.contains("status")
         || lower.contains("übersicht")
         || lower.contains("wie viele kacheln")
         || lower.contains("systemstatus")
         || lower.contains("mein desktop")
+        || lower.contains("cpu")
+        || lower.contains("gpu")
+        || lower.contains("ram")
+        || lower.contains("auslastung")
+        || lower.contains("wie läuft mein pc")
+        || lower.contains("pc-status")
     {
         let mut parts = Vec::new();
+        if let Some(st) = &context.stats {
+            if let (Some(cpu), Some(mem)) = (st.cpu_percent, st.mem_percent) {
+                parts.push(format!("CPU: **{}%** · RAM: **{}%**", cpu.round(), mem.round()));
+            }
+        }
         if let Some(t) = &context.theme_id {
             parts.push(format!("Theme: **{}**", t));
         }
@@ -1456,37 +1916,36 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
             parts.push(format!("Kacheln: **{}**", c));
         }
         if let Some(w) = context.widget_count {
-            parts.push(format!("Aktive Widgets: **{}**", w));
+            parts.push(format!("Widgets: **{}**", w));
         }
-        if let Some(st) = &context.stats {
-            if let (Some(cpu), Some(mem)) = (st.cpu_percent, st.mem_percent) {
-                parts.push(format!("CPU: **{}%** · RAM: **{}%**", cpu.round(), mem.round()));
-            }
+        if context.gaming_mode == Some(true) {
+            parts.push("Gaming-Modus: **AN** 🎮".into());
         }
         let details = if parts.is_empty() {
-            "DeskPulse Studio läuft stabil im lokalen Modus.".to_string()
+            "Dein System läuft rund!".to_string()
         } else {
             parts.join(" · ")
         };
-        return Some((format!("**DeskPulse Status:** {}", details), None));
+        return Some((
+            format!("**System-Status:** {}", details),
+            Some(mk_action("pc_status", None)),
+        ));
     }
 
+    // 13. Shortcuts & Tips
     if lower.contains("tipp")
         || lower.contains("shortcut")
         || lower.contains("hotkey")
         || lower.contains("tastenkürzel")
         || lower.contains("tastenkombination")
-        || lower.contains("backup")
-        || lower.contains("deskpulse")
     {
         return Some((
-            "**DeskPulse Studio Tipps & Shortcuts:**\n\
+            "**DeskPulse Shortcuts & Tipps:**\n\
+            - **Alt+A** oder **„Hey April“**: April öffnen\n\
             - **Alt+Space**: Spotlight-Suche & Schnellbefehle\n\
             - **Alt+C**: Kontrollfeld (Audio, Medien, Themes, System)\n\
             - **Alt+D**: Clean Desktop (Kacheln & Widgets ein-/ausblenden)\n\
-            - **Alt+N**: Neue Kachel direkt auf dem Desktop zeichnen\n\
-            - **Kacheln docken**: Ziehe Kacheln magnetisch aneinander und sperre Layouts mit 🔒\n\
-            - **Auto-Theme**: Im Studio Tag/Nacht-Wechsel & Wallpaper-Akzent-Sync aktivieren"
+            - **Alt+N**: Neue Kachel direkt auf dem Desktop zeichnen"
                 .into(),
             None,
         ));
@@ -1498,34 +1957,95 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
 fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse {
     let trimmed = prompt.trim();
     let lower = trimmed.to_lowercase();
-    let clean_greet = lower.trim_end_matches(['!', '.', '?']);
+    let clean_greet = lower.trim_end_matches(['!', '.', '?', ',']);
 
-    let mk_local = |answer: String, action: Option<AiAction>| AiAssistantResponse {
-        ok: true,
-        mode: "local".into(),
-        provider: "local".into(),
-        model: "deskpulse-local".into(),
-        action,
-        answer,
-        used_vision: None,
-        fallback_used: None,
-        error: None,
+    let mk_local = |answer: String, action: Option<AiAction>| {
+        let actions = action.clone().into_iter().collect::<Vec<_>>();
+        AiAssistantResponse {
+            ok: true,
+            mode: "local".into(),
+            provider: "local".into(),
+            model: "april-local".into(),
+            action,
+            actions,
+            answer,
+            used_vision: None,
+            fallback_used: None,
+            error: None,
+        }
     };
 
+    // April personality: Greetings, Identity, Smalltalk
     if trimmed.is_empty()
         || matches!(
             clean_greet,
-            "hallo" | "hi" | "hey" | "moin" | "servus" | "hilfe" | "help" | "was kannst du" | "befehle"
+            "hallo"
+                | "hi"
+                | "hey"
+                | "moin"
+                | "servus"
+                | "hey april"
+                | "hallo april"
+                | "hi april"
+                | "moin april"
+                | "april"
+                | "guten morgen"
+                | "guten tag"
+                | "guten abend"
         )
     {
+        let hour = Local::now().hour();
+        let greeting = if hour < 11 {
+            "Guten Morgen!"
+        } else if hour < 18 {
+            "Hey!"
+        } else {
+            "Guten Abend!"
+        };
         return mk_local(
-            "Hallo! Ich bin dein **DeskPulse AI-Assistent** (100% offline & sofort bereit):\n\
-            - **Rechnen**: z. B. `(125 + 45) * 2`, `19% von 240`, `sqrt(144)`\n\
-            - **Umrechnen**: z. B. `100 km in meilen`, `25 c in f`, `16 gb in mb`\n\
-            - **Datum & Kalender**: z. B. `Welche KW ist heute?`, `Wie viele Tage bis Weihnachten?`\n\
-            - **Text-Tools**: `Zusammenfassen: ...`, `Wörter zählen: ...`, `Text bereinigen: ...`, `Checkliste: ...`\n\
-            - **Desktop-Befehle**: z. B. `Desktop sortieren`, `Theme wechseln zu Nordic Light`, `Gaming-Modus`, `Shortcuts`\n\
-            _Optional kannst du im Studio einen Gemini- oder OpenAI-API-Key für freie KI-Chats hinterlegen._"
+            format!(
+                "{} Ich bin **April**, deine DeskPulse-KI. ✨\n\
+                Sag mir einfach, was ich für dich tun soll – z. B. **„Öffne Spotify“**, **„Mach Musik leiser“**, **„Suche auf YouTube nach …“**, **„Desktop aufräumen“** oder **„Wie ist meine CPU?“**.",
+                greeting
+            ),
+            None,
+        );
+    }
+
+    if clean_greet.contains("wie geht") || clean_greet.contains("alles klar") || clean_greet.contains("alles gut") {
+        return mk_local(
+            "Mir geht's super, danke der Nachfrage! 😊 Alles läuft rund auf deinem PC. Wobei kann ich dir gerade helfen?".into(),
+            None,
+        );
+    }
+
+    if clean_greet.contains("wer bist du")
+        || clean_greet.contains("wie heißt du")
+        || clean_greet.contains("wie heisst du")
+        || clean_greet.contains("stell dich vor")
+    {
+        return mk_local(
+            "Ich bin **April**, deine persönliche Windows-11-Assistentin in **DeskPulse Studio**! ✨\n\
+            Ich kann Apps öffnen, Musik & Lautstärke steuern, im Web & auf YouTube suchen, deinen Desktop sortieren, Screenshots machen, deinen Bildschirm analysieren und per Live-Call mit dir quatschen.".into(),
+            None,
+        );
+    }
+
+    if matches!(clean_greet, "danke" | "dankeschön" | "vielen dank" | "thx" | "thanks" | "super" | "perfekt" | "nice" | "cool") {
+        return mk_local(
+            "Sehr gerne! Sag einfach Bescheid oder ruf **„Hey April“**, wenn du noch etwas brauchst. ✨".into(),
+            None,
+        );
+    }
+
+    if matches!(clean_greet, "hilfe" | "help" | "was kannst du" | "befehle") {
+        return mk_local(
+            "Ich bin **April** – das kann ich direkt für dich erledigen:\n\
+            - **Apps & Web**: `Öffne Opera`, `Öffne Spotify`, `Suche auf YouTube nach Lo-Fi`, `Öffne Downloads`\n\
+            - **Musik & Audio**: `Mach lauter/leiser`, `Lautstärke auf 40%`, `Musik pause`, `Nächstes Lied`, `Welches Lied läuft?`\n\
+            - **Desktop & System**: `Desktop aufräumen`, `Gaming-Modus an`, `Screenshot`, `Wie ist meine CPU/RAM?`, `Sperre den PC`\n\
+            - **Rechnen & Tools**: `19% von 240`, `100 km in meilen`, `Welche KW ist heute?`, `Zusammenfassen: ...`\n\
+            _Tipp: Mit einem kostenlosen Gemini-API-Key in den Studio-Einstellungen kann ich zusätzlich deinen Bildschirm sehen, frei chatten & Live-Voice-Calls führen!_"
                 .into(),
             None,
         );
@@ -1586,15 +2106,15 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
     }
 
     mk_local(
-        "Ich laufe aktuell im **Offline-Smart-Modus** (ohne API-Key). Direkt offline kann ich rechnen, Einheiten umrechnen, Datum/KW berechnen, Texte zusammenfassen/bereinigen, Checklisten erstellen und DeskPulse-Befehle ausführen.\n\
-        Für freie Wissensfragen hinterlege einfach einen **Gemini-** oder **OpenAI-API-Key** in den DeskPulse-Studio-Einstellungen."
+        "Ich bin gerade im **Lokal-Modus** (ohne API-Key), deshalb kann ich freie Wissensfragen nur begrenzt beantworten – aber PC-Befehle wie **„Öffne Opera“**, **„Suche auf YouTube nach …“**, **„Mach Musik leiser“**, **„Wie ist meine CPU?“** oder **„Desktop aufräumen“** klappen sofort!\n\
+        Für volle KI-Power & Screen-Vision hinterlege einfach deinen **Gemini-** oder **OpenAI-API-Key** in den Einstellungen (⚙️)."
             .into(),
         None,
     )
 }
 
 // ============================================================================
-// 6. Online AI Engine (Gemini, OpenAI, OpenRouter — Vision + 14-Turn + Audio)
+// 6. Online AI Engine (April — Gemini, OpenAI, OpenRouter · Vision + 16-Turn + Audio)
 // ============================================================================
 
 fn normalize_history(history: &[ChatTurn], max_turns: usize) -> Vec<(String, String)> {
@@ -1628,7 +2148,7 @@ fn normalize_history(history: &[ChatTurn], max_turns: usize) -> Vec<(String, Str
 fn build_gemini_candidate_models(settings: &AiSettings) -> Vec<String> {
     let mut models = Vec::new();
     if let Some(cfg) = settings.ai_model.as_deref().map(str::trim) {
-        if !cfg.is_empty() && cfg != "gemini-2.5-flash" {
+        if !cfg.is_empty() {
             models.push(cfg.to_string());
         }
     }
@@ -1645,7 +2165,7 @@ fn build_gemini_contents(
     final_user_parts: Vec<Value>,
     current_prompt_text: &str,
 ) -> Vec<Value> {
-    let mut turns = normalize_history(history, 14);
+    let mut turns = normalize_history(history, 16);
     if !current_prompt_text.is_empty() {
         if let Some((last_role, last_text)) = turns.last() {
             if last_role == "user" && last_text == current_prompt_text {
@@ -1692,7 +2212,7 @@ fn build_openai_messages(
     user_content: Value,
     current_prompt_text: &str,
 ) -> Vec<Value> {
-    let mut turns = normalize_history(history, 14);
+    let mut turns = normalize_history(history, 16);
     if !current_prompt_text.is_empty() {
         if let Some((last_role, last_text)) = turns.last() {
             if last_role == "user" && last_text == current_prompt_text {
@@ -1721,7 +2241,7 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
         let joined = context
             .fence_titles
             .iter()
-            .take(10)
+            .take(12)
             .cloned()
             .collect::<Vec<_>>()
             .join(", ");
@@ -1744,22 +2264,33 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
     ));
 
     let mut prompt = format!(
-        "Du bist DeskPulse KI – ein richtig smarter, herzlicher und schlagfertiger persönlicher Assistent direkt auf dem Windows-11-PC des Nutzers (wie ChatGPT Voice Mode, plus Bildschirm-Erkennung und PC-Steuerung). \
-        Sprich locker, natürlich, warm und auf Augenhöhe auf Deutsch (duze den Nutzer entspannt) – niemals steif, roboterhaft oder übertrieben förmlich. \
-        Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (ideal zum Vorlesen im Sprach-Call; vermeide unnötigen Markdown-Sternchen-Spam oder endlose Listen, außer der Nutzer bittet um Details). \
-        Du verstehst ganz selbstverständlich Umgangssprache, Jugend-/Alltagsdeutsch sowie englische Tech- & Gaming-Begriffe (z. B. Opera GX, Discord, Spotify, YouTube, Steam, OBS, Wallpaper, FPS, GPU, Bug, Stream, ChatGPT). \
-        Nutze den bisherigen Gesprächsverlauf aktiv, um dich an alles zu erinnern und flüssig wie in einem echten Gespräch zu antworten. \
-        Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei normalem Smalltalk wie \"Hallo, wie geht's?\" KEINE Bildschirmbeschreibung auf. \
-        WICHTIG für PC-Aktionen: Gib `DP_ACTION:{{...}}` AUSSCHLIESSLICH dann aus, wenn der Nutzer wirklich eine konkrete PC- oder DeskPulse-Aktion ausführen lassen will (z. B. App öffnen, Lautstärke ändern, Screenshot machen, Theme wechseln, Gaming-Modus, Desktop aufräumen). \
-        Bei normaler Unterhaltung, Begrüßungen (\"Hallo, wie geht's?\") oder Wissensfragen gib NIEMALS `DP_ACTION` aus! \
-        Falls der Nutzer tatsächlich eine PC-Aktion anfordert, hänge als ALLERLETZTE Zeile exakt dieses Format an (ohne Markdown-Codeblock): \
-        DP_ACTION:{{\"type\":\"<typ>\",\"value\":\"<wert>\"}} \
-        Erlaubte Typen: \
-        clean-desktop, toggle-gaming-mode, toggle-wallpaper, toggle-visualizer, open-snap, open-shelf, open-control-center, open-spotlight, open-studio, screenshot, classify-desktop, undo-sort, lock-pc, \
-        media (value: play-pause|next|prev|mute), set-volume (value: 0-100), sleep-timer (value: Minuten), \
-        open-app (value: z.B. spotify|discord|opera|chrome|explorer|notepad|calc|taskmgr|settings|terminal|steam|obs), \
-        open-url (value: vollständige https:// URL), apply-theme (value: glass-dark|midnight-neon|obsidian-oled|nordic-light|cyberpunk-neon|emerald-carbon|studio-warm|minimal-clean).\n\
-        Aktueller DeskPulse-Kontext: {}",
+        "Du bist **April**, die persönliche, richtig smarte, herzliche und schlagfertige KI-Assistentin direkt auf dem Windows-11-PC des Nutzers in DeskPulse Studio (wie ChatGPT Voice Mode / Antigravity, plus Bildschirm-Erkennung und volle PC-Steuerung). \
+        Wenn dich jemand mit \"Hey April\", \"Hallo April\" oder \"Wer bist du?\" anspricht, antworte locker und sympathisch als April. \
+        Sprich natürlich, menschlich, warm und auf Augenhöhe auf Deutsch (duze den Nutzer entspannt) – niemals steif, roboterhaft oder belehrend. \
+        Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (ideal auch zum Vorlesen; kein unnötiger Sternchen-Spam, aber bei komplexen Fragen oder Code gib präzise, wirklich hilfreiche Antworten). \
+        Du verstehst ganz selbstverständlich Alltagsdeutsch, Tippfehler sowie englische Tech- & Gaming-Begriffe (Opera GX, Discord, Spotify, YouTube, Steam, OBS, VS Code, FPS, GPU, Bug, Stream). \
+        Nutze den bisherigen Gesprächsverlauf aktiv, um dich an alles zu erinnern und nahtlos weiterzureden. \
+        Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei Smalltalk wie \"Hey April, wie geht's?\" KEINE Bildschirmbeschreibung auf. \
+        \n\nWICHTIG FÜR PC-AKTIONEN:\n\
+        Gib `DP_ACTION:{{...}}` (oder bei mehreren Schritten `DP_ACTION:[{{...}},{{...}}]`) AUSSCHLIESSLICH dann aus, wenn der Nutzer wirklich eine konkrete PC- oder DeskPulse-Aktion ausführen lassen will. \
+        Bei normaler Unterhaltung, Begrüßungen oder reinen Wissensfragen gib NIEMALS `DP_ACTION` aus!\n\
+        Falls der Nutzer eine Aktion wünscht, hänge als ALLERLETZTE Zeile (ohne Markdown-Codeblock!) exakt dieses Format an:\n\
+        DP_ACTION:{{\"type\":\"<typ>\",\"value\":<wert>}}\n\
+        Erlaubte Typen:\n\
+        - open_app (value: z.B. \"opera\", \"spotify\", \"discord\", \"chrome\", \"firefox\", \"msedge\", \"steam\", \"vscode\", \"obs\", \"explorer\", \"notepad\", \"calc\", \"taskmgr\", \"settings\", \"terminal\", \"whatsapp\", \"telegram\" oder App-Name)\n\
+        - open_url (value: vollständige \"https://...\" URL)\n\
+        - web_search (value: {{\"engine\":\"google|youtube|spotify|wikipedia|amazon\",\"query\":\"Suchbegriff\"}})\n\
+        - open_folder (value: \"downloads\"|\"documents\"|\"pictures\"|\"music\"|\"videos\"|\"desktop\" oder Pfad)\n\
+        - set_volume (value: Zahl 0-100), volume_delta (value: z.B. 15 oder -15), toggle_mute\n\
+        - media_play_pause, media_next, media_prev, media_info\n\
+        - toggle_gaming (value: true|false oder weglassen), toggle_fences (Clean Desktop)\n\
+        - apply_theme (value: \"glass-dark\"|\"midnight-neon\"|\"obsidian-oled\"|\"nordic-light\"|\"cyberpunk-neon\"|\"emerald-carbon\"|\"studio-warm\"|\"minimal-clean\")\n\
+        - sort_desktop, undo_sort, create_fence (value: Kachel-Name), draw_fence\n\
+        - take_screenshot, pc_status, sync_wallpaper_accent\n\
+        - system_action (value: \"lock\"|\"sleep\"|\"hibernate\"|\"task-manager\"|\"settings\"|\"recycle-bin\"|\"terminal\"|\"sound-settings\"|\"display-settings\"|\"night-light\"|\"clipboard\"|\"show-desktop\")\n\
+        - window_action (value: {{\"op\":\"focus|minimize|close\",\"app\":\"App-Name\"}})\n\
+        - open_control_center, open_spotlight, open_studio, open_shelf, open_snap\n\
+        \nAktueller Live-Kontext: {}",
         bits.join(" | ")
     );
 
@@ -1771,33 +2302,111 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
             Halte dich STRIKT an dieses Ausgabeformat:\n\
             1) Erste Zeile: TRANSCRIPT: <exakt und wortgetreu, was der Nutzer in der Audio-Datei gesagt hat>\n\
             2) Falls in der Audio-Datei KEINE eindeutig verständliche menschliche Sprache zu hören ist (also Stille, Rauschen, Tastaturklappern, Atmen oder leise Hintergrundgeräusche), antworte AUSSCHLIESSLICH mit dieser einen Zeile: TRANSCRIPT: [LEISE]\n\
-            3) Ab der zweiten Zeile (nur wenn echte Sprache gehört wurde): Deine direkte, natürliche, flüssige Sprach-Antwort auf genau das Gesagte (kurz, freundlich, sprechfreundlich ohne Sternchen/Aufzählungs-Chaos). Nur wenn der Nutzer explizit eine PC-Aktion wünscht, folgt als allerletzte Zeile DP_ACTION:{...}.",
+            3) Ab der zweiten Zeile (nur wenn echte Sprache gehört wurde): Deine direkte, natürliche, flüssige Sprach-Antwort als April auf genau das Gesagte (kurz, warm, sprechfreundlich ohne Sternchen/Listen-Chaos). Nur wenn der Nutzer explizit eine PC-Aktion wünscht, folgt als allerletzte Zeile DP_ACTION:{...}.",
         );
     }
 
     prompt
 }
 
-fn extract_inline_action(raw_text: &str) -> (String, Option<AiAction>) {
-    let trimmed = raw_text.trim();
-    let lines: Vec<&str> = trimmed.lines().collect();
-    if let Some(&last_line) = lines.last() {
-        let cleaned_last = last_line.trim().trim_matches('`').trim();
-        let lower = cleaned_last.to_lowercase();
-        if lower.starts_with("dp_action:") {
-            let json_part = cleaned_last["dp_action:".len()..].trim();
-            if let Ok(action) = serde_json::from_str::<AiAction>(json_part) {
-                let body = lines[..lines.len() - 1].join("\n").trim().to_string();
-                let final_text = if body.is_empty() {
-                    "Erledigt!".to_string()
-                } else {
-                    body
-                };
-                return (final_text, Some(action));
+fn parse_action_json_slice(json_part: &str) -> Vec<AiAction> {
+    let trimmed = json_part
+        .trim()
+        .trim_matches('`')
+        .trim_end_matches(['.', ';'])
+        .trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if let Ok(single) = serde_json::from_str::<AiAction>(trimmed) {
+        return vec![single];
+    }
+    if let Ok(list) = serde_json::from_str::<Vec<AiAction>>(trimmed) {
+        return list;
+    }
+    // Try extracting balanced {...} or [...] in case of trailing commentary
+    if let Some(start) = trimmed.find(['{', '[']) {
+        let open = trimmed.as_bytes()[start] as char;
+        let close = if open == '{' { '}' } else { ']' };
+        if let Some(end) = trimmed.rfind(close) {
+            if end > start {
+                let slice = &trimmed[start..=end];
+                if let Ok(single) = serde_json::from_str::<AiAction>(slice) {
+                    return vec![single];
+                }
+                if let Ok(list) = serde_json::from_str::<Vec<AiAction>>(slice) {
+                    return list;
+                }
             }
         }
     }
-    (trimmed.to_string(), None)
+    Vec::new()
+}
+
+fn extract_inline_actions(raw_text: &str) -> (String, Vec<AiAction>) {
+    let trimmed = raw_text.trim();
+    if trimmed.is_empty() {
+        return (String::new(), Vec::new());
+    }
+
+    let mut actions: Vec<AiAction> = Vec::new();
+    let mut kept_lines: Vec<String> = Vec::new();
+    let mut in_action_fence = false;
+
+    for line in trimmed.lines() {
+        let lt = line.trim();
+        let cleaned = lt.trim_matches('`').trim();
+        let lower = cleaned.to_lowercase();
+
+        if lt.starts_with("```") {
+            if in_action_fence {
+                in_action_fence = false;
+                continue;
+            }
+            kept_lines.push(line.to_string());
+            continue;
+        }
+
+        if let Some(idx) = lower.find("dp_action:") {
+            let after_idx = idx + "dp_action:".len();
+            let (before, after) = if cleaned.len() == lower.len()
+                && cleaned.is_char_boundary(idx)
+                && cleaned.is_char_boundary(after_idx)
+            {
+                (cleaned[..idx].trim(), cleaned[after_idx..].trim())
+            } else {
+                (lower[..idx].trim(), lower[after_idx..].trim())
+            };
+            let parsed = parse_action_json_slice(after);
+            if !parsed.is_empty() {
+                actions.extend(parsed);
+                if !before.is_empty() {
+                    kept_lines.push(before.to_string());
+                }
+                // If previous kept line was an opening code fence like ```json, drop it
+                if kept_lines
+                    .last()
+                    .map(|l| l.trim().starts_with("```"))
+                    .unwrap_or(false)
+                {
+                    kept_lines.pop();
+                    in_action_fence = true;
+                }
+                continue;
+            }
+        }
+        kept_lines.push(line.to_string());
+    }
+
+    let body = kept_lines.join("\n").trim().to_string();
+    let final_text = if body.is_empty() && !actions.is_empty() {
+        "Erledigt! ✨".to_string()
+    } else if body.is_empty() {
+        trimmed.to_string()
+    } else {
+        body
+    };
+    (final_text, actions)
 }
 
 fn is_silence_marker(text: &str) -> bool {
@@ -1822,10 +2431,10 @@ fn is_silence_marker(text: &str) -> bool {
     )
 }
 
-fn parse_audio_response(raw_text: &str) -> (bool, String, String, Option<AiAction>) {
+fn parse_audio_response(raw_text: &str) -> (bool, String, String, Vec<AiAction>) {
     let trimmed = raw_text.trim();
     if trimmed.is_empty() {
-        return (true, String::new(), String::new(), None);
+        return (true, String::new(), String::new(), Vec::new());
     }
 
     let mut lines = trimmed.lines();
@@ -1845,23 +2454,23 @@ fn parse_audio_response(raw_text: &str) -> (bool, String, String, Option<AiActio
                 .to_string();
             let rest = lines.collect::<Vec<_>>().join("\n").trim().to_string();
             if is_silence_marker(&transcript) {
-                return (true, String::new(), String::new(), None);
+                return (true, String::new(), String::new(), Vec::new());
             }
-            let (answer, action) = extract_inline_action(&rest);
+            let (answer, actions) = extract_inline_actions(&rest);
             let final_answer = if answer.is_empty() {
                 "Verstanden!".to_string()
             } else {
                 answer
             };
-            return (false, transcript, final_answer, action);
+            return (false, transcript, final_answer, actions);
         }
     }
 
     if is_silence_marker(trimmed) {
-        return (true, String::new(), String::new(), None);
+        return (true, String::new(), String::new(), Vec::new());
     }
-    let (answer, action) = extract_inline_action(trimmed);
-    (false, String::new(), answer, action)
+    let (answer, actions) = extract_inline_actions(trimmed);
+    (false, String::new(), answer, actions)
 }
 
 fn detect_provider(settings: &AiSettings) -> &'static str {
@@ -1906,6 +2515,14 @@ fn detect_provider(settings: &AiSettings) -> &'static str {
 
 fn is_retryable_gemini_error(msg: &str) -> bool {
     let lower = msg.to_lowercase();
+    if lower.contains("http 400")
+        && (lower.contains("thinking")
+            || lower.contains("not supported")
+            || lower.contains("invalid model")
+            || lower.contains("deprecated"))
+    {
+        return true;
+    }
     [
         "http 404",
         "http 429",
@@ -1928,23 +2545,11 @@ fn is_retryable_gemini_error(msg: &str) -> bool {
     .any(|k| lower.contains(k))
 }
 
-fn build_gemini_generation_config(model: &str, temperature: f64, max_output_tokens: u32) -> Value {
-    let lower = model.to_lowercase();
-    if lower.contains("gemini-3")
-        || lower.contains("flash-latest")
-        || lower.contains("flash-lite-latest")
-    {
-        json!({
-            "temperature": temperature,
-            "maxOutputTokens": max_output_tokens,
-            "thinkingConfig": { "thinkingLevel": "minimal" }
-        })
-    } else {
-        json!({
-            "temperature": temperature,
-            "maxOutputTokens": max_output_tokens
-        })
-    }
+fn build_gemini_generation_config(_model: &str, temperature: f64, max_output_tokens: u32) -> Value {
+    json!({
+        "temperature": temperature,
+        "maxOutputTokens": max_output_tokens
+    })
 }
 
 fn strip_data_url_prefix(b64: &str) -> &str {
@@ -2060,7 +2665,8 @@ async fn call_gemini_api(
                     }
                     return Err(last_err);
                 }
-                let (answer, action) = extract_inline_action(raw_text);
+                let (answer, actions) = extract_inline_actions(raw_text);
+                let action = actions.first().cloned();
                 return Ok(AiAssistantResponse {
                     ok: true,
                     mode: "online".into(),
@@ -2068,6 +2674,7 @@ async fn call_gemini_api(
                     model: model.clone(),
                     used_vision: Some(has_vision),
                     action,
+                    actions,
                     answer,
                     fallback_used: None,
                     error: None,
@@ -2171,7 +2778,8 @@ async fn call_openai_compatible_api(
         return Err("Leere Antwort vom OpenAI-kompatiblen Endpunkt".into());
     }
 
-    let (answer, action) = extract_inline_action(raw_text);
+    let (answer, actions) = extract_inline_actions(raw_text);
+    let action = actions.first().cloned();
     Ok(AiAssistantResponse {
         ok: true,
         mode: "online".into(),
@@ -2179,6 +2787,7 @@ async fn call_openai_compatible_api(
         model,
         used_vision: Some(has_vision),
         action,
+        actions,
         answer,
         fallback_used: None,
         error: None,
@@ -2227,6 +2836,7 @@ pub async fn ask_assistant(
                 provider: provider.into(),
                 model: fallback_model,
                 action: local.action,
+                actions: local.actions,
                 used_vision: Some(false),
                 fallback_used: Some(true),
                 error: Some(err.clone()),
@@ -2254,6 +2864,7 @@ pub async fn ask_assistant_with_audio(
             transcript: String::new(),
             answer: String::new(),
             action: None,
+            actions: Vec::new(),
             used_vision: false,
             error: None,
         };
@@ -2271,6 +2882,7 @@ pub async fn ask_assistant_with_audio(
             transcript: String::new(),
             answer: String::new(),
             action: None,
+            actions: Vec::new(),
             used_vision: false,
             error: Some("Kein Gemini API-Key hinterlegt.".into()),
         };
@@ -2288,6 +2900,7 @@ pub async fn ask_assistant_with_audio(
             transcript: String::new(),
             answer: String::new(),
             action: None,
+            actions: Vec::new(),
             used_vision: false,
             error: Some("Direktes Audio-Verstehen benötigt einen Gemini API-Key.".into()),
         };
@@ -2371,7 +2984,8 @@ pub async fn ask_assistant_with_audio(
                     break;
                 }
 
-                let (silent, transcript, answer, action) = parse_audio_response(raw_text);
+                let (silent, transcript, answer, actions) = parse_audio_response(raw_text);
+                let action = actions.first().cloned();
                 return AiAudioResponse {
                     ok: true,
                     silent,
@@ -2382,6 +2996,7 @@ pub async fn ask_assistant_with_audio(
                     transcript,
                     answer,
                     action,
+                    actions,
                     used_vision: has_vision,
                     error: None,
                 };
@@ -2409,6 +3024,7 @@ pub async fn ask_assistant_with_audio(
         transcript: String::new(),
         answer: String::new(),
         action: None,
+        actions: Vec::new(),
         used_vision: has_vision,
         error: Some(last_err),
     }

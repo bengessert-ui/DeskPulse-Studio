@@ -53,7 +53,7 @@ use windows::{
                 GetDpiForMonitor, SetProcessDpiAwarenessContext,
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
             },
-            Input::KeyboardAndMouse::IsWindowEnabled,
+            Input::KeyboardAndMouse::{GetAsyncKeyState, IsWindowEnabled, VK_LBUTTON},
             Shell::{
                 FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures,
                 FOLDERID_Profile, FOLDERID_PublicDesktop, FOLDERID_Videos, SHAppBarMessage,
@@ -73,7 +73,8 @@ use windows::{
                 ShowWindowAsync, SwitchToThisWindow, ASFW_ANY, GA_ROOTOWNER, GWLP_HWNDPARENT,
                 GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP,
                 HWND_TOPMOST, LWA_ALPHA, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-                SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE,
+                SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
+                SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE,
                 SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, WM_CLOSE, WS_BORDER, WS_CAPTION, WS_CHILD,
                 WS_CLIPSIBLINGS, WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
                 WS_EX_DLGMODALFRAME, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
@@ -255,6 +256,20 @@ pub fn get_monitors() -> Vec<MonitorInfo> {
                 Some(enum_proc),
                 LPARAM(&mut monitors as *mut Vec<MonitorInfo> as isize),
             );
+        }
+        // Deterministically sort monitors so IDs & indices never swap across restarts:
+        // Primary monitor is ALWAYS index 0 (`display-0`), followed by remaining monitors
+        // sorted strictly by `(x asc, y asc, name asc)`.
+        monitors.sort_by(|a, b| {
+            b.is_primary
+                .cmp(&a.is_primary)
+                .then_with(|| a.x.cmp(&b.x))
+                .then_with(|| a.y.cmp(&b.y))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        for (idx, mon) in monitors.iter_mut().enumerate() {
+            mon.index = idx;
+            mon.id = format!("display-{}", idx);
         }
         monitors
     }
@@ -798,6 +813,56 @@ pub fn send_window_to_bottom(hwnd: isize) -> bool {
     }
     #[cfg(not(windows))]
     {
+        false
+    }
+}
+
+/// Returns `true` if the physical left mouse button is currently pressed.
+/// Used to ensure `WindowEvent::Moved` only persists user-initiated drags, never startup/DPI jitter.
+pub fn is_left_mouse_down() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Places a window at exact physical `(x, y, w, h)` bounds using `SetWindowPos`
+/// with `SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_NOOWNERZORDER`.
+/// When `send_to_bottom` is `true`, pins at `HWND_BOTTOM`; otherwise preserves Z-order (`SWP_NOZORDER`).
+pub fn set_window_exact_bounds(
+    hwnd: isize,
+    x: i32,
+    y: i32,
+    w: i32,
+    h_px: i32,
+    send_to_bottom: bool,
+) -> bool {
+    ensure_dpi_aware();
+    if hwnd == 0 || w <= 0 || h_px <= 0 {
+        return false;
+    }
+    #[cfg(windows)]
+    unsafe {
+        let h = HWND(hwnd as *mut c_void);
+        if !IsWindow(h).as_bool() {
+            return false;
+        }
+        let mut flags = SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_NOOWNERZORDER;
+        let insert_after = if send_to_bottom {
+            HWND_BOTTOM
+        } else {
+            flags |= SWP_NOZORDER;
+            HWND::default()
+        };
+        SetWindowPos(h, insert_after, x, y, w, h_px, flags).is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y, w, h_px, send_to_bottom);
         false
     }
 }

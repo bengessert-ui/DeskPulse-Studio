@@ -1,5 +1,5 @@
 use chrono::Local;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use rand::Rng;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -93,17 +93,29 @@ fn atomic_write_json(target: &Path, value: &Value, keep_bak: bool) -> Result<(),
     let tmp_path = target.with_file_name(format!("{file_name}.tmp-{pid}"));
     let bak_path = target.with_file_name(format!("{file_name}.bak"));
 
-    fs::write(&tmp_path, payload.as_bytes())
-        .map_err(|e| format!("Failed to write temp file {}: {}", tmp_path.display(), e))?;
+    {
+        use std::io::Write;
+        let mut f = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temp file {}: {}", tmp_path.display(), e))?;
+        f.write_all(payload.as_bytes())
+            .map_err(|e| format!("Failed to write temp file {}: {}", tmp_path.display(), e))?;
+        let _ = f.sync_all();
+    }
 
     if keep_bak && target.exists() {
         let _ = fs::copy(target, &bak_path);
     }
 
     if let Err(_rename_err) = atomic_replace_file(&tmp_path, target) {
-        // Fallback: direct overwrite then clean up temp file
-        fs::write(target, payload.as_bytes())
-            .map_err(|e| format!("Failed to write target file {}: {}", target.display(), e))?;
+        // Fallback: direct overwrite with flush, then clean up temp file
+        {
+            use std::io::Write;
+            let mut f = fs::File::create(target)
+                .map_err(|e| format!("Failed to write target file {}: {}", target.display(), e))?;
+            f.write_all(payload.as_bytes())
+                .map_err(|e| format!("Failed to write target file {}: {}", target.display(), e))?;
+            let _ = f.sync_all();
+        }
         let _ = fs::remove_file(&tmp_path);
     }
 
@@ -933,6 +945,7 @@ fn load_config_from_disk(path: &Path) -> Value {
 pub struct AppStore {
     pub config_path: PathBuf,
     state: Arc<RwLock<Value>>,
+    save_lock: Arc<Mutex<()>>,
 }
 
 impl Default for AppStore {
@@ -951,6 +964,7 @@ impl AppStore {
         Self {
             config_path: path,
             state: Arc::new(RwLock::new(initial)),
+            save_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -975,7 +989,9 @@ impl AppStore {
     }
 
     /// Atomically persists the current state to `deskpulse-config.json` via `.tmp` + rename.
+    /// Serialized by `save_lock` so concurrent mutations can never race or overwrite newer state.
     pub fn save(&self) -> Result<(), String> {
+        let _guard = self.save_lock.lock();
         let snapshot = self.state.read().clone();
         atomic_write_json(&self.config_path, &snapshot, true)
     }

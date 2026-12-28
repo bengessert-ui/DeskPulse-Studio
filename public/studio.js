@@ -1208,6 +1208,8 @@ function syncV2ModulesUi(state) {
   setElVal('selPsDropTarget', s.phoneSyncDropTarget || 'desktop');
 
   setElChecked('chkAiEnabled', s.aiEnabled !== false);
+  setElChecked('chkAiWakeWord', s.aiWakeWordEnabled !== false);
+  setElVal('inpAiWakeWord', s.aiWakeWord || 'April');
   setElVal('selAiProvider', s.aiProvider || 'local');
   setElVal('inpAiKey', s.aiApiKey || '');
   renderAiKeyHelp(s.aiProvider || 'local');
@@ -2351,6 +2353,15 @@ function renderAiKeyHelp(provider) {
 }
 
 document.getElementById('chkAiEnabled')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ aiEnabled: e.target.checked }));
+document.getElementById('chkAiWakeWord')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ aiWakeWordEnabled: e.target.checked });
+  showToast(e.target.checked ? 'Sprach-Aktivierung („Hey April“) aktiviert' : 'Sprach-Aktivierung deaktiviert');
+});
+document.getElementById('btnAiSaveWakeWord')?.addEventListener('click', () => {
+  const name = (document.getElementById('inpAiWakeWord')?.value || 'April').trim() || 'April';
+  window.deskpulse.updateSettings({ aiWakeWord: name });
+  showToast(`Wake-Word gespeichert: „Hey ${name}“`);
+});
 document.getElementById('selAiProvider')?.addEventListener('change', (e) => {
   renderAiKeyHelp(e.target.value);
   window.deskpulse.updateSettings({ aiProvider: e.target.value });

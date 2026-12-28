@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.4";
+const APP_VERSION: &str = "3.0.5";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1081,12 +1081,45 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
     let _ = win.show();
 }
 
+/// Finds the monitor closest to `(x + w/2, y + h/2)` and clamps `(x, y)` ONLY so the window
+/// stays inside that monitor's physical bounds (never jumping across monitors).
+fn clamp_to_virtual_monitors(
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    monitors: &[win32_shell::MonitorInfo],
+) -> (i32, i32) {
+    if monitors.is_empty() {
+        return (x, y);
+    }
+    let cx = x + w / 2;
+    let cy = y + h / 2;
+    let best = monitors
+        .iter()
+        .min_by_key(|m| {
+            let right = m.x + m.width - 1;
+            let bottom = m.y + m.height - 1;
+            let px = cx.clamp(m.x, right.max(m.x));
+            let py = cy.clamp(m.y, bottom.max(m.y));
+            let dx = (cx - px) as i64;
+            let dy = (cy - py) as i64;
+            dx * dx + dy * dy
+        })
+        .unwrap_or(&monitors[0]);
+
+    let max_x = (best.x + best.width - w).max(best.x);
+    let max_y = (best.y + best.height - h).max(best.y);
+    (x.clamp(best.x, max_x), y.clamp(best.y, max_y))
+}
+
 fn sync_fences_windows(app: &AppHandle, state: &AppState) {
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
     let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
     let fences = st["fences"].as_array().cloned().unwrap_or_default();
+    let monitors = win32_shell::get_monitors();
 
     let mut expected_labels = HashSet::new();
 
@@ -1098,30 +1131,47 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
             let label = format!("fence-{fid}");
             expected_labels.insert(label.clone());
 
-            let x = f.get("x").and_then(Value::as_f64).unwrap_or(100.0);
-            let y = f.get("y").and_then(Value::as_f64).unwrap_or(100.0);
-            let w = f.get("width").and_then(Value::as_f64).unwrap_or(320.0).max(210.0);
+            let raw_x = f.get("x").and_then(Value::as_f64).unwrap_or(100.0).round() as i32;
+            let raw_y = f.get("y").and_then(Value::as_f64).unwrap_or(100.0).round() as i32;
+            let w_i32 = f
+                .get("width")
+                .and_then(Value::as_f64)
+                .unwrap_or(320.0)
+                .max(210.0)
+                .round() as i32;
             let collapsed = f.get("collapsed").and_then(Value::as_bool).unwrap_or(false)
                 || f.get("rollUp").and_then(Value::as_bool).unwrap_or(false);
-            let h = if collapsed {
-                48.0
+            let h_i32 = if collapsed {
+                48
             } else {
-                f.get("height").and_then(Value::as_f64).unwrap_or(260.0).max(150.0)
+                f.get("height")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(260.0)
+                    .max(150.0)
+                    .round() as i32
             };
+            let (cx, cy) = clamp_to_virtual_monitors(raw_x, raw_y, w_i32, h_i32, &monitors);
 
             if let Some(win) = app.get_webview_window(&label) {
-                let _ = win.set_size(Size::Logical(LogicalSize::new(w, h)));
                 let _ = win.show();
                 if let Some(hwnd) = get_hwnd(&win) {
-                    win32_shell::send_window_to_bottom(hwnd);
+                    win32_shell::set_window_exact_bounds(hwnd, cx, cy, w_i32, h_i32, true);
+                } else {
+                    let _ = win.set_position(Position::Logical(LogicalPosition::new(
+                        cx as f64, cy as f64,
+                    )));
+                    let _ = win.set_size(Size::Logical(LogicalSize::new(
+                        w_i32 as f64,
+                        h_i32 as f64,
+                    )));
                 }
             } else {
                 let url = format!("fence.html?id={}", urlencoding_simple(fid));
                 if let Ok(win) =
                     WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
                         .title(f.get("title").and_then(Value::as_str).unwrap_or("Kachel"))
-                        .position(x, y)
-                        .inner_size(w, h)
+                        .position(cx as f64, cy as f64)
+                        .inner_size(w_i32 as f64, h_i32 as f64)
                         .decorations(false)
                         .transparent(true)
                         .resizable(false)
@@ -1132,6 +1182,7 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                 {
                     if let Some(hwnd) = get_hwnd(&win) {
                         win32_shell::pin_fence_window(hwnd);
+                        win32_shell::set_window_exact_bounds(hwnd, cx, cy, w_i32, h_i32, true);
                     }
                     let fid_owned = fid.to_string();
                     let label_owned = label.clone();
@@ -1139,7 +1190,9 @@ fn sync_fences_windows(app: &AppHandle, state: &AppState) {
                     let created_at = Instant::now();
                     win.on_window_event(move |ev| match ev {
                         WindowEvent::Moved(pos) => {
-                            if created_at.elapsed() < Duration::from_secs(2) {
+                            if created_at.elapsed() < Duration::from_secs(3)
+                                || !win32_shell::is_left_mouse_down()
+                            {
                                 return;
                             }
                             if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
@@ -1234,6 +1287,7 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
     let widgets = st["widgets"].as_array().cloned().unwrap_or_default();
+    let monitors = win32_shell::get_monitors();
 
     let mut expected_labels = HashSet::new();
 
@@ -1249,23 +1303,42 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
             let label = format!("widget-{wid}");
             expected_labels.insert(label.clone());
 
-            let x = w.get("x").and_then(Value::as_f64).unwrap_or(80.0);
-            let y = w.get("y").and_then(Value::as_f64).unwrap_or(80.0);
-            let width = w.get("width").and_then(Value::as_f64).unwrap_or(280.0).max(160.0);
-            let height = w.get("height").and_then(Value::as_f64).unwrap_or(180.0).max(90.0);
+            let raw_x = w.get("x").and_then(Value::as_f64).unwrap_or(80.0).round() as i32;
+            let raw_y = w.get("y").and_then(Value::as_f64).unwrap_or(80.0).round() as i32;
+            let w_i32 = w
+                .get("width")
+                .and_then(Value::as_f64)
+                .unwrap_or(280.0)
+                .max(160.0)
+                .round() as i32;
+            let h_i32 = w
+                .get("height")
+                .and_then(Value::as_f64)
+                .unwrap_or(180.0)
+                .max(90.0)
+                .round() as i32;
+            let (cx, cy) = clamp_to_virtual_monitors(raw_x, raw_y, w_i32, h_i32, &monitors);
 
             if let Some(win) = app.get_webview_window(&label) {
                 let _ = win.show();
                 if let Some(hwnd) = get_hwnd(&win) {
-                    win32_shell::send_window_to_bottom(hwnd);
+                    win32_shell::set_window_exact_bounds(hwnd, cx, cy, w_i32, h_i32, true);
+                } else {
+                    let _ = win.set_position(Position::Logical(LogicalPosition::new(
+                        cx as f64, cy as f64,
+                    )));
+                    let _ = win.set_size(Size::Logical(LogicalSize::new(
+                        w_i32 as f64,
+                        h_i32 as f64,
+                    )));
                 }
             } else {
                 let url = format!("widget.html?id={}", urlencoding_simple(wid));
                 if let Ok(win) =
                     WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
                         .title(wid)
-                        .position(x, y)
-                        .inner_size(width, height)
+                        .position(cx as f64, cy as f64)
+                        .inner_size(w_i32 as f64, h_i32 as f64)
                         .decorations(false)
                         .transparent(true)
                         .resizable(false)
@@ -1276,6 +1349,7 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
                 {
                     if let Some(hwnd) = get_hwnd(&win) {
                         win32_shell::pin_fence_window(hwnd);
+                        win32_shell::set_window_exact_bounds(hwnd, cx, cy, w_i32, h_i32, true);
                     }
                     let wid_owned = wid.to_string();
                     let label_w = label.clone();
@@ -1283,7 +1357,9 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
                     let created_at = Instant::now();
                     win.on_window_event(move |ev| {
                         if let WindowEvent::Moved(pos) = ev {
-                            if created_at.elapsed() < Duration::from_secs(2) {
+                            if created_at.elapsed() < Duration::from_secs(3)
+                                || !win32_shell::is_left_mouse_down()
+                            {
                                 return;
                             }
                             if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
@@ -1501,7 +1577,7 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
             continue;
         }
 
-        let label = format!("wallpaper-{}", mon.index);
+        let label = format!("wallpaper-{}", mon.id);
         expected_labels.insert(label.clone());
         let payload = build_wallpaper_payload(state, &mon.id, mon.index);
 
@@ -1526,6 +1602,10 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
             {
                 let _ = win.set_ignore_cursor_events(true);
                 if let Some(hwnd) = get_hwnd(&win) {
+                    // Place on exact physical monitor bounds before reparenting so WebView2 adopts target DPI
+                    win32_shell::set_window_exact_bounds(
+                        hwnd, mon.x, mon.y, mon.width, mon.height, false,
+                    );
                     let cx = mon.x + mon.width / 2;
                     let cy = mon.y + mon.height / 2;
                     let _ = win32_shell::pin_wallpaper_window(hwnd, cx, cy);
@@ -1533,11 +1613,15 @@ fn sync_wallpaper_windows(app: &AppHandle, state: &AppState) {
                 let _ = win.show();
                 let app_c = app.clone();
                 let label_c = label.clone();
-                let payload_c = payload.clone();
+                let mon_id_c = mon.id.clone();
+                let mon_idx_c = mon.index;
                 std::thread::spawn(move || {
                     for delay in [250u64, 700, 1500] {
                         std::thread::sleep(Duration::from_millis(delay));
-                        let _ = app_c.emit_to(&label_c, "wallpaper:config", payload_c.clone());
+                        if let Some(st_ref) = app_c.try_state::<Arc<AppState>>() {
+                            let fresh = build_wallpaper_payload(&st_ref, &mon_id_c, mon_idx_c);
+                            let _ = app_c.emit_to(&label_c, "wallpaper:config", fresh);
+                        }
                     }
                 });
             }
@@ -1750,6 +1834,8 @@ fn open_studio_window(app: &AppHandle, tab: Option<&str>) {
 
 fn clean_shutdown(app: &AppHandle, state: &AppState) {
     state.quitting.store(true, Ordering::SeqCst);
+    // Flush latest state atomically before tearing down windows
+    let _ = state.store.save();
     // Stop WASAPI FFT loop
     *state.audio_fft.lock() = None;
     // Remove AppBar and restore native Windows Taskbar
@@ -4372,7 +4458,7 @@ pub fn run() {
     let state_for_setup = Arc::clone(&app_state);
     let state_for_win = Arc::clone(&app_state);
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(
@@ -4682,6 +4768,16 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running DeskPulse Studio v3.0");
+        .build(tauri::generate_context!())
+        .expect("error while building DeskPulse Studio v3.0");
+
+    let state_for_exit = Arc::clone(&app_state);
+    app.run(move |_app_handle, event| {
+        if matches!(
+            event,
+            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+        ) {
+            let _ = state_for_exit.store.save();
+        }
+    });
 }

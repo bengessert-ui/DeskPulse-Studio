@@ -1216,6 +1216,7 @@
       cleanLabel.textContent = s.fencesVisible ? 'Clean' : 'Einblenden';
       statsPill.style.display = s.showSystemStats ? 'flex' : 'none';
       if (btnAiAssist) btnAiAssist.style.display = (s.dockShowAiAssist !== false && s.aiEnabled !== false) ? 'flex' : 'none';
+      if (typeof syncWakeWordListener === 'function') syncWakeWordListener(s);
       renderApps();
     }
 
@@ -1558,6 +1559,112 @@
       pickerState.appKey = st && st.open ? st.appKey : null;
       if (!pickerState.open) pickerState.clickPinned = false;
     });
+
+    // ── "Hey April" Wake-Word Listener (ultra-lightweight, toggleable in Studio) ──
+    let wakeRec = null;
+    let wakeActive = false;
+    let wakeRestartTimer = null;
+    let wakeCooldownUntil = 0;
+    let wakeWordName = 'april';
+
+    function playWakeChime() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const now = ctx.currentTime;
+        [587.33, 880].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.001, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.07, now + i * 0.08 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.18);
+        });
+        setTimeout(() => { try { ctx.close(); } catch (_) {} }, 500);
+      } catch (_) {}
+    }
+
+    function stopWakeWordListener() {
+      wakeActive = false;
+      if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
+      if (wakeRec) {
+        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.stop(); } catch (_) {}
+        wakeRec = null;
+      }
+    }
+
+    function startWakeWordListener() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR || wakeActive) return;
+      wakeActive = true;
+      try {
+        const rec = new SR();
+        rec.lang = 'de-DE';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 2;
+        rec.onresult = (ev) => {
+          if (Date.now() < wakeCooldownUntil) return;
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const txt = (ev.results[i][0]?.transcript || '').trim();
+            if (!txt) continue;
+            const esc = wakeWordName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const rx = new RegExp(`(?:hey|hallo|hi|okay|ok|yo|ey|sag)\\s+${esc}\\b|\\b${esc}\\b`, 'i');
+            const m = txt.match(rx);
+            if (m) {
+              wakeCooldownUntil = Date.now() + 4500;
+              const after = txt.slice((m.index || 0) + m[0].length).replace(/^[,.:!?\s-]+/, '').trim();
+              playWakeChime();
+              try {
+                if (typeof window.deskpulse.toggleAiAssist === 'function') {
+                  window.deskpulse.toggleAiAssist(false);
+                }
+                if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.emit === 'function') {
+                  setTimeout(() => {
+                    window.__TAURI__.event.emit('ai:wake-command', {
+                      command: after,
+                      autoListen: !after,
+                      wakeWord: wakeWordName
+                    }).catch(() => {});
+                  }, 320);
+                }
+              } catch (_) {}
+              break;
+            }
+          }
+        };
+        rec.onerror = (ev) => {
+          if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+            stopWakeWordListener();
+          }
+        };
+        rec.onend = () => {
+          wakeRec = null;
+          if (!wakeActive) return;
+          wakeActive = false;
+          wakeRestartTimer = setTimeout(() => {
+            if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
+          }, 1200);
+        };
+        wakeRec = rec;
+        rec.start();
+      } catch (_) {
+        wakeActive = false;
+      }
+    }
+
+    function syncWakeWordListener(s) {
+      const want = s && s.deskPulseActive !== false && s.aiEnabled !== false && s.aiWakeWordEnabled !== false && !s.gamingMode;
+      wakeWordName = String((s && s.aiWakeWord) || 'April').trim().toLowerCase() || 'april';
+      if (want) startWakeWordListener();
+      else stopWakeWordListener();
+    }
 
     updateClock();
     setInterval(updateClock, 1000);

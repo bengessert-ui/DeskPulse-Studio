@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <script src="tauri-bridge.js"></script>
-  <title>DeskPulse KI Computer-Assist</title>
+  <title>April · DeskPulse KI-Assist</title>
   <link rel="stylesheet" href="theme.css" />
   <style>
     html, body {
@@ -43,8 +43,18 @@
       font-size: 15px; font-weight: 800; flex-shrink: 0;
       box-shadow: 0 0 16px color-mix(in srgb, var(--dp-accent) 55%, transparent);
     }
-    .assist-title { font-size: 13.5px; font-weight: 700; color: var(--dp-text); line-height: 1.15; }
-    .assist-sub { font-size: 10.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .assist-title-row { display: flex; align-items: center; gap: 6px; }
+    .assist-title { font-size: 13.5px; font-weight: 800; color: var(--dp-text); line-height: 1.15; letter-spacing: -0.01em; }
+    .prov-badge {
+      font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 999px;
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
+      color: var(--dp-accent); letter-spacing: 0.02em; white-space: nowrap;
+    }
+    .prov-badge.gemini { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
+    .prov-badge.openai { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #34d399; }
+    .prov-badge.local { background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.36); color: var(--dp-muted); }
+    .assist-sub { font-size: 10px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 
     .head-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .icon-btn {
@@ -132,6 +142,20 @@
       background: var(--dp-tint-1); border: 1px solid var(--dp-border); color: var(--dp-text);
     }
     .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 600; }
+    .msg-body code {
+      font-family: Consolas, monospace; font-size: 11px; padding: 1px 4px; border-radius: 4px;
+      background: var(--dp-input-bg); border: 1px solid var(--dp-border);
+    }
+    .action-pills {
+      display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;
+    }
+    .action-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
+      color: var(--dp-text);
+    }
 
     .voice-bar {
       display: flex; align-items: center; gap: 7px;
@@ -184,9 +208,12 @@
     <div class="assist-header">
       <div class="assist-brand">
         <div class="assist-orb">✨</div>
-        <div>
-          <div class="assist-title">DeskPulse KI-Assist</div>
-          <div class="assist-sub" id="modeSubtitle">Live-Call · Screen Vision · Alt+A</div>
+        <div style="min-width:0;">
+          <div class="assist-title-row">
+            <span class="assist-title">✨ April</span>
+            <span class="prov-badge local" id="provBadge">Lokal</span>
+          </div>
+          <div class="assist-sub" id="modeSubtitle">Sag „Hey April“ zum Öffnen · Alt+A</div>
         </div>
       </div>
       <div class="head-actions">
@@ -211,17 +238,18 @@
     </div>
 
     <div class="quick-bar">
-      <button class="q-chip" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁️ Bildschirm analysieren</button>
-      <button class="q-chip" data-prompt="Wie ist mein Systemstatus?">📊 Status</button>
-      <button class="q-chip" data-prompt="Desktop aufräumen">🧹 Clean</button>
-      <button class="q-chip" data-prompt="Öffne Spotify">🎵 Spotify</button>
-      <button class="q-chip" data-prompt="Gaming-Modus">🎮 Gaming</button>
-      <button class="q-chip" data-prompt="Screenshot erstellen">📸 Snap</button>
+      <button class="q-chip" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁️ Bildschirm</button>
+      <button class="q-chip" data-prompt="Desktop aufräumen">🧹 Sortieren</button>
+      <button class="q-chip" data-prompt="Musik play/pause">🎵 Musik</button>
+      <button class="q-chip" data-prompt="Wie ist mein Systemstatus?">📊 PC-Status</button>
+      <button class="q-chip" data-prompt="Gaming-Modus umschalten">🎮 Gaming</button>
+      <button class="q-chip" data-prompt="Mach einen Screenshot">📸 Screenshot</button>
     </div>
 
     <div class="chat-log" id="chatLog">
       <div class="msg bot">
-        <div class="msg-meta">DeskPulse KI-Assist · Screen Vision + Live-Call</div>Hallo! Starte oben per <b>📞 Call</b> einen echten Sprach-Call, aktiviere <b>👁️ Bildschirm-Erkennung</b> oder steuere deinen PC direkt per Sprache &amp; Text (Apps öffnen, Lautstärke, Themes, Desktop sortieren, Fragen).
+        <div class="msg-meta">✨ April · KI-Assistentin</div>
+        <div class="msg-body">Hey! Ich bin <b>April</b>, deine DeskPulse-KI. ✨<br>Starte oben per <b>📞 Call</b> einen Live-Sprach-Call, aktiviere <b>👁️ Screen-Vision</b> oder sag einfach <b>„Hey April“</b> — ich öffne Apps, steuere Musik &amp; Lautstärke, suche im Web und halte deinen Desktop sauber.</div>
       </div>
     </div>
 
@@ -253,6 +281,7 @@
     const callStatusText = document.getElementById('callStatusText');
     const btnCallVision = document.getElementById('btnCallVision');
     const modeSubtitle = document.getElementById('modeSubtitle');
+    const provBadge = document.getElementById('provBadge');
     const selAssistVoice = document.getElementById('selAssistVoice');
 
     const btnClearChat = document.getElementById('btnClearChat');
@@ -294,8 +323,8 @@
       chatLog.innerHTML = '';
       appendMsg(
         'bot',
-        'Chat-Verlauf geleert. Ich bin bereit – frag mich einfach etwas oder starte oben per 📞 Call einen Live-Sprach-Call!',
-        'DeskPulse KI-Assist · Neuer Chat'
+        'Chat geleert! Ich bin **April** – frag mich einfach etwas, nutze die Schnell-Aktionen oder starte per **📞 Call** einen Live-Call.',
+        '✨ April · Neuer Chat'
       );
     }
 
@@ -648,9 +677,13 @@
       hasGeminiKey = Boolean(key && !isOpenAiOrRouter);
 
       const prov = key
-        ? (provRaw === 'openai' ? 'OpenAI Vision' : provRaw === 'openrouter' ? 'OpenRouter Vision' : 'Gemini Vision Live')
-        : 'Lokal (Offline)';
-      modeSubtitle.textContent = `${prov} · Alt+A`;
+        ? (provRaw === 'openai' ? 'OpenAI' : provRaw === 'openrouter' ? 'OpenRouter' : 'Gemini')
+        : 'Lokal';
+      if (provBadge) {
+        provBadge.textContent = prov;
+        provBadge.className = 'prov-badge ' + (key ? (prov === 'Gemini' ? 'gemini' : 'openai') : 'local');
+      }
+      modeSubtitle.textContent = 'Sag „Hey April“ zum Öffnen · Alt+A';
 
       currentTtsVoice = s.aiTtsVoice || 'auto';
       const parsedRate = Number(s.aiTtsRate);
@@ -658,6 +691,32 @@
       if (selAssistVoice && Array.from(selAssistVoice.options).some((o) => o.value === currentTtsVoice)) {
         selAssistVoice.value = currentTtsVoice;
       }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatMarkdown(text) {
+      return escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\r?\n/g, '<br>');
+    }
+
+    function renderActionPills(container, pills) {
+      if (!container || !Array.isArray(pills) || !pills.length) return;
+      let wrap = container.querySelector('.action-pills');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'action-pills';
+        container.appendChild(wrap);
+      }
+      wrap.innerHTML = pills.map((p) => `<span class="action-pill">⚡ ${escapeHtml(p)}</span>`).join('');
     }
 
     function appendMsg(role, text, metaLabel) {
@@ -670,7 +729,8 @@
         div.appendChild(m);
       }
       const body = document.createElement('div');
-      body.textContent = String(text || '');
+      body.className = 'msg-body';
+      body.innerHTML = formatMarkdown(text);
       div.appendChild(body);
       chatLog.appendChild(div);
       chatLog.scrollTop = chatLog.scrollHeight;
@@ -817,68 +877,360 @@
         div.appendChild(m);
       }
       const body = document.createElement('div');
-      body.textContent = String(text || '');
+      body.className = 'msg-body';
+      body.innerHTML = formatMarkdown(text);
       div.appendChild(body);
       return div;
     }
 
-    async function executeAiAction(action) {
-      if (!action || typeof action !== 'object' || !action.type) return;
+    let cachedStartApps = null;
+    async function resolveAndOpenApp(rawName) {
       const dp = window.deskpulse;
-      if (!dp) return;
+      const name = String(rawName || '').trim();
+      if (!name || !dp) return false;
+      const lower = name.toLowerCase();
+
+      // Direct system actions / URIs
+      if (lower === 'settings' || lower === 'einstellungen') {
+        if (dp.systemAction) { await dp.systemAction('settings'); return true; }
+      }
+      if (lower === 'taskmgr' || lower === 'task-manager' || lower === 'taskmanager') {
+        if (dp.systemAction) { await dp.systemAction('task-manager'); return true; }
+      }
+      if (lower === 'terminal' || lower === 'powershell' || lower === 'cmd') {
+        if (dp.systemAction) { await dp.systemAction('terminal'); return true; }
+      }
+      if (lower === 'calc' || lower === 'calculator' || lower === 'rechner') {
+        if (dp.systemAction) { await dp.systemAction('calculator'); return true; }
+      }
+      if (lower === 'explorer') {
+        if (dp.systemAction) { await dp.systemAction('explorer'); return true; }
+      }
+      if (lower === 'notepad' || lower === 'editor') {
+        if (dp.openPath) { await dp.openPath('notepad.exe'); return true; }
+      }
+      if (lower === 'mspaint' || lower === 'paint') {
+        if (dp.openPath) { await dp.openPath('mspaint.exe'); return true; }
+      }
+
+      // Search Start Menu installed apps for accurate .lnk / .exe path (e.g. Opera GX, Discord, Spotify, Steam, OBS, VS Code)
       try {
-        switch (action.type) {
-          case 'classify-desktop':
+        if (!cachedStartApps && typeof dp.getStartMenuData === 'function') {
+          const sm = await dp.getStartMenuData();
+          if (sm && Array.isArray(sm.apps)) cachedStartApps = sm.apps;
+        }
+        if (Array.isArray(cachedStartApps) && cachedStartApps.length) {
+          const match =
+            cachedStartApps.find((a) => String(a.name || '').toLowerCase() === lower) ||
+            cachedStartApps.find((a) => String(a.name || '').toLowerCase().includes(lower));
+          if (match && match.path && dp.openPath) {
+            await dp.openPath(match.path);
+            return true;
+          }
+        }
+      } catch {}
+
+      // URI / shell fallbacks
+      const uriMap = {
+        spotify: 'spotify:',
+        discord: 'discord:',
+        steam: 'steam:',
+        whatsapp: 'whatsapp:',
+        telegram: 'tg:',
+        msedge: 'msedge.exe',
+        chrome: 'chrome.exe',
+        firefox: 'firefox.exe',
+        opera: 'opera.exe',
+        vscode: 'code',
+        code: 'code',
+        winword: 'winword.exe',
+        excel: 'excel.exe',
+        powerpnt: 'powerpnt.exe',
+        outlook: 'outlook.exe',
+        vlc: 'vlc.exe'
+      };
+      const target = uriMap[lower] || name;
+      if (target.endsWith(':') && dp.openExternalUrl) {
+        await dp.openExternalUrl(target);
+        return true;
+      }
+      if (dp.openPath) {
+        await dp.openPath(target);
+        return true;
+      }
+      return false;
+    }
+
+    async function executeSingleAction(action) {
+      if (!action || typeof action !== 'object' || !action.type) return null;
+      const dp = window.deskpulse;
+      if (!dp) return null;
+      const normType = String(action.type).trim().toLowerCase().replace(/_/g, '-');
+      const val = action.value;
+      try {
+        switch (normType) {
+          case 'sort-desktop':
+          case 'classify-desktop': {
+            if (dp.aiClassifyDesktop && dp.aiApplySortPlan) {
+              const plan = await dp.aiClassifyDesktop();
+              const list = (plan && Array.isArray(plan.suggestions)) ? plan.suggestions : [];
+              if (list.length > 0) {
+                const normalized = list.map((s) => ({
+                  ...s,
+                  path: s.path || (s.item && s.item.path) || '',
+                  name: s.name || (s.item && s.item.name) || ''
+                }));
+                const applied = await dp.aiApplySortPlan(normalized);
+                const moved = (applied && typeof applied.moved === 'number') ? applied.moved : list.length;
+                return { pill: `${moved} Desktop-Icons sortiert` };
+              }
+              return { pill: 'Desktop bereits aufgeräumt' };
+            }
             if (dp.openStudio) dp.openStudio('smart-sync');
+            return { pill: 'Smart Sort geöffnet' };
+          }
+          case 'undo-sort':
+            if (dp.aiUndoSort) {
+              await dp.aiUndoSort();
+              return { pill: 'Sortierung rückgängig' };
+            }
             break;
           case 'toggle-fences':
+          case 'clean-desktop':
             if (dp.toggleFencesVisible) await dp.toggleFencesVisible();
-            break;
+            return { pill: 'Clean Desktop umgeschaltet' };
+          case 'create-fence': {
+            const title = typeof val === 'string' && val.trim() ? val.trim() : 'Neue Kachel';
+            if (dp.createFence) await dp.createFence({ title });
+            return { pill: `Kachel „${title}“ erstellt` };
+          }
           case 'draw-fence':
             if (dp.startDrawFence) await dp.startDrawFence();
-            break;
+            return { pill: 'Kachel-Zeichnen aktiv' };
+          case 'toggle-gaming':
           case 'toggle-gaming-mode': {
             const st = await dp.getState();
             const cur = !!(st && st.settings && st.settings.gamingMode);
-            if (dp.updateSettings) await dp.updateSettings({ gamingMode: !cur });
-            break;
+            const next = typeof val === 'boolean' ? val : !cur;
+            if (dp.updateSettings) await dp.updateSettings({ gamingMode: next });
+            return { pill: `Gaming-Modus ${next ? 'AN' : 'AUS'}` };
           }
           case 'sync-wallpaper-accent':
             if (dp.autoThemeExtractNow) await dp.autoThemeExtractNow();
-            break;
+            return { pill: 'Wallpaper-Akzent synchronisiert' };
           case 'apply-theme': {
-            const tid = action.themeId || (typeof action.value === 'string' ? action.value : '');
-            if (tid && dp.applyTheme) await dp.applyTheme(tid);
+            const tid = action.themeId || (typeof val === 'string' ? val : '');
+            if (tid && dp.applyTheme) {
+              await dp.applyTheme(tid);
+              return { pill: `Theme: ${tid}` };
+            }
             break;
           }
+          case 'take-screenshot':
+          case 'screenshot':
+            if (dp.systemAction) await dp.systemAction('snipping-tool');
+            return { pill: 'Screenshot-Tool gestartet' };
+          case 'lock-pc':
+            if (dp.systemAction) await dp.systemAction('lock');
+            return { pill: 'PC gesperrt' };
           case 'system-action': {
-            const sysId = action.id || (typeof action.value === 'string' ? action.value : '');
-            if (sysId && dp.systemAction) await dp.systemAction(sysId);
+            const sysId = action.id || (typeof val === 'string' ? val : '');
+            if (sysId && dp.systemAction) {
+              await dp.systemAction(sysId);
+              return { pill: `System: ${sysId}` };
+            }
             break;
           }
           case 'open-control-center':
             if (dp.toggleControlCenter) await dp.toggleControlCenter();
-            break;
+            return { pill: 'Kontrollfeld geöffnet' };
           case 'open-spotlight':
             if (dp.toggleSpotlight) await dp.toggleSpotlight();
-            break;
+            return { pill: 'Spotlight geöffnet' };
+          case 'open-studio':
+            if (dp.openStudio) await dp.openStudio(typeof val === 'string' ? val : 'home');
+            return { pill: 'Studio geöffnet' };
+          case 'open-shelf':
+            if (dp.shelfToggle) await dp.shelfToggle();
+            return { pill: 'Dynamic Shelf umgeschaltet' };
+          case 'open-snap':
+            if (dp.snapOpenOverlay) await dp.snapOpenOverlay();
+            return { pill: 'Snap-Zonen geöffnet' };
           case 'set-volume': {
-            const v = Number(action.value);
-            if (Number.isFinite(v) && dp.setMasterVolume) await dp.setMasterVolume(Math.max(0, Math.min(100, Math.round(v))));
+            const v = Number(val);
+            if (Number.isFinite(v) && dp.setMasterVolume) {
+              const clamped = Math.max(0, Math.min(100, Math.round(v)));
+              await dp.setMasterVolume(clamped);
+              return { pill: `Lautstärke ${clamped}%` };
+            }
             break;
           }
-          case 'media-key':
-            if (action.value && dp.mediaKey) await dp.mediaKey(String(action.value));
+          case 'volume-delta': {
+            const delta = Number(val);
+            if (Number.isFinite(delta) && dp.getMasterVolume && dp.setMasterVolume) {
+              const cur = await dp.getMasterVolume();
+              const base = typeof cur === 'number' ? cur : (cur && typeof cur.volume === 'number' ? cur.volume : 50);
+              const next = Math.max(0, Math.min(100, Math.round(base + delta)));
+              await dp.setMasterVolume(next);
+              return { pill: `Lautstärke ${next}%` };
+            }
             break;
+          }
+          case 'toggle-mute':
+            if (dp.toggleMasterMute) await dp.toggleMasterMute();
+            return { pill: 'Stummschaltung umgeschaltet' };
+          case 'media-play-pause':
+            if (dp.mediaKey) await dp.mediaKey('play-pause');
+            return { pill: 'Play / Pause' };
+          case 'media-next':
+            if (dp.mediaKey) await dp.mediaKey('next');
+            return { pill: 'Nächster Titel' };
+          case 'media-prev':
+            if (dp.mediaKey) await dp.mediaKey('prev');
+            return { pill: 'Vorheriger Titel' };
+          case 'media':
+          case 'media-key': {
+            const k = String(val || 'play-pause');
+            if (k === 'mute' && dp.toggleMasterMute) {
+              await dp.toggleMasterMute();
+              return { pill: 'Mute umgeschaltet' };
+            }
+            if (dp.mediaKey) await dp.mediaKey(k);
+            return { pill: `Medien: ${k}` };
+          }
+          case 'media-info': {
+            if (dp.getMediaInfo) {
+              const info = await dp.getMediaInfo();
+              if (info && info.title) {
+                const line = `🎵 Aktuell läuft: **${info.title}**${info.artist ? ' – ' + info.artist : ''}`;
+                return { pill: 'Medien abgefragt', extraText: line };
+              }
+              return { pill: 'Medien abgefragt', extraText: 'Aktuell wird kein aktiver Medientitel erkannt.' };
+            }
+            break;
+          }
+          case 'pc-status': {
+            try {
+              const [pro, media] = await Promise.all([
+                dp.getProTelemetry ? dp.getProTelemetry().catch(() => null) : Promise.resolve(null),
+                dp.getMediaInfo ? dp.getMediaInfo().catch(() => null) : Promise.resolve(null)
+              ]);
+              const bits = [];
+              if (pro && pro.gpu && Number.isFinite(pro.gpu.load)) {
+                bits.push(`GPU: **${Math.round(pro.gpu.load)}%**${pro.gpu.tempC ? ` (${Math.round(pro.gpu.tempC)} °C)` : ''}`);
+              }
+              if (media && media.title) {
+                bits.push(`🎵 ${media.title}${media.artist ? ' – ' + media.artist : ''}`);
+              }
+              return { pill: 'Live-Status aktualisiert', extraText: bits.length ? bits.join(' · ') : '' };
+            } catch {
+              return { pill: 'Status geprüft' };
+            }
+          }
+          case 'web-search': {
+            let engine = 'google';
+            let query = '';
+            if (typeof val === 'string') {
+              query = val.trim();
+            } else if (val && typeof val === 'object') {
+              engine = String(val.engine || 'google').toLowerCase();
+              query = String(val.query || '').trim();
+            }
+            if (query && dp.openExternalUrl) {
+              const enc = encodeURIComponent(query);
+              const urls = {
+                youtube: `https://www.youtube.com/results?search_query=${enc}`,
+                spotify: `https://open.spotify.com/search/${enc}`,
+                wikipedia: `https://de.wikipedia.org/wiki/Special:Search?search=${enc}`,
+                amazon: `https://www.amazon.de/s?k=${enc}`,
+                google: `https://www.google.com/search?q=${enc}`
+              };
+              await dp.openExternalUrl(urls[engine] || urls.google);
+              return { pill: `Suche (${engine}): ${query}` };
+            }
+            break;
+          }
           case 'open-url':
-            if (action.value && dp.openExternalUrl) await dp.openExternalUrl(String(action.value));
+            if (val && dp.openExternalUrl) {
+              await dp.openExternalUrl(String(val));
+              return { pill: `Website geöffnet` };
+            }
             break;
+          case 'open-folder': {
+            const fkey = String(val || 'downloads').toLowerCase();
+            const shellMap = {
+              downloads: 'shell:Downloads',
+              documents: 'shell:Personal',
+              pictures: 'shell:My Pictures',
+              music: 'shell:My Music',
+              videos: 'shell:My Video',
+              desktop: 'shell:Desktop',
+              home: 'shell:Profile'
+            };
+            const target = shellMap[fkey] || String(val || '');
+            if (target && dp.openPath) {
+              await dp.openPath(target);
+              return { pill: `Ordner: ${fkey}` };
+            }
+            break;
+          }
           case 'open-path':
           case 'open-app':
-            if (action.value && dp.openPath) await dp.openPath(String(action.value));
+            if (val) {
+              await resolveAndOpenApp(String(val));
+              return { pill: `${String(val)} gestartet` };
+            }
             break;
+          case 'window-action': {
+            const op = val && typeof val === 'object' ? String(val.op || 'focus').toLowerCase() : 'focus';
+            const appName = val && typeof val === 'object' ? String(val.app || '').toLowerCase() : String(val || '').toLowerCase();
+            if (appName && dp.getRunningApps) {
+              const apps = await dp.getRunningApps();
+              const match = (Array.isArray(apps) ? apps : []).find((a) =>
+                String(a.title || a.name || a.processName || '').toLowerCase().includes(appName)
+              );
+              if (match && match.hwnd) {
+                if (op === 'close' && dp.closeAppWindow) {
+                  await dp.closeAppWindow(match.hwnd);
+                  return { pill: `${match.name || appName} geschlossen` };
+                }
+                if (op === 'minimize' && dp.toggleAppWindow) {
+                  await dp.toggleAppWindow(match.hwnd);
+                  return { pill: `${match.name || appName} minimiert` };
+                }
+                if (dp.focusAppWindow) {
+                  await dp.focusAppWindow(match.hwnd);
+                  return { pill: `${match.name || appName} fokussiert` };
+                }
+              }
+            }
+            break;
+          }
         }
       } catch {}
+      return null;
+    }
+
+    async function executeAiActions(res, msgEl) {
+      const list = [];
+      if (res && Array.isArray(res.actions) && res.actions.length) {
+        list.push(...res.actions);
+      } else if (res && res.action) {
+        list.push(res.action);
+      }
+      if (!list.length) return '';
+
+      const pills = [];
+      const extraLines = [];
+      for (const act of list) {
+        const outcome = await executeSingleAction(act);
+        if (outcome && outcome.pill) pills.push(outcome.pill);
+        if (outcome && outcome.extraText) extraLines.push(outcome.extraText);
+      }
+      if (msgEl && pills.length) {
+        renderActionPills(msgEl, pills);
+      }
+      return extraLines.join('\n');
     }
 
     async function sendPrompt(rawText, forceVision = false) {
@@ -890,8 +1242,8 @@
       const useVis = forceVision || visionEnabled;
       const historySnapshot = chatHistory.slice(-MAX_HISTORY_TURNS);
       appendMsg('user', text, useVis ? 'Du · 👁️ mit Bildschirm' : 'Du');
-      const thinking = appendMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'Denkt nach…', 'DeskPulse KI');
-      if (liveCallActive) setCallVisual('thinking', useVis ? '👁️ Analysiere Bildschirm & überlege…' : '✨ Denkt nach…');
+      const thinking = appendMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'Denkt nach…', '✨ April');
+      if (liveCallActive) setCallVisual('thinking', useVis ? '👁️ Analysiere Bildschirm & überlege…' : '✨ April denkt nach…');
 
       let answer = 'Erledigt.';
       let succeeded = false;
@@ -901,16 +1253,22 @@
           history: historySnapshot
         });
         const modeTag = res && res.mode === 'online'
-          ? `KI (${res.provider}${res.usedVision ? ' · 👁️ Vision' : ''})`
-          : 'DeskPulse KI (Lokal)';
+          ? `✨ April (${res.provider}${res.usedVision ? ' · 👁️ Vision' : ''})`
+          : '✨ April (Lokal)';
         answer = (res && res.answer) ? res.answer : 'Erledigt.';
         thinking.querySelector('.msg-meta').textContent = modeTag;
-        thinking.lastChild.textContent = answer;
+        const bodyEl = thinking.querySelector('.msg-body');
+        if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
         succeeded = true;
-        if (res && res.action) executeAiAction(res.action);
+        const extraInfo = await executeAiActions(res, thinking);
+        if (extraInfo) {
+          answer = `${answer}\n${extraInfo}`;
+          if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
+        }
       } catch (e) {
         answer = 'Fehler: ' + (e && e.message ? e.message : 'Unbekannt');
-        thinking.lastChild.textContent = answer;
+        const bodyEl = thinking.querySelector('.msg-body');
+        if (bodyEl) bodyEl.textContent = answer;
       } finally {
         busy = false;
         btnSend.disabled = false;
@@ -992,24 +1350,28 @@
         return { hangup: true };
       }
 
-      const modeTag = `KI (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️ Vision' : ''} · 🎙️)`;
+      const modeTag = `✨ April (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️ Vision' : ''} · 🎙️)`;
       thinking.querySelector('.msg-meta').textContent = modeTag;
-      thinking.lastChild.textContent = answer;
+      const bodyEl = thinking.querySelector('.msg-body');
+      if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
       chatLog.scrollTop = chatLog.scrollHeight;
 
+      const extraInfo = await executeAiActions(res, thinking);
+      const finalSpoken = extraInfo ? `${answer}\n${extraInfo}` : answer;
+      if (extraInfo && bodyEl) bodyEl.innerHTML = formatMarkdown(finalSpoken);
+
       if (transcript) pushChatHistory('user', transcript);
-      pushChatHistory('assistant', answer);
-      if (res && res.action) executeAiAction(res.action);
+      pushChatHistory('assistant', finalSpoken);
 
       if (liveCallActive) {
-        setCallVisual('speaking', '🔊 KI spricht…');
-        await speakAsync(answer);
+        setCallVisual('speaking', '🔊 April spricht…');
+        await speakAsync(finalSpoken);
         // Short acoustic cooldown so speaker echo tail doesn't immediately re-trigger VAD
         if (liveCallActive) {
           await new Promise((r) => setTimeout(r, 260));
         }
       } else if (ttsEnabled) {
-        speakAsync(answer);
+        speakAsync(finalSpoken);
       }
       return { ok: true };
     }
@@ -1261,10 +1623,51 @@
       panel.classList.remove('is-open');
       panel.classList.add('is-closing');
     });
+    function handleWakeCommand(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      const cmd = typeof payload.command === 'string' ? payload.command.trim() : '';
+      if (payload.startCall) {
+        if (!liveCallActive) startLiveCall();
+        return;
+      }
+      if (cmd) {
+        sendPrompt(cmd, visionEnabled);
+        return;
+      }
+      if (payload.autoListen) {
+        if (!liveCallActive && !listening && !busy) {
+          btnMic.click();
+        }
+      }
+    }
+
+    // Subscribe to wake-word event `ai:wake-command` (from Tauri or DOM CustomEvent)
+    try {
+      const tauri = window.__TAURI__;
+      const curWin = tauri && tauri.window && typeof tauri.window.getCurrentWindow === 'function'
+        ? tauri.window.getCurrentWindow()
+        : null;
+      if (curWin && typeof curWin.listen === 'function') {
+        curWin.listen('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.payload : null)).catch(() => {});
+      } else if (tauri && tauri.event && typeof tauri.event.listen === 'function') {
+        tauri.event.listen('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.payload : null)).catch(() => {});
+      }
+    } catch {}
+    window.addEventListener('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.detail : null));
+
     loadAssistVoices().then(() => window.deskpulse.getState().then((st) => {
       applyTheme(st);
       playOpenAnimation();
       setTimeout(() => promptInput.focus(), 60);
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const cmd = params.get('command');
+        const autoListen = params.get('autoListen') === '1' || params.get('autoListen') === 'true';
+        const startCall = params.get('startCall') === '1' || params.get('startCall') === 'true';
+        if (cmd || autoListen || startCall) {
+          setTimeout(() => handleWakeCommand({ command: cmd || '', autoListen, startCall }), 200);
+        }
+      } catch {}
     }));
   </script>
 </body>
