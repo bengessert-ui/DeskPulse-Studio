@@ -508,6 +508,7 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
         }
 
         let _ = SendMessageW(lv, WM_SETREDRAW, WPARAM(1), LPARAM(0));
+        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(lv, None, true);
         let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
         let _ = CloseHandle(hproc);
         restored
@@ -516,6 +517,223 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
     {
         let _ = positions;
         0
+    }
+}
+
+/// Captures the real live `(name, x, y)` pixel coordinates of every icon on Explorer's Desktop `SysListView32`.
+pub fn capture_desktop_icon_positions() -> Vec<Value> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+        use windows::Win32::System::Memory::{
+            VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+        };
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+
+        let mut def_view = HWND::default();
+        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            if !progman.is_invalid() {
+                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+                    .unwrap_or_default();
+            }
+        }
+        if def_view.is_invalid() {
+            unsafe extern "system" fn find_dv(top: HWND, lparam: LPARAM) -> BOOL {
+                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
+                    if !dv.is_invalid() {
+                        *(lparam.0 as *mut HWND) = dv;
+                        return BOOL::from(false);
+                    }
+                }
+                BOOL::from(true)
+            }
+            let _ = EnumWindows(Some(find_dv), LPARAM(&mut def_view as *mut HWND as isize));
+        }
+        if def_view.is_invalid() {
+            return Vec::new();
+        }
+        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
+            .unwrap_or_default();
+        if lv.is_invalid() {
+            return Vec::new();
+        }
+
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(lv, Some(&mut pid));
+        if pid == 0 {
+            return Vec::new();
+        }
+        let Ok(hproc) = OpenProcess(
+            PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE,
+            false,
+            pid,
+        ) else {
+            return Vec::new();
+        };
+
+        const LVM_GETITEMCOUNT: u32 = 0x1004;
+        const LVM_GETITEMPOSITION: u32 = 0x1010;
+        const LVM_GETITEMTEXTW: u32 = 0x1073;
+        const LVIF_TEXT: u32 = 0x0001;
+
+        #[repr(C)]
+        struct LvItemW64 {
+            mask: u32,
+            i_item: i32,
+            i_sub_item: i32,
+            state: u32,
+            state_mask: u32,
+            _pad1: u32,
+            psz_text: u64,
+            cch_text_max: i32,
+            i_image: i32,
+            lparam: isize,
+            i_indent: i32,
+            i_group_id: i32,
+            c_columns: u32,
+            _pad2: u32,
+            pu_columns: u64,
+            pi_col_fmt: u64,
+            i_group: i32,
+            _pad3: u32,
+        }
+
+        let count = SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as i32;
+        if count <= 0 || count > 2000 {
+            let _ = CloseHandle(hproc);
+            return Vec::new();
+        }
+
+        let struct_size = std::mem::size_of::<LvItemW64>();
+        let text_bytes = 520usize;
+        let pt_bytes = std::mem::size_of::<POINT>();
+        let remote = VirtualAllocEx(
+            hproc,
+            None,
+            struct_size + text_bytes + pt_bytes,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_READWRITE,
+        );
+        if remote.is_null() {
+            let _ = CloseHandle(hproc);
+            return Vec::new();
+        }
+        let remote_text = (remote as usize + struct_size) as *mut c_void;
+        let remote_pt = (remote as usize + struct_size + text_bytes) as *mut c_void;
+
+        let mut out = Vec::with_capacity(count as usize);
+        let mut text_buf = [0u16; 260];
+
+        for idx in 0..count {
+            let item = LvItemW64 {
+                mask: LVIF_TEXT,
+                i_item: idx,
+                i_sub_item: 0,
+                state: 0,
+                state_mask: 0,
+                _pad1: 0,
+                psz_text: remote_text as u64,
+                cch_text_max: 256,
+                i_image: 0,
+                lparam: 0,
+                i_indent: 0,
+                i_group_id: 0,
+                c_columns: 0,
+                _pad2: 0,
+                pu_columns: 0,
+                pi_col_fmt: 0,
+                i_group: 0,
+                _pad3: 0,
+            };
+            let _ = WriteProcessMemory(
+                hproc,
+                remote,
+                &item as *const LvItemW64 as *const c_void,
+                struct_size,
+                None,
+            );
+            let len = SendMessageW(lv, LVM_GETITEMTEXTW, WPARAM(idx as usize), LPARAM(remote as isize)).0 as usize;
+            let got_pos = SendMessageW(lv, LVM_GETITEMPOSITION, WPARAM(idx as usize), LPARAM(remote_pt as isize)).0 != 0;
+            if len > 0 && len < 260 && got_pos {
+                text_buf.fill(0);
+                let mut pt = POINT::default();
+                let ok_txt = ReadProcessMemory(
+                    hproc,
+                    remote_text,
+                    text_buf.as_mut_ptr() as *mut c_void,
+                    (len + 1) * 2,
+                    None,
+                )
+                .is_ok();
+                let ok_pt = ReadProcessMemory(
+                    hproc,
+                    remote_pt,
+                    &mut pt as *mut POINT as *mut c_void,
+                    pt_bytes,
+                    None,
+                )
+                .is_ok();
+                if ok_txt && ok_pt {
+                    let name = String::from_utf16_lossy(&text_buf[..len]).trim().to_string();
+                    if !name.is_empty() {
+                        out.push(json!({ "name": name, "x": pt.x, "y": pt.y }));
+                    }
+                }
+            }
+        }
+
+        let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
+        let _ = CloseHandle(hproc);
+        out
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// Instant, 0-flicker visibility toggle for Windows Explorer's Desktop `SysListView32` (used by Clean Desktop mode).
+/// Never modifies file attributes or icon coordinates!
+pub fn set_desktop_icons_visible(visible: bool) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        let mut def_view = HWND::default();
+        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            if !progman.is_invalid() {
+                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+                    .unwrap_or_default();
+            }
+        }
+        if def_view.is_invalid() {
+            unsafe extern "system" fn find_dv(top: HWND, lparam: LPARAM) -> BOOL {
+                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
+                    if !dv.is_invalid() {
+                        *(lparam.0 as *mut HWND) = dv;
+                        return BOOL::from(false);
+                    }
+                }
+                BOOL::from(true)
+            }
+            let _ = EnumWindows(Some(find_dv), LPARAM(&mut def_view as *mut HWND as isize));
+        }
+        if def_view.is_invalid() {
+            return false;
+        }
+        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
+            .unwrap_or_default();
+        if lv.is_invalid() {
+            return false;
+        }
+        let _ = ShowWindow(lv, if visible { SW_SHOW } else { SW_HIDE });
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = visible;
+        false
     }
 }
 

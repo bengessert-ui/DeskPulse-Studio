@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.9";
+const APP_VERSION: &str = "3.0.10";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -941,7 +941,10 @@ fn sync_desktop_hidden_items(state: &AppState) {
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
     let visible = st["settings"]["fencesVisible"].as_bool().unwrap_or(true);
     let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
-    let hide_desktop = active && visible && !gaming;
+    // Keep fenced desktop items hidden even during Clean Mode (`visible == false`) so Clean NEVER dumps icons in a row!
+    let hide_desktop = active && !gaming;
+    // In Clean Mode (`active && !visible`), hide Explorer's Desktop ListView completely so desktop is 100% clean!
+    win32_shell::set_desktop_icons_visible(!active || visible || gaming);
 
     let mut desired_hidden = HashSet::new();
     if hide_desktop {
@@ -1015,6 +1018,7 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
             let _ = win.hide();
         }
         win32_shell::set_win_taskbar_visible(true);
+    win32_shell::set_desktop_icons_visible(true);
         return;
     }
 
@@ -1065,6 +1069,7 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
             win32_shell::set_win_taskbar_visible(false);
         } else {
             win32_shell::set_win_taskbar_visible(true);
+    win32_shell::set_desktop_icons_visible(true);
         }
         if replace_win && reserve_space {
             let mut guard_lock = state.appbar_guard.lock();
@@ -1959,6 +1964,7 @@ fn clean_shutdown(app: &AppHandle, state: &AppState) {
         guard.remove();
     }
     win32_shell::set_win_taskbar_visible(true);
+    win32_shell::set_desktop_icons_visible(true);
     for (label, win) in app.webview_windows() {
         if label.starts_with("wallpaper-") {
             if let Some(hwnd) = get_hwnd(&win) {
@@ -2997,7 +3003,7 @@ async fn dp_invoke(
 
         "backups:create" => {
             let name = arg(0).as_str().unwrap_or("Manuelles Backup").to_string();
-            let items = tokio::task::spawn_blocking(win32_shell::scan_desktop_items)
+            let items = tokio::task::spawn_blocking(win32_shell::capture_desktop_icon_positions)
                 .await
                 .unwrap_or_default();
             let res = st.store.create_backup(&name, Value::Array(items));
