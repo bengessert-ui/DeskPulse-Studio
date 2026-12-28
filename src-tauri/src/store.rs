@@ -2087,16 +2087,34 @@ impl AppStore {
                     dst.insert("deskPulseActive".to_string(), Value::Bool(true));
                 }
 
+                // Detect Original Windows Desktop Backup (pure pre-DeskPulse state: 0 fences AND 0 enabled widgets!)
+                let is_original_backup = id.to_lowercase().contains("original")
+                    || loaded["meta"]["isOriginal"].as_bool().unwrap_or(false)
+                    || loaded["meta"]["protected"].as_bool().unwrap_or(false)
+                    || (snap.get("fences").and_then(Value::as_array).map(|a| a.is_empty()).unwrap_or(false)
+                        && !snap.get("widgets").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false));
+
                 // Always restore fences array even when empty (e.g. Original Windows backup with fenceCount: 0)
                 if let Some(fences) = snap.get("fences").and_then(Value::as_array) {
                     guard["fences"] = Value::Array(fences.clone());
+                } else if is_original_backup {
+                    guard["fences"] = Value::Array(Vec::new());
                 }
                 if let Some(dock) = snap.get("dockItems").and_then(Value::as_array) {
                     if !dock.is_empty() {
                         guard["dockItems"] = Value::Array(dock.clone());
                     }
                 }
-                if let Some(widgets) = snap.get("widgets").and_then(Value::as_array) {
+                if is_original_backup {
+                    // Original Desktop Backup must have ALL widgets disabled (pure Windows desktop!)
+                    if let Some(arr) = guard["widgets"].as_array_mut() {
+                        for w in arr.iter_mut() {
+                            if let Some(obj) = w.as_object_mut() {
+                                obj.insert("enabled".to_string(), Value::Bool(false));
+                            }
+                        }
+                    }
+                } else if let Some(widgets) = snap.get("widgets").and_then(Value::as_array) {
                     if !widgets.is_empty() {
                         guard["widgets"] = Value::Array(widgets.clone());
                     }

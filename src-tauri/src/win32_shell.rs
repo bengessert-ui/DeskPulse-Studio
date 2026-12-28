@@ -284,6 +284,241 @@ pub fn get_monitors() -> Vec<MonitorInfo> {
 // ============================================================================
 
 /// Shows or hides the native Windows Taskbar (`Shell_TrayWnd` and secondary `Shell_SecondaryTrayWnd`).
+/// Toggles the real native Windows 11 Hidden Icons Tray Flyout (`TopLevelWindowForOverflowXamlIsland`).
+pub fn toggle_native_tray_overflow() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        let mut target = FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), PCWSTR::null())
+            .unwrap_or_default();
+        if target.is_invalid() {
+            target = FindWindowW(w!("NotifyIconOverflowWindow"), PCWSTR::null()).unwrap_or_default();
+        }
+        if target.is_invalid() {
+            return false;
+        }
+        if IsWindowVisible(target).as_bool() {
+            let _ = ShowWindow(target, SW_HIDE);
+            return true;
+        }
+        let mon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut r = RECT::default();
+        if GetMonitorInfoW(mon, &mut mi).as_bool() && GetWindowRect(target, &mut r).is_ok() {
+            let w = (r.right - r.left).max(200);
+            let h = (r.bottom - r.top).max(120);
+            let nx = (mi.rcMonitor.right - w - 96).max(mi.rcMonitor.left + 8);
+            let ny = (mi.rcMonitor.bottom - h - 60).max(mi.rcMonitor.top + 8);
+            let _ = SetWindowPos(
+                target,
+                HWND_TOPMOST,
+                nx,
+                ny,
+                0,
+                0,
+                SWP_NOSIZE | SWP_SHOWWINDOW,
+            );
+        } else {
+            let _ = ShowWindow(target, SW_SHOW);
+        }
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let _ = SetForegroundWindow(target);
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Restores saved Windows Desktop icon `(x, y)` positions directly on Explorer's `SysListView32`.
+/// Matches icon labels case-insensitively (ignoring `.lnk`/`.url`/`.exe` extensions).
+pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize {
+    if positions.is_empty() {
+        return 0;
+    }
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+        use windows::Win32::System::Memory::{
+            VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+        };
+        use windows::Win32::System::Threading::{
+            OpenProcess, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+
+        // Locate Explorer's desktop SysListView32
+        let mut def_view = HWND::default();
+        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            if !progman.is_invalid() {
+                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+                    .unwrap_or_default();
+            }
+        }
+        if def_view.is_invalid() {
+            unsafe extern "system" fn find_defview(top: HWND, lparam: LPARAM) -> BOOL {
+                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
+                    if !dv.is_invalid() {
+                        *(lparam.0 as *mut HWND) = dv;
+                        return BOOL::from(false);
+                    }
+                }
+                BOOL::from(true)
+            }
+            let _ = EnumWindows(Some(find_defview), LPARAM(&mut def_view as *mut HWND as isize));
+        }
+        if def_view.is_invalid() {
+            return 0;
+        }
+        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
+            .unwrap_or_default();
+        if lv.is_invalid() {
+            return 0;
+        }
+
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(lv, Some(&mut pid));
+        if pid == 0 {
+            return 0;
+        }
+
+        let Ok(hproc) = OpenProcess(
+            PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE,
+            false,
+            pid,
+        ) else {
+            return 0;
+        };
+
+        const LVM_GETITEMCOUNT: u32 = 0x1004;
+        const LVM_SETITEMPOSITION: u32 = 0x100F;
+        const LVM_GETITEMTEXTW: u32 = 0x1073;
+        const LVIF_TEXT: u32 = 0x0001;
+
+        #[repr(C)]
+        struct LvItemW64 {
+            mask: u32,
+            i_item: i32,
+            i_sub_item: i32,
+            state: u32,
+            state_mask: u32,
+            _pad1: u32,
+            psz_text: u64,
+            cch_text_max: i32,
+            i_image: i32,
+            lparam: isize,
+            i_indent: i32,
+            i_group_id: i32,
+            c_columns: u32,
+            _pad2: u32,
+            pu_columns: u64,
+            pi_col_fmt: u64,
+            i_group: i32,
+            _pad3: u32,
+        }
+
+        let count = SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as i32;
+        if count <= 0 || count > 2000 {
+            let _ = CloseHandle(hproc);
+            return 0;
+        }
+
+        let mut lookup: HashMap<String, (i32, i32)> = HashMap::new();
+        for (name, x, y) in positions {
+            let clean = name.trim().to_lowercase();
+            lookup.insert(clean.clone(), (*x, *y));
+            for ext in [".lnk", ".url", ".exe"] {
+                if let Some(stripped) = clean.strip_suffix(ext) {
+                    lookup.entry(stripped.to_string()).or_insert((*x, *y));
+                }
+            }
+        }
+
+        let struct_size = std::mem::size_of::<LvItemW64>();
+        let text_bytes = 520usize;
+        let remote = VirtualAllocEx(
+            hproc,
+            None,
+            struct_size + text_bytes,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_READWRITE,
+        );
+        if remote.is_null() {
+            let _ = CloseHandle(hproc);
+            return 0;
+        }
+        let remote_text = (remote as usize + struct_size) as *mut c_void;
+
+        const WM_SETREDRAW: u32 = 0x000B;
+        let _ = SendMessageW(lv, WM_SETREDRAW, WPARAM(0), LPARAM(0));
+        let mut restored = 0usize;
+        let mut text_buf = [0u16; 260];
+
+        for idx in 0..count {
+            let item = LvItemW64 {
+                mask: LVIF_TEXT,
+                i_item: idx,
+                i_sub_item: 0,
+                state: 0,
+                state_mask: 0,
+                _pad1: 0,
+                psz_text: remote_text as u64,
+                cch_text_max: 256,
+                i_image: 0,
+                lparam: 0,
+                i_indent: 0,
+                i_group_id: 0,
+                c_columns: 0,
+                _pad2: 0,
+                pu_columns: 0,
+                pi_col_fmt: 0,
+                i_group: 0,
+                _pad3: 0,
+            };
+            let _ = WriteProcessMemory(
+                hproc,
+                remote,
+                &item as *const LvItemW64 as *const c_void,
+                struct_size,
+                None,
+            );
+            let len = SendMessageW(lv, LVM_GETITEMTEXTW, WPARAM(idx as usize), LPARAM(remote as isize)).0 as usize;
+            if len > 0 && len < 260 {
+                text_buf.fill(0);
+                if ReadProcessMemory(
+                    hproc,
+                    remote_text,
+                    text_buf.as_mut_ptr() as *mut c_void,
+                    (len + 1) * 2,
+                    None,
+                )
+                .is_ok()
+                {
+                    let label = String::from_utf16_lossy(&text_buf[..len]).trim().to_lowercase();
+                    if let Some(&(x, y)) = lookup.get(&label) {
+                        let lp = ((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF);
+                        let _ = SendMessageW(lv, LVM_SETITEMPOSITION, WPARAM(idx as usize), LPARAM(lp as isize));
+                        restored += 1;
+                    }
+                }
+            }
+        }
+
+        let _ = SendMessageW(lv, WM_SETREDRAW, WPARAM(1), LPARAM(0));
+        let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
+        let _ = CloseHandle(hproc);
+        restored
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = positions;
+        0
+    }
+}
+
 pub fn set_win_taskbar_visible(visible: bool) -> bool {
     #[cfg(windows)]
     unsafe {
@@ -445,19 +680,17 @@ pub fn reserve_appbar(hwnd: isize, pos: &str, reserve_px: i32) -> Result<Value, 
         };
 
         SHAppBarMessage(ABM_QUERYPOS, &mut abd);
+        // Always pin directly to the physical monitor edge (never stack 48px above hidden Shell_TrayWnd)
+        abd.rc.left = mi.rcMonitor.left;
+        abd.rc.right = mi.rcMonitor.right;
         if is_top {
-            let desired_bottom = mi.rcMonitor.top + px;
-            if desired_bottom > abd.rc.top {
-                abd.rc.bottom = desired_bottom;
-                SHAppBarMessage(ABM_SETPOS, &mut abd);
-            }
+            abd.rc.top = mi.rcMonitor.top;
+            abd.rc.bottom = mi.rcMonitor.top + px;
         } else {
-            let desired_top = mi.rcMonitor.bottom - px;
-            if desired_top < abd.rc.bottom {
-                abd.rc.top = desired_top;
-                SHAppBarMessage(ABM_SETPOS, &mut abd);
-            }
+            abd.rc.bottom = mi.rcMonitor.bottom;
+            abd.rc.top = mi.rcMonitor.bottom - px;
         }
+        SHAppBarMessage(ABM_SETPOS, &mut abd);
 
         let mut after = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -1884,12 +2117,6 @@ pub fn set_path_hidden(path: &str, hidden: bool) -> bool {
                 None,
             );
         }
-        SHChangeNotify(
-            SHCNE_ASSOCCHANGED,
-            SHCNF_IDLIST | SHCNF_FLUSHNOWAIT,
-            None,
-            None,
-        );
         true
     }
     #[cfg(not(windows))]

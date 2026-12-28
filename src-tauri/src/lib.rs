@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.8";
+const APP_VERSION: &str = "3.0.9";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1076,9 +1076,35 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
         } else if let Some(mut g) = state.appbar_guard.lock().take() {
             g.remove();
         }
+        let _ = win.show();
         win32_shell::set_window_bounds_physical(hwnd, mon.x, y, mon.width, reserve_px, true);
+
+        // Guard against delayed Explorer ABN_POSCHANGED shifting the dock upward after toggling on/off
+        let app_repin = app.clone();
+        let (mx, my, mw, mh) = (mon.x, y, mon.width, reserve_px);
+        std::thread::spawn(move || {
+            for delay in [160u64, 420] {
+                std::thread::sleep(Duration::from_millis(delay));
+                if let Some(st_ref) = app_repin.try_state::<Arc<AppState>>() {
+                    let cur = st_ref.store.get_state();
+                    let still_active = cur["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
+                    let still_dock = cur["settings"]["dockEnabled"].as_bool().unwrap_or(true);
+                    let hide_fs = cur["settings"]["hideDockInFullscreen"].as_bool().unwrap_or(true);
+                    let fs = st_ref.fullscreen_active.load(Ordering::Relaxed);
+                    if !still_active || !still_dock || (fs && hide_fs) {
+                        break;
+                    }
+                }
+                if let Some(w) = app_repin.get_webview_window("dock") {
+                    if let Some(h) = get_hwnd(&w) {
+                        win32_shell::set_window_bounds_physical(h, mx, my, mw, mh, true);
+                    }
+                }
+            }
+        });
+    } else {
+        let _ = win.show();
     }
-    let _ = win.show();
 }
 
 /// Finds the monitor closest to `(x + w/2, y + h/2)` and clamps `(x, y)` ONLY so the window
@@ -1833,18 +1859,106 @@ fn open_studio_window(app: &AppHandle, tab: Option<&str>) {
     }
 }
 
+fn extract_icon_positions(val: &Value) -> Vec<(String, i32, i32)> {
+    let mut out = Vec::new();
+    let arr = val
+        .as_array()
+        .or_else(|| val.get("icons").and_then(Value::as_array));
+    if let Some(items) = arr {
+        for it in items {
+            if let (Some(name), Some(x), Some(y)) = (
+                it.get("name").and_then(Value::as_str),
+                it.get("x").and_then(Value::as_i64),
+                it.get("y").and_then(Value::as_i64),
+            ) {
+                if !name.trim().is_empty() {
+                    out.push((name.to_string(), x as i32, y as i32));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn load_original_icon_positions(store: &store::AppStore) -> Vec<(String, i32, i32)> {
+    let st = store.get_state();
+    let orig_id = st["settings"]["originalWindowsBackupId"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    if !orig_id.is_empty() {
+        if let Ok(bundle) = store.load_backup(&orig_id) {
+            let pos = extract_icon_positions(&bundle["iconPositions"]);
+            if !pos.is_empty() {
+                return pos;
+            }
+        }
+    }
+    for meta in store.list_backups() {
+        let is_orig = meta["isOriginal"].as_bool().unwrap_or(false)
+            || meta["id"].as_str().unwrap_or("").to_lowercase().contains("original")
+            || meta["fenceCount"].as_u64() == Some(0);
+        if is_orig {
+            if let Some(id) = meta["id"].as_str() {
+                if let Ok(bundle) = store.load_backup(id) {
+                    let pos = extract_icon_positions(&bundle["iconPositions"]);
+                    if !pos.is_empty() {
+                        return pos;
+                    }
+                }
+            }
+        }
+    }
+    let fallback = store.backups_dir().join("desktop-layout-backup.json");
+    if let Ok(raw) = std::fs::read_to_string(&fallback) {
+        let clean = raw.trim_start_matches('\u{feff}');
+        if let Ok(val) = serde_json::from_str::<Value>(clean) {
+            let pos = extract_icon_positions(&val);
+            if !pos.is_empty() {
+                return pos;
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn unhide_all_fenced_desktop_items(state: &AppState) {
+    let mut all_paths: HashSet<String> = state.hidden_paths.lock().drain().collect();
+    let st = state.store.get_state();
+    if let Some(fences) = st["fences"].as_array() {
+        for f in fences {
+            let is_portal = f
+                .get("portalPath")
+                .and_then(Value::as_str)
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            if is_portal {
+                continue;
+            }
+            if let Some(items) = f["items"].as_array() {
+                for it in items {
+                    if let Some(p) = it.get("path").and_then(Value::as_str) {
+                        if !p.trim().is_empty() {
+                            all_paths.insert(p.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for p in all_paths {
+        win32_shell::set_path_hidden(&p, false);
+    }
+}
+
 fn clean_shutdown(app: &AppHandle, state: &AppState) {
     state.quitting.store(true, Ordering::SeqCst);
-    // Flush latest state atomically before tearing down windows
     let _ = state.store.save();
-    // Stop WASAPI FFT loop
     *state.audio_fft.lock() = None;
-    // Remove AppBar and restore native Windows Taskbar
     if let Some(mut guard) = state.appbar_guard.lock().take() {
         guard.remove();
     }
     win32_shell::set_win_taskbar_visible(true);
-    // Unpin wallpaper windows
     for (label, win) in app.webview_windows() {
         if label.starts_with("wallpaper-") {
             if let Some(hwnd) = get_hwnd(&win) {
@@ -1852,10 +1966,11 @@ fn clean_shutdown(app: &AppHandle, state: &AppState) {
             }
         }
     }
-    // Unhide all desktop items hidden by fences on exit
-    let hidden: Vec<String> = state.hidden_paths.lock().drain().collect();
-    for p in hidden {
-        win32_shell::set_path_hidden(&p, false);
+    unhide_all_fenced_desktop_items(state);
+    let orig_positions = load_original_icon_positions(&state.store);
+    if !orig_positions.is_empty() {
+        std::thread::sleep(Duration::from_millis(220));
+        let _ = win32_shell::restore_desktop_icon_positions(&orig_positions);
     }
     app.exit(0);
 }
@@ -2034,6 +2149,16 @@ async fn dp_invoke(
             }
             sync_all_windows(&app, &st);
             sync_win_anim_config(&st);
+            if patch.get("deskPulseActive").and_then(Value::as_bool) == Some(false) {
+                unhide_all_fenced_desktop_items(&st);
+                let orig_pos = load_original_icon_positions(&st.store);
+                if !orig_pos.is_empty() {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(280));
+                        let _ = win32_shell::restore_desktop_icon_positions(&orig_pos);
+                    });
+                }
+            }
             st.broadcast_state();
             if patch.get("animationStyle").is_some() || patch.get("animWindowOpen").is_some() {
                 let app_c = app.clone();
@@ -2660,6 +2785,9 @@ async fn dp_invoke(
         }
 
         "tray-overflow:toggle" => {
+            if win32_shell::toggle_native_tray_overflow() {
+                return Ok(json!({ "open": true, "native": true }));
+            }
             let anchor_x = arg(0).as_f64();
             let (def_x, y) = popup_dock_coords(&st, 280.0, 260.0, "right");
             let x = anchor_x.map(|ax| (ax - 140.0).max(12.0)).unwrap_or(def_x);
@@ -2880,9 +3008,25 @@ async fn dp_invoke(
         "backups:restore" => {
             let id = arg(0).as_str().unwrap_or("").to_string();
             let res = st.store.restore_backup(&id);
+            sync_desktop_hidden_items(&st);
             sync_all_windows(&app, &st);
             sync_win_anim_config(&st);
             st.broadcast_state();
+            if let Ok(ref bundle) = res {
+                let mut pos = extract_icon_positions(&bundle["iconPositions"]);
+                let is_orig = id.to_lowercase().contains("original")
+                    || bundle["meta"]["isOriginal"].as_bool().unwrap_or(false)
+                    || bundle["meta"]["fenceCount"].as_u64() == Some(0);
+                if pos.is_empty() && is_orig {
+                    pos = load_original_icon_positions(&st.store);
+                }
+                if !pos.is_empty() {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(280));
+                        let _ = win32_shell::restore_desktop_icon_positions(&pos);
+                    });
+                }
+            }
             res
         }
 

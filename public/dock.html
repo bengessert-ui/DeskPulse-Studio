@@ -1119,6 +1119,11 @@
       }
     }
 
+    // Stable insertion order for unpinned open apps (NEVER jumps on focus change; supports manual drag reorder!)
+    const unpinnedOrder = new Map();
+    let nextUnpinnedSeq = 1;
+    let draggedUnpinnedKey = null;
+
     // In-place DOM reconciliation: NEVER wipes appsScroll mid-click or mid-hover!
     function renderApps() {
       if (!latestState) return;
@@ -1148,10 +1153,15 @@
         desiredNodes.push(btn);
       }
 
-      // 2. Unpinned running apps
+      // 2. Unpinned running apps — strictly in stable open order (or manual user drag order!)
+      const activeUnpinnedKeys = new Set();
       const unpinnedGroups = [];
       for (const [key, wins] of windowsByAppKey.entries()) {
         if (!key.startsWith('run:') || !wins.length) continue;
+        activeUnpinnedKeys.add(key);
+        if (!unpinnedOrder.has(key)) {
+          unpinnedOrder.set(key, nextUnpinnedSeq++);
+        }
         const first = wins[0];
         unpinnedGroups.push({
           appKey: key,
@@ -1162,6 +1172,10 @@
           wins
         });
       }
+      for (const oldKey of Array.from(unpinnedOrder.keys())) {
+        if (!activeUnpinnedKeys.has(oldKey)) unpinnedOrder.delete(oldKey);
+      }
+      unpinnedGroups.sort((a, b) => (unpinnedOrder.get(a.appKey) || 0) - (unpinnedOrder.get(b.appKey) || 0));
 
       let sep = appsScroll.querySelector('.tb-sep');
       if (unpinnedGroups.length > 0) {
@@ -1174,6 +1188,38 @@
         for (const group of unpinnedGroups) {
           let btn = existingByKey.get(group.appKey);
           if (!btn) btn = createAppButton(group);
+          if (!btn.dataset.reorderWired) {
+            btn.dataset.reorderWired = '1';
+            btn.draggable = true;
+            btn.addEventListener('dragstart', (ev) => {
+              draggedUnpinnedKey = group.appKey;
+              try { ev.dataTransfer.effectAllowed = 'move'; } catch (_) {}
+            });
+            btn.addEventListener('dragover', (ev) => {
+              if (draggedUnpinnedKey && draggedUnpinnedKey !== group.appKey) {
+                ev.preventDefault();
+              }
+            });
+            btn.addEventListener('drop', (ev) => {
+              if (!draggedUnpinnedKey || draggedUnpinnedKey === group.appKey) return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              const ordered = Array.from(unpinnedOrder.entries())
+                .sort((a, b) => a[1] - b[1])
+                .map(([k]) => k);
+              const fromIdx = ordered.indexOf(draggedUnpinnedKey);
+              const toIdx = ordered.indexOf(group.appKey);
+              if (fromIdx >= 0 && toIdx >= 0) {
+                ordered.splice(fromIdx, 1);
+                ordered.splice(toIdx, 0, draggedUnpinnedKey);
+                ordered.forEach((k, idx) => unpinnedOrder.set(k, idx + 1));
+                nextUnpinnedSeq = ordered.length + 1;
+                renderApps();
+              }
+              draggedUnpinnedKey = null;
+            });
+            btn.addEventListener('dragend', () => { draggedUnpinnedKey = null; });
+          }
           syncAppButton(btn, group, group.wins);
           desiredNodes.push(btn);
         }

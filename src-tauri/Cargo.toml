@@ -1,6 +1,6 @@
 [package]
 name = "deskpulse-studio"
-version = "3.0.8"
+version = "3.0.9"
 description = "DeskPulse Studio v3.0 — Ultra-Fast Native Rust & Tauri v2 Windows 11 Desktop Suite"
 authors = ["bengessert-ui"]
 edition = "2021"
@@ -49,6 +49,8 @@ windows = { version = "0.58", features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Threading",
   "Win32_System_ProcessStatus",
+  "Win32_System_Memory",
+  "Win32_System_Diagnostics_Debug",
   "Win32_System_LibraryLoader",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
