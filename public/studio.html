@@ -1423,17 +1423,29 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.0.5 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.0.6 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.0.5</span>
-                  <strong>„Hey April“ KI-Assistent &amp; einheitliches KI-Widget, stabile Multi-Monitor-Wallpaper, Kachel-Persistenz &amp; 0-Flicker-Animationen</strong>
+                  <span class="changelog-ver-badge emerald">v3.0.6</span>
+                  <strong>Pixelgenaue Multi-Monitor-Wallpaper (0 px Rand-Überstand zwischen Monitoren)</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🖥️ 0-px Naht-Fix für Multi-Monitor-Wallpaper:</strong> Der 2-px-Overscan-Überstand aus <code>pin_wallpaper_window</code> wurde auf exakt <code>0 px</code> (physische Monitorgrenzen) korrigiert — damit blitzt kein Streifen des Nachbar-Wallpapers mehr am linken oder rechten Bildschirmrand durch.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.0.5</span>
+                  <strong>„Hey April“ KI-Assistent &amp; einheitliches KI-Widget, stabile Multi-Monitor-Wallpaper, Kachel-Persistenz &amp; 0-Flicker-Animationen</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>✨ „Hey April“ (KI-Assistent &amp; einheitliches KI-Widget):</strong> Deine DeskPulse-KI heißt jetzt <strong>April</strong> und öffnet sich freihändig per Sprachbefehl („Hey April“ / „Hallo April“, im Studio anpassbar &amp; abschaltbar). Smartere Gemini-2.5-Flash- &amp; Offline-Engine mit 15+ echten PC-Aktionen sowie komplett vereinheitlichtem KI-Widget (Spracheingabe, Live-Call, Screen-Vision, Neural-TTS &amp; Quick-Actions).</li>

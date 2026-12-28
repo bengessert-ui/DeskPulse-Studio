@@ -627,11 +627,11 @@ pub fn pin_wallpaper_window(hwnd: isize, center_x: i32, center_y: i32) -> Result
         let mut pt = POINT { x: mon_x, y: mon_y };
         let _ = ScreenToClient(target_parent, &mut pt);
 
-        // 2px overscan bleed on all 4 edges guarantees 0px of native wallpaper peeks out
-        let bleed_x = pt.x - 2;
-        let bleed_y = pt.y - 2;
-        let bleed_w = mon_w + 4;
-        let bleed_h = mon_h + 4;
+        // Exact physical monitor pixels (0px overscan so adjacent monitors NEVER bleed 2px across seams)
+        let bleed_x = pt.x;
+        let bleed_y = pt.y;
+        let bleed_w = mon_w;
+        let bleed_h = mon_h;
 
         let ok = SetWindowPos(
             h,
