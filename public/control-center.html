@@ -20,15 +20,24 @@
     .cc-panel {
       width: 100%;
       height: 100%;
-      border-radius: calc(var(--dp-radius) + 4px);
-      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity) + 0.22)));
-      border: 1px solid var(--dp-border);
-      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      border-radius: 18px;
+      background: linear-gradient(180deg,
+        rgba(var(--dp-surface-rgb), calc(min(0.92, var(--dp-opacity) + 0.14))) 0%,
+        rgba(var(--dp-surface-rgb), calc(min(0.96, var(--dp-opacity) + 0.2))) 100%);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 18px 48px rgba(0, 0, 0, 0.48), var(--dp-glow);
       padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
       overflow-y: auto;
+    }
+
+    :root[data-theme-mode="light"] .cc-panel {
+      border-color: rgba(15, 23, 42, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 18px 44px rgba(15, 23, 42, 0.18);
     }
 
     .cc-header {
@@ -83,39 +92,125 @@
       background: var(--dp-tint-hover);
     }
 
-    .toggle-grid {
+    .hero-toggle-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 7px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
     }
 
-    .toggle-tile {
-      padding: 8px 9px;
-      border-radius: 12px;
-      border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1);
+    .hero-toggle {
+      padding: 11px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.035));
       color: var(--dp-text);
       cursor: pointer;
       text-align: left;
       display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: transform 0.16s var(--dp-ease), background 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+    }
+
+    .hero-toggle:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in srgb, var(--dp-accent) 55%, rgba(255, 255, 255, 0.2));
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.06));
+    }
+
+    .hero-toggle-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      flex-shrink: 0;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .hero-toggle-meta {
+      min-width: 0;
+      display: flex;
       flex-direction: column;
+      gap: 1px;
+    }
+
+    .hero-toggle strong {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .hero-toggle span {
+      font-size: 10px;
+      color: var(--dp-muted);
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hero-toggle.active {
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 48%, var(--dp-accent) 100%);
+      border-color: rgba(255, 255, 255, 0.34);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36),
+                  0 8px 22px color-mix(in srgb, var(--dp-accent) 40%, rgba(99, 102, 241, 0.32));
+    }
+
+    .hero-toggle.active .hero-toggle-ico {
+      background: rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .hero-toggle.active span {
+      color: rgba(255, 255, 255, 0.86);
+    }
+
+    .hero-toggle.active.gaming-tone {
+      background: linear-gradient(135deg, #059669 0%, #10b981 55%, #06b6d4 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 8px 22px rgba(16, 185, 129, 0.38);
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .toggle-tile {
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      cursor: pointer;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       gap: 4px;
       transition: all 0.15s ease;
     }
 
     .toggle-tile:hover {
       background: var(--dp-tint-hover);
+      border-color: color-mix(in srgb, var(--dp-accent) 55%, transparent);
       transform: translateY(-1px);
     }
 
     .toggle-tile.active {
-      background: color-mix(in srgb, var(--dp-accent) 22%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 24%, transparent);
       border-color: var(--dp-accent);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--dp-accent) 26%, transparent);
     }
 
     .toggle-tile svg {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       stroke: currentColor;
       fill: none;
       stroke-width: 2;
@@ -128,25 +223,32 @@
     }
 
     .toggle-tile strong {
-      font-size: 11.5px;
+      font-size: 10.5px;
       font-weight: 700;
       line-height: 1.15;
     }
 
     .toggle-tile span {
-      font-size: 10px;
+      font-size: 9px;
       color: var(--dp-muted);
-      line-height: 1.15;
+      line-height: 1.1;
     }
 
     .cc-card {
-      padding: 10px 11px;
-      border-radius: 12px;
-      background: var(--dp-tint-1);
-      border: 1px solid var(--dp-border);
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.028));
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
+    }
+
+    :root[data-theme-mode="light"] .cc-card,
+    :root[data-theme-mode="light"] .hero-toggle {
+      border-color: rgba(15, 23, 42, 0.1);
+      background: rgba(255, 255, 255, 0.56);
     }
 
     .cc-card-head {
@@ -221,8 +323,30 @@
 
     .slider-row input[type="range"] {
       flex: 1;
-      accent-color: var(--dp-accent);
+      -webkit-appearance: none;
+      appearance: none;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--dp-accent) 0%, #8b5cf6 var(--range-pct, 50%), rgba(255, 255, 255, 0.14) var(--range-pct, 50%), rgba(255, 255, 255, 0.14) 100%);
+      outline: none;
       cursor: pointer;
+    }
+
+    .slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--dp-accent);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 8px color-mix(in srgb, var(--dp-accent) 45%, transparent);
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .slider-row input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
     }
 
     .slider-val {
@@ -605,7 +729,24 @@
 
     .app-mixer-ctrl input[type="range"] {
       flex: 1;
-      accent-color: var(--dp-accent);
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--app-accent, var(--dp-accent)) 0%, var(--app-accent, var(--dp-accent)) var(--range-pct, 100%), rgba(255, 255, 255, 0.14) var(--range-pct, 100%), rgba(255, 255, 255, 0.14) 100%);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .app-mixer-ctrl input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--app-accent, var(--dp-accent));
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
       cursor: pointer;
     }
 
@@ -651,52 +792,64 @@
       </div>
     </div>
 
-    <div class="toggle-grid">
-      <button class="toggle-tile" id="tileClean">
-        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        <strong>Master Clean</strong>
-        <span id="tileCleanSub">Desktop sichtbar</span>
+    <div class="hero-toggle-grid">
+      <button class="hero-toggle gaming-tone" id="tileGaming" type="button">
+        <span class="hero-toggle-ico">🎮</span>
+        <div class="hero-toggle-meta">
+          <strong>Gaming</strong>
+          <span id="tileGamingSub">Aus</span>
+        </div>
+        <span id="tileGamingPill" class="gaming-pill" style="margin-left:auto;">ON</span>
       </button>
 
+      <button class="hero-toggle" id="tileClean" type="button">
+        <span class="hero-toggle-ico">✨</span>
+        <div class="hero-toggle-meta">
+          <strong>Clean</strong>
+          <span id="tileCleanSub">Desktop sichtbar</span>
+        </div>
+      </button>
+
+      <button class="hero-toggle" id="tileLiveWp" type="button">
+        <span class="hero-toggle-ico">🌌</span>
+        <div class="hero-toggle-meta">
+          <strong>Live-WP</strong>
+          <span id="tileLiveWpSub">Aus</span>
+        </div>
+      </button>
+
+      <button class="hero-toggle" id="tileVisualizer" type="button">
+        <span class="hero-toggle-ico">🎵</span>
+        <div class="hero-toggle-meta">
+          <strong>Visualizer</strong>
+          <span id="tileVisualizerSub">Aus</span>
+        </div>
+      </button>
+    </div>
+
+    <div class="toggle-grid">
       <button class="toggle-tile" id="tileLock">
         <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-        <strong>Kacheln sperren</strong>
-        <span id="tileLockSub">Frei beweglich</span>
+        <strong>Sperren</strong>
+        <span id="tileLockSub">Frei</span>
       </button>
 
       <button class="toggle-tile" id="tileNewFence">
         <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        <strong>+ Neue Kachel</strong>
-        <span>Auf Desktop</span>
+        <strong>+ Kachel</strong>
+        <span>Desktop</span>
       </button>
 
       <button class="toggle-tile" id="tileTaskbar">
         <svg viewBox="0 0 24 24"><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 11h10"/></svg>
-        <strong>Win-Leiste</strong>
+        <strong>Leiste</strong>
         <span id="tileTaskbarSub">Ersetzt</span>
       </button>
 
       <button class="toggle-tile" data-sys="night-light">
         <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
-        <strong>Nachtmodus</strong>
+        <strong>Nacht</strong>
         <span>Blaufilter</span>
-      </button>
-
-      <button class="toggle-tile" data-sys="focus-settings">
-        <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <strong>Fokus</strong>
-        <span>Nicht stören</span>
-      </button>
-
-      <button class="toggle-tile" id="tileGaming" style="grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 12px;">
-        <div style="display:flex; align-items:center; gap:9px; text-align:left;">
-          <span style="font-size:16px;">🎮</span>
-          <div>
-            <strong>Gaming-Modus</strong><br />
-            <span id="tileGamingSub">Aus · Kacheln & Widgets aktiv</span>
-          </div>
-        </div>
-        <span id="tileGamingPill" class="gaming-pill">AKTIV</span>
       </button>
     </div>
 
@@ -832,6 +985,31 @@
     const tileGaming = document.getElementById('tileGaming');
     const tileGamingSub = document.getElementById('tileGamingSub');
     const tileGamingPill = document.getElementById('tileGamingPill');
+    const tileLiveWp = document.getElementById('tileLiveWp');
+    const tileLiveWpSub = document.getElementById('tileLiveWpSub');
+    const tileVisualizer = document.getElementById('tileVisualizer');
+    const tileVisualizerSub = document.getElementById('tileVisualizerSub');
+
+    function setRangeFill(el, value, min = 0, max = 100) {
+      if (!el) return;
+      const pct = Math.max(0, Math.min(100, ((Number(value) - min) / (max - min)) * 100));
+      el.style.setProperty('--range-pct', `${pct}%`);
+    }
+
+    function pickAppAccentColor(name) {
+      const n = String(name || '').toLowerCase();
+      if (n.includes('spotify')) return '#1db954';
+      if (n.includes('discord')) return '#5865f2';
+      if (n.includes('opera') || n.includes('youtube') || n.includes('netflix')) return '#f43f5e';
+      if (n.includes('chrome') || n.includes('edge') || n.includes('browser') || n.includes('firefox')) return '#38bdf8';
+      if (n.includes('steam') || n.includes('game')) return '#60a5fa';
+      if (n.includes('vlc') || n.includes('media')) return '#f97316';
+      if (n.includes('obs')) return '#a855f7';
+      const palette = ['#38bdf8', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#6366f1'];
+      let h = 0;
+      for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
+      return palette[h % palette.length];
+    }
     const themeChips = document.getElementById('themeChips');
     const btnCcMute = document.getElementById('btnCcMute');
     const btnCcMediaMute = document.getElementById('btnCcMediaMute');
@@ -913,6 +1091,7 @@
       if (!isDraggingVolume) {
         volSlider.value = v;
         volVal.textContent = `${v}%`;
+        setRangeFill(volSlider, v, 0, 100);
       }
       btnCcMute.classList.toggle('is-muted', !!muted);
       btnCcMute.innerHTML = (muted || v === 0) ? SVG_VOL_MUTE : (v < 50 ? SVG_VOL_LOW : SVG_VOL_HIGH);
@@ -927,18 +1106,26 @@
       const s = state.settings;
 
       tileClean.classList.toggle('active', !s.fencesVisible);
-      tileCleanSub.textContent = s.fencesVisible ? 'Desktop sichtbar' : 'Alles ausgeblendet';
+      tileCleanSub.textContent = s.fencesVisible ? 'Sichtbar' : 'Versteckt';
 
       tileLock.classList.toggle('active', !!s.fencesLocked);
-      tileLockSub.textContent = s.fencesLocked ? 'Position fixiert' : 'Frei beweglich';
+      tileLockSub.textContent = s.fencesLocked ? 'Fixiert' : 'Frei';
 
       tileTaskbar.classList.toggle('active', !!s.replaceWindowsTaskbar);
-      tileTaskbarSub.textContent = s.replaceWindowsTaskbar ? 'Ersetzt' : 'Win aktiv';
+      tileTaskbarSub.textContent = s.replaceWindowsTaskbar ? 'Ersetzt' : 'Win';
 
       const gm = !!s.gamingMode;
       if (tileGaming) tileGaming.classList.toggle('active', gm);
-      if (tileGamingSub) tileGamingSub.textContent = gm ? 'Aktiv · Zero-Overlay & Vollbild-Auto-Hide' : 'Aus · Kacheln & Widgets aktiv';
+      if (tileGamingSub) tileGamingSub.textContent = gm ? 'Zero-Overlay aktiv' : 'Aus';
       if (tileGamingPill) tileGamingPill.style.display = gm ? 'inline-block' : 'none';
+
+      const wpOn = !!s.liveWallpaperEnabled;
+      if (tileLiveWp) tileLiveWp.classList.toggle('active', wpOn);
+      if (tileLiveWpSub) tileLiveWpSub.textContent = wpOn ? 'Aktiv' : 'Aus';
+
+      const vizOn = s.audioVisualizerEnabled !== undefined ? !!s.audioVisualizerEnabled : !!s.liveWallpaperAudioReactive;
+      if (tileVisualizer) tileVisualizer.classList.toggle('active', vizOn);
+      if (tileVisualizerSub) tileVisualizerSub.textContent = vizOn ? 'Aktiv' : 'Aus';
 
       const showDevSwitcher = s.audioDeviceSwitcherEnabled !== false;
       const showAppMixer = s.perAppMixerEnabled !== false;
@@ -958,6 +1145,7 @@
         const opPct = Math.round((s.opacity ?? 0.72) * 100);
         ccOpSlider.value = opPct;
         ccOpVal.textContent = `${opPct}%`;
+        setRangeFill(ccOpSlider, opPct, 35, 98);
       }
 
       const ids = Object.keys(state.themes).join(',');
@@ -1012,6 +1200,7 @@
           brightRow.style.display = 'flex';
           brightSlider.value = val;
           brightVal.textContent = `${Math.round(val)}%`;
+          setRangeFill(brightSlider, val, 5, 100);
         } else {
           brightRow.style.display = 'none';
         }
@@ -1033,6 +1222,7 @@
     volSlider.oninput = () => {
       const v = Number(volSlider.value);
       volVal.textContent = `${v}%`;
+      setRangeFill(volSlider, v, 0, 100);
       btnCcMute.classList.toggle('is-muted', v === 0);
       btnCcMute.innerHTML = v === 0 ? SVG_VOL_MUTE : (v < 50 ? SVG_VOL_LOW : SVG_VOL_HIGH);
       if (volTimer) clearTimeout(volTimer);
@@ -1041,6 +1231,7 @@
 
     brightSlider.oninput = () => {
       brightVal.textContent = `${brightSlider.value}%`;
+      setRangeFill(brightSlider, brightSlider.value, 5, 100);
       if (brightTimer) clearTimeout(brightTimer);
       brightTimer = setTimeout(() => window.deskpulse.setBrightness(Number(brightSlider.value)), 90);
     };
@@ -1048,6 +1239,7 @@
     ccOpSlider.addEventListener('pointerdown', () => { isDraggingOpacity = true; });
     ccOpSlider.oninput = () => {
       ccOpVal.textContent = `${ccOpSlider.value}%`;
+      setRangeFill(ccOpSlider, ccOpSlider.value, 35, 98);
       document.documentElement.style.setProperty('--dp-opacity', Number(ccOpSlider.value) / 100);
       if (opTimer) clearTimeout(opTimer);
       opTimer = setTimeout(() => {
@@ -1080,6 +1272,21 @@
       tileGaming.onclick = () => {
         if (!latestState) return;
         window.deskpulse.updateSettings({ gamingMode: !latestState.settings.gamingMode });
+      };
+    }
+    if (tileLiveWp) {
+      tileLiveWp.onclick = () => {
+        if (!latestState) return;
+        window.deskpulse.updateSettings({ liveWallpaperEnabled: !latestState.settings.liveWallpaperEnabled });
+      };
+    }
+    if (tileVisualizer) {
+      tileVisualizer.onclick = () => {
+        if (!latestState) return;
+        const cur = latestState.settings.audioVisualizerEnabled !== undefined
+          ? !!latestState.settings.audioVisualizerEnabled
+          : !!latestState.settings.liveWallpaperAudioReactive;
+        window.deskpulse.updateSettings({ audioVisualizerEnabled: !cur });
       };
     }
 
@@ -1245,6 +1452,8 @@
             slider.min = '0';
             slider.max = '100';
             slider.value = String(curVol);
+            slider.style.setProperty('--app-accent', pickAppAccentColor(displayName));
+            setRangeFill(slider, curVol, 0, 100);
 
             muteBtn.onclick = async () => {
               const nextMuted = !s.muted;
@@ -1261,6 +1470,7 @@
             slider.oninput = () => {
               const val = Math.max(0, Math.min(100, Number(slider.value) || 0));
               s.volume = val;
+              setRangeFill(slider, val, 0, 100);
               if (!s.muted) pctEl.textContent = `${val}%`;
               const prevTimer = appVolTimers.get(s.pid);
               if (prevTimer) clearTimeout(prevTimer);

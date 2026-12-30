@@ -2384,6 +2384,15 @@ function saveAiWakeWord() {
   showToast(`Wake-Word gespeichert: „Hey ${name}“`);
 }
 document.getElementById('btnAiSaveWakeWord')?.addEventListener('click', saveAiWakeWord);
+document.getElementById('btnAiTestWakePopup')?.addEventListener('click', () => {
+  window.deskpulse.showAprilWake?.({
+    text: '„Hey April, ich höre zu…“',
+    sub: 'Test-Vorschau · Sprich einfach los',
+    mode: 'listening',
+    autoHideMs: 3600
+  });
+  showToast('✨ Wake-Popup Vorschau gestartet');
+});
 document.getElementById('inpAiWakeWord')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') saveAiWakeWord();
 });

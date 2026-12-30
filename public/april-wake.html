@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="de" data-theme-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="tauri-bridge.js"></script>
+  <title>Hey April · Wake Pill</title>
+  <link rel="stylesheet" href="theme.css" />
+  <style>
+    :root {
+      --wake-state-color: var(--dp-accent, #38bdf8);
+      --wake-state-secondary: #a855f7;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      margin: 0;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    .wake-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .wake-pill {
+      position: relative;
+      width: 100%;
+      height: 68px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 0 13px 0 12px;
+      pointer-events: auto;
+      background:
+        linear-gradient(
+          135deg,
+          rgba(var(--dp-surface-rgb, 15, 23, 42), 0.80) 0%,
+          rgba(var(--dp-header-rgb, 30, 41, 59), 0.72) 100%
+        );
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid color-mix(in srgb, var(--wake-state-color) 42%, var(--dp-border, rgba(255, 255, 255, 0.14)));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+        0 14px 36px rgba(0, 0, 0, 0.42),
+        0 0 24px color-mix(in srgb, var(--wake-state-color) 24%, transparent),
+        0 0 42px color-mix(in srgb, var(--wake-state-secondary) 12%, transparent);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(18px) scale(0.95);
+      transform-origin: center bottom;
+      transition:
+        opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.38s cubic-bezier(0.19, 1.32, 0.36, 1),
+        border-color 0.25s ease,
+        box-shadow 0.25s ease,
+        background 0.25s ease;
+      will-change: transform, opacity;
+    }
+
+    :root[data-theme-mode="light"] .wake-pill {
+      background:
+        linear-gradient(
+          135deg,
+          rgba(var(--dp-surface-rgb, 248, 250, 252), 0.86) 0%,
+          rgba(255, 255, 255, 0.78) 100%
+        );
+      border-color: color-mix(in srgb, var(--wake-state-color) 40%, rgba(15, 23, 42, 0.12));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.82),
+        inset 0 -1px 0 rgba(15, 23, 42, 0.04),
+        0 14px 34px rgba(15, 23, 42, 0.18),
+        0 0 22px color-mix(in srgb, var(--wake-state-color) 20%, transparent);
+    }
+
+    /* Subtle top specular sheen across pill */
+    .wake-pill::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.11) 0%,
+        rgba(255, 255, 255, 0.02) 38%,
+        transparent 62%
+      );
+      pointer-events: none;
+    }
+
+    :root[data-theme-mode="light"] .wake-pill::before {
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.55) 0%,
+        rgba(255, 255, 255, 0.08) 42%,
+        transparent 68%
+      );
+    }
+
+    /* Mode palettes */
+    .wake-pill[data-mode="listening"] {
+      --wake-state-color: var(--dp-accent, #38bdf8);
+      --wake-state-secondary: #a855f7;
+    }
+    .wake-pill[data-mode="thinking"] {
+      --wake-state-color: #a855f7;
+      --wake-state-secondary: var(--dp-accent, #38bdf8);
+    }
+    .wake-pill[data-mode="done"] {
+      --wake-state-color: var(--dp-success, #4ade80);
+      --wake-state-secondary: var(--dp-accent, #38bdf8);
+    }
+    .wake-pill[data-mode="idle"] {
+      --wake-state-color: color-mix(in srgb, var(--dp-accent, #38bdf8) 70%, var(--dp-muted, #94a3b8));
+      --wake-state-secondary: var(--dp-muted, #94a3b8);
+    }
+
+    /* Entrance & Exit states */
+    .wake-pill.is-visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .wake-pill.is-hiding {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+      transition:
+        opacity 0.17s ease-in,
+        transform 0.17s cubic-bezier(0.4, 0, 1, 1);
+    }
+
+    /* ---- Left: Animated April Orb ---- */
+    .orb-wrap {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orb-ring {
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--wake-state-color) 42%, transparent) 0%,
+        color-mix(in srgb, var(--wake-state-secondary) 18%, transparent) 48%,
+        transparent 72%
+      );
+      opacity: 0.72;
+      animation: orbRingPulse 2.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    .wake-pill[data-mode="listening"] .orb-ring {
+      animation: orbRingPulse 1.35s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="thinking"] .orb-ring {
+      animation: orbRingSpin 1.8s linear infinite;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        color-mix(in srgb, var(--wake-state-color) 65%, transparent) 110deg,
+        color-mix(in srgb, var(--wake-state-secondary) 60%, transparent) 210deg,
+        transparent 320deg
+      );
+      filter: blur(2.5px);
+      inset: -3px;
+    }
+    .wake-pill[data-mode="done"] .orb-ring {
+      animation: orbRingDone 1.6s ease-out infinite;
+    }
+
+    .orb-core {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(
+        circle at 30% 26%,
+        rgba(255, 255, 255, 0.92) 0%,
+        var(--wake-state-color) 36%,
+        var(--wake-state-secondary) 82%,
+        rgba(15, 23, 42, 0.9) 100%
+      );
+      box-shadow:
+        inset 0 1px 2px rgba(255, 255, 255, 0.55),
+        0 0 18px color-mix(in srgb, var(--wake-state-color) 60%, transparent);
+      font-size: 18px;
+      line-height: 1;
+      transition: background 0.28s ease, box-shadow 0.28s ease;
+      animation: orbBreathe 2.8s ease-in-out infinite;
+    }
+
+    .wake-pill[data-mode="listening"] .orb-core {
+      animation: orbBreathe 1.25s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="thinking"] .orb-core {
+      animation: orbThinkPulse 0.9s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="idle"] .orb-core {
+      animation: orbBreathe 3.8s ease-in-out infinite;
+    }
+
+    .orb-glyph {
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+      transform: translateY(-0.5px);
+      user-select: none;
+    }
+
+    /* ---- Center: Live Transcript & Status Subtitle ---- */
+    .wake-copy {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .wake-text {
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      color: var(--dp-text, #f8fafc);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 0.16s ease, color 0.2s ease;
+    }
+
+    .wake-sub-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--wake-state-color);
+      box-shadow: 0 0 8px var(--wake-state-color);
+      transition: background 0.22s ease, box-shadow 0.22s ease;
+      animation: dotPulse 1.6s ease-in-out infinite;
+    }
+
+    .wake-pill[data-mode="idle"] .status-dot {
+      animation: none;
+      opacity: 0.65;
+    }
+    .wake-pill[data-mode="done"] .status-dot {
+      animation: none;
+    }
+
+    .wake-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--dp-muted, #94a3b8);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.005em;
+    }
+
+    /* ---- Right: 5-Bar Glowing Equalizer + Close ---- */
+    .wake-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    .eq-wave {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3.5px;
+      height: 28px;
+      padding: 0 2px;
+    }
+
+    .eq-bar {
+      width: 3.5px;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffffff 0%, var(--wake-state-color) 42%, var(--wake-state-secondary) 100%);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--wake-state-color) 70%, transparent);
+      transform-origin: center;
+      transition: background 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+    }
+
+    :root[data-theme-mode="light"] .eq-bar {
+      background: linear-gradient(180deg, var(--wake-state-color) 0%, var(--wake-state-secondary) 100%);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--wake-state-color) 42%, transparent);
+    }
+
+    /* Idle: calm slow breathing */
+    .wake-pill[data-mode="idle"] .eq-bar {
+      opacity: 0.55;
+      animation: eqIdle 2.6s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="idle"] .eq-bar:nth-child(2) { animation-delay: 0.25s; }
+    .wake-pill[data-mode="idle"] .eq-bar:nth-child(3) { animation-delay: 0.5s; }
+    .wake-pill[data-mode="idle"] .eq-bar:nth-child(4) { animation-delay: 0.75s; }
+    .wake-pill[data-mode="idle"] .eq-bar:nth-child(5) { animation-delay: 1.0s; }
+
+    /* Listening: crisp lively wave */
+    .wake-pill[data-mode="listening"] .eq-bar {
+      opacity: 1;
+      animation: eqListen 0.78s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    }
+    .wake-pill[data-mode="listening"] .eq-bar:nth-child(1) { animation-duration: 0.76s; animation-delay: 0.0s; }
+    .wake-pill[data-mode="listening"] .eq-bar:nth-child(2) { animation-duration: 0.62s; animation-delay: 0.14s; }
+    .wake-pill[data-mode="listening"] .eq-bar:nth-child(3) { animation-duration: 0.54s; animation-delay: 0.06s; }
+    .wake-pill[data-mode="listening"] .eq-bar:nth-child(4) { animation-duration: 0.68s; animation-delay: 0.22s; }
+    .wake-pill[data-mode="listening"] .eq-bar:nth-child(5) { animation-duration: 0.82s; animation-delay: 0.11s; }
+
+    /* Thinking: synchronized traveling ripple */
+    .wake-pill[data-mode="thinking"] .eq-bar {
+      opacity: 0.95;
+      animation: eqThink 0.95s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="thinking"] .eq-bar:nth-child(1) { animation-delay: 0.0s; }
+    .wake-pill[data-mode="thinking"] .eq-bar:nth-child(2) { animation-delay: 0.12s; }
+    .wake-pill[data-mode="thinking"] .eq-bar:nth-child(3) { animation-delay: 0.24s; }
+    .wake-pill[data-mode="thinking"] .eq-bar:nth-child(4) { animation-delay: 0.36s; }
+    .wake-pill[data-mode="thinking"] .eq-bar:nth-child(5) { animation-delay: 0.48s; }
+
+    /* Done: gentle settled bars */
+    .wake-pill[data-mode="done"] .eq-bar {
+      opacity: 0.9;
+      animation: eqDone 1.6s ease-in-out infinite;
+    }
+    .wake-pill[data-mode="done"] .eq-bar:nth-child(1) { height: 8px; animation-delay: 0s; }
+    .wake-pill[data-mode="done"] .eq-bar:nth-child(2) { height: 14px; animation-delay: 0.1s; }
+    .wake-pill[data-mode="done"] .eq-bar:nth-child(3) { height: 20px; animation-delay: 0.2s; }
+    .wake-pill[data-mode="done"] .eq-bar:nth-child(4) { height: 13px; animation-delay: 0.3s; }
+    .wake-pill[data-mode="done"] .eq-bar:nth-child(5) { height: 8px; animation-delay: 0.4s; }
+
+    .close-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--dp-border, rgba(255, 255, 255, 0.14));
+      background: var(--dp-tint-1, rgba(255, 255, 255, 0.06));
+      color: var(--dp-muted, #94a3b8);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .close-btn:hover {
+      background: var(--dp-tint-hover, rgba(255, 255, 255, 0.16));
+      border-color: color-mix(in srgb, var(--wake-state-color) 55%, var(--dp-border, rgba(255, 255, 255, 0.2)));
+      color: var(--dp-text, #f8fafc);
+      transform: scale(1.08);
+    }
+
+    .close-btn:active {
+      transform: scale(0.94);
+    }
+
+    @keyframes orbRingPulse {
+      0%, 100% { transform: scale(0.94); opacity: 0.55; }
+      50% { transform: scale(1.22); opacity: 0.95; }
+    }
+
+    @keyframes orbRingSpin {
+      from { transform: rotate(0deg) scale(1.08); opacity: 0.85; }
+      to { transform: rotate(360deg) scale(1.08); opacity: 0.85; }
+    }
+
+    @keyframes orbRingDone {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      100% { transform: scale(1.32); opacity: 0; }
+    }
+
+    @keyframes orbBreathe {
+      0%, 100% { transform: scale(0.97); }
+      50% { transform: scale(1.05); }
+    }
+
+    @keyframes orbThinkPulse {
+      0%, 100% { transform: scale(0.96); filter: brightness(1); }
+      50% { transform: scale(1.06); filter: brightness(1.16); }
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    @keyframes eqIdle {
+      0%, 100% { height: 5px; }
+      50% { height: 10px; }
+    }
+
+    @keyframes eqListen {
+      0%, 100% { height: 6px; }
+      50% { height: 24px; }
+    }
+
+    @keyframes eqThink {
+      0%, 100% { height: 7px; }
+      50% { height: 18px; }
+    }
+
+    @keyframes eqDone {
+      0%, 100% { transform: scaleY(0.92); opacity: 0.82; }
+      50% { transform: scaleY(1.06); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wake-stage">
+    <div class="wake-pill" id="wakePill" data-mode="listening" role="status" aria-live="polite">
+      <div class="orb-wrap" aria-hidden="true">
+        <div class="orb-ring"></div>
+        <div class="orb-core">
+          <span class="orb-glyph" id="orbGlyph">✨</span>
+        </div>
+      </div>
+
+      <div class="wake-copy">
+        <div class="wake-text" id="wakeText">„Hey April, ich höre zu…“</div>
+        <div class="wake-sub-row">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div class="wake-sub" id="wakeSub">Sag deinen Befehl · Esc zum Schließen</div>
+        </div>
+      </div>
+
+      <div class="wake-right">
+        <div class="eq-wave" aria-hidden="true">
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
+        </div>
+        <button class="close-btn" id="closeBtn" type="button" title="Schließen (Esc)" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const pill = document.getElementById('wakePill');
+      const wakeText = document.getElementById('wakeText');
+      const wakeSub = document.getElementById('wakeSub');
+      const orbGlyph = document.getElementById('orbGlyph');
+      const closeBtn = document.getElementById('closeBtn');
+
+      const DEFAULT_TEXT = '„Hey April, ich höre zu…“';
+      const DEFAULT_SUB = 'Sag deinen Befehl · Esc zum Schließen';
+      const VALID_MODES = new Set(['listening', 'thinking', 'done', 'idle']);
+
+      const MODE_GLYPH = {
+        listening: '✨',
+        thinking: '⚡',
+        done: '✓',
+        idle: '✨',
+      };
+
+      const MODE_SUB = {
+        listening: 'Sag deinen Befehl · Esc zum Schließen',
+        thinking: 'Einen Moment, ich denke nach…',
+        done: 'Erledigt',
+        idle: 'Bereit für „Hey April“',
+      };
+
+      function isLightSurface(rgbStr) {
+        const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
+        if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+        return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) > 155;
+      }
+
+      function applyTheme(state) {
+        if (!state || !state.settings || !state.themes) return;
+        const s = state.settings;
+        const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+        if (!theme) return;
+        const root = document.documentElement;
+        root.setAttribute('data-theme-mode', isLightSurface(theme.surfaceBg) ? 'light' : 'dark');
+        root.style.setProperty('--dp-accent', s.accentColor || theme.accentColor || '#38bdf8');
+        if (theme.surfaceBg) root.style.setProperty('--dp-surface-rgb', theme.surfaceBg);
+        if (theme.headerBg) root.style.setProperty('--dp-header-rgb', theme.headerBg);
+        if (theme.textColor) root.style.setProperty('--dp-text', theme.textColor);
+        if (theme.mutedText) root.style.setProperty('--dp-muted', theme.mutedText);
+        if (theme.borderColor) root.style.setProperty('--dp-border', theme.borderColor);
+        if (theme.opacity != null || s.opacity != null) {
+          root.style.setProperty('--dp-opacity', String(s.opacity ?? theme.opacity ?? 0.78));
+        }
+      }
+
+      function invokeHide(immediate) {
+        pill.classList.remove('is-visible');
+        pill.classList.add('is-hiding');
+        try {
+          if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+            const p = window.__TAURI__.core.invoke('dp_invoke', {
+              channel: 'april-wake:hide',
+              args: [{ immediate: !!immediate }],
+            });
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch {}
+      }
+
+      function handleWakeState(payload) {
+        if (!payload || typeof payload !== 'object') return;
+
+        if (payload.mode && VALID_MODES.has(String(payload.mode))) {
+          const mode = String(payload.mode);
+          pill.setAttribute('data-mode', mode);
+          if (orbGlyph) orbGlyph.textContent = MODE_GLYPH[mode] || '✨';
+          if (typeof payload.sub !== 'string' && !payload.sub) {
+            wakeSub.textContent = MODE_SUB[mode] || DEFAULT_SUB;
+          }
+        }
+
+        if (typeof payload.text === 'string' && payload.text.trim()) {
+          wakeText.textContent = payload.text;
+        } else if (payload.text === '') {
+          wakeText.textContent = DEFAULT_TEXT;
+        }
+
+        if (typeof payload.sub === 'string' && payload.sub.trim()) {
+          wakeSub.textContent = payload.sub;
+        }
+
+        if (payload.visible === false) {
+          pill.classList.remove('is-visible');
+          pill.classList.add('is-hiding');
+        } else if (payload.visible === true || !pill.classList.contains('is-visible')) {
+          pill.classList.remove('is-hiding');
+          void pill.offsetWidth;
+          requestAnimationFrame(() => {
+            pill.classList.add('is-visible');
+          });
+        }
+      }
+
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        invokeHide(false);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          invokeHide(false);
+        }
+      });
+
+      // Custom DOM event hook (useful for previewing or in-page dispatch)
+      window.addEventListener('april-wake:state', (ev) => {
+        if (ev && ev.detail) handleWakeState(ev.detail);
+      });
+
+      // Direct Tauri v2 event listener
+      try {
+        const tauri = window.__TAURI__;
+        if (tauri && tauri.event && typeof tauri.event.listen === 'function') {
+          const p = tauri.event.listen('april-wake:state', (ev) => {
+            handleWakeState(ev ? ev.payload : undefined);
+          });
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch {}
+
+      // Sync DeskPulse theme (dark & light)
+      if (window.deskpulse) {
+        if (typeof window.deskpulse.onStateChanged === 'function') {
+          window.deskpulse.onStateChanged(applyTheme);
+        }
+        if (typeof window.deskpulse.getState === 'function') {
+          window.deskpulse.getState().then(applyTheme).catch(() => {});
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

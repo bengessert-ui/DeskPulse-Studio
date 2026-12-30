@@ -50,8 +50,8 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.0.13";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.0.13";
+pub const DESKTOP_VERSION: &str = "3.0.14";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.0.14";
 pub const MOBILE_APP_VERSION_CODE: u32 = 6;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
@@ -4822,7 +4822,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.13 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.14 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">

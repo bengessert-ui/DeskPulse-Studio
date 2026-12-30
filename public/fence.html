@@ -18,32 +18,91 @@
       height: 100%;
       display: flex;
       flex-direction: column;
-      border-radius: var(--dp-radius);
-      background: rgba(var(--dp-surface-rgb), var(--dp-opacity));
+      border-radius: var(--dp-radius, 16px);
+      background: linear-gradient(
+        168deg,
+        rgba(var(--dp-surface-rgb), calc(min(0.94, var(--dp-opacity) + 0.05))) 0%,
+        rgba(var(--dp-surface-rgb), calc(max(0.38, var(--dp-opacity) - 0.05))) 100%
+      );
+      backdrop-filter: blur(var(--dp-blur, 24px)) saturate(var(--dp-saturate, 155%));
+      -webkit-backdrop-filter: blur(var(--dp-blur, 24px)) saturate(var(--dp-saturate, 155%));
       border: 1px solid var(--dp-border);
-      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      box-shadow:
+        inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)),
+        inset 0 0 0 1px var(--dp-specular-edge, rgba(255, 255, 255, 0.04)),
+        var(--dp-glow);
       overflow: hidden;
       animation: dpWindowIn calc(0.26s / var(--dp-anim-speed)) var(--dp-ease) both;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      transition:
+        border-color var(--dp-transition, 0.2s cubic-bezier(0.22, 1, 0.36, 1)),
+        box-shadow var(--dp-transition, 0.2s cubic-bezier(0.22, 1, 0.36, 1));
       position: relative;
     }
 
+    /* Subtle top specular reflection hairline */
+    .fence-shell::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        var(--dp-specular-strong, rgba(255, 255, 255, 0.22)) 35%,
+        var(--dp-specular-strong, rgba(255, 255, 255, 0.22)) 65%,
+        transparent 100%
+      );
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* Zero-shift dashed glowing drag-over ring */
+    .fence-shell::after {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: calc(var(--dp-radius, 16px) - 4px);
+      border: 1.5px dashed transparent;
+      pointer-events: none;
+      z-index: 38;
+      opacity: 0;
+      transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background 0.16s ease;
+    }
+
     .fence-shell.drag-over {
-      border-color: var(--dp-accent);
-      box-shadow: 0 0 0 2px var(--dp-accent), var(--dp-glow);
+      border-color: color-mix(in srgb, var(--dp-accent) 88%, white 12%);
+      box-shadow:
+        0 0 0 2.5px color-mix(in srgb, var(--dp-accent) 34%, transparent),
+        0 0 26px color-mix(in srgb, var(--dp-accent) 30%, transparent),
+        inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.14)),
+        var(--dp-glow);
+    }
+
+    .fence-shell.drag-over::after {
+      opacity: 1;
+      border-color: color-mix(in srgb, var(--dp-accent) 82%, white 18%);
+      background: color-mix(in srgb, var(--dp-accent) 7%, transparent);
+      box-shadow: inset 0 0 22px color-mix(in srgb, var(--dp-accent) 14%, transparent);
     }
 
     .fence-header {
       position: relative;
-      height: 34px;
-      min-height: 34px;
-      padding: 0 10px 0 12px;
+      height: 38px;
+      min-height: 38px;
+      padding: 0 10px 0 13px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: rgba(var(--dp-header-rgb), calc(min(0.95, var(--dp-opacity) + 0.12)));
-      border-bottom: 1px solid var(--dp-border);
+      background: linear-gradient(
+        180deg,
+        rgba(var(--dp-header-rgb), calc(min(0.92, var(--dp-opacity) + 0.14))) 0%,
+        rgba(var(--dp-header-rgb), calc(min(0.84, var(--dp-opacity) + 0.04))) 100%
+      );
+      border-bottom: 1px solid color-mix(in srgb, var(--dp-border) 82%, transparent);
+      box-shadow: inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11));
       -webkit-app-region: drag;
       cursor: grab;
     }
@@ -61,48 +120,63 @@
     }
 
     .fence-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 999px;
       background: var(--dp-accent);
-      box-shadow: 0 0 8px var(--dp-accent);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--dp-accent) 85%, transparent);
       flex-shrink: 0;
     }
 
     .fence-title {
       font-size: calc(13px * var(--dp-font-scale));
-      font-weight: 600;
-      letter-spacing: 0.2px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
       color: var(--dp-text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       -webkit-app-region: no-drag;
       cursor: text;
-      padding: 2px 4px;
-      border-radius: 5px;
+      padding: 2px 5px;
+      margin-left: -3px;
+      border-radius: 6px;
+      transition: background var(--dp-transition-fast, 0.14s ease);
     }
 
     .fence-title:hover {
       background: var(--dp-tint-2);
     }
 
-    .portal-badge {
-      display: none;
+    .fence-header-meta {
+      display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 1.5px 7px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      color: var(--dp-accent);
-      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
+      gap: 5px;
+      margin-left: auto;
       flex-shrink: 0;
+      transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .fence-shell:hover .fence-header-meta {
+      opacity: 0;
+      transform: translateX(4px);
+      pointer-events: none;
+    }
+
+    .fence-count-badge {
+      display: none;
       -webkit-app-region: no-drag;
       cursor: default;
-      white-space: nowrap;
+    }
+
+    .fence-count-badge.visible {
+      display: inline-flex;
+    }
+
+    .portal-badge {
+      display: none;
+      -webkit-app-region: no-drag;
+      cursor: default;
     }
 
     .portal-badge.visible {
@@ -115,10 +189,13 @@
       right: 10px;
       bottom: 10px;
       z-index: 40;
-      padding: 7px 10px;
-      border-radius: 9px;
-      background: rgba(var(--dp-header-rgb), 0.96);
-      border: 1px solid var(--dp-accent);
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(var(--dp-header-rgb), 0.92);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 62%, var(--dp-border));
+      box-shadow: inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)), 0 10px 26px rgba(0, 0, 0, 0.36);
       color: var(--dp-text);
       font-size: 11px;
       font-weight: 600;
@@ -126,7 +203,7 @@
       pointer-events: none;
       opacity: 0;
       transform: translateY(6px);
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .portal-drop-hint.visible {
@@ -147,29 +224,35 @@
       -webkit-app-region: no-drag;
       background: var(--dp-input-bg);
       border: 1px solid var(--dp-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 28%, transparent);
       color: var(--dp-text);
-      border-radius: 6px;
+      border-radius: 7px;
       font-size: 13px;
       font-weight: 600;
-      padding: 2px 6px;
+      padding: 2px 7px;
       width: 100%;
       outline: none;
       user-select: text;
     }
 
-    /* Strictly hover-only overlay so icons NEVER clutter the header and title gets 100% width at rest */
+    /* Strictly hover-only floating glass pill so icons NEVER clutter the header and title gets 100% width at rest */
     .fence-actions {
       position: absolute;
-      right: 6px;
+      right: 7px;
       top: 50%;
-      transform: translateY(-50%) translateX(4px);
+      transform: translateY(-50%) translateX(5px) scale(0.98);
       display: flex;
       align-items: center;
       gap: 2px;
       padding: 2px 4px;
-      border-radius: 8px;
-      background: rgba(var(--dp-header-rgb), 0.94);
+      border-radius: 10px;
+      background: rgba(var(--dp-header-rgb), 0.92);
+      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: blur(18px) saturate(150%);
       border: 1px solid var(--dp-border);
+      box-shadow:
+        inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)),
+        0 6px 18px -4px rgba(0, 0, 0, 0.32);
       -webkit-app-region: no-drag;
       opacity: 0;
       pointer-events: none;
@@ -180,14 +263,14 @@
     .fence-shell:hover .fence-actions {
       opacity: 1;
       pointer-events: auto;
-      transform: translateY(-50%) translateX(0);
+      transform: translateY(-50%) translateX(0) scale(1);
     }
 
     .icon-btn {
       width: 24px;
       height: 24px;
-      border: none;
-      border-radius: 6px;
+      border: 1px solid transparent;
+      border-radius: 7px;
       background: transparent;
       color: var(--dp-text);
       cursor: pointer;
@@ -195,7 +278,12 @@
       align-items: center;
       justify-content: center;
       font-size: 12.5px;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition:
+        background var(--dp-transition-fast, 0.14s ease),
+        color var(--dp-transition-fast, 0.14s ease),
+        border-color var(--dp-transition-fast, 0.14s ease),
+        box-shadow var(--dp-transition-fast, 0.14s ease),
+        transform var(--dp-transition-fast, 0.14s ease);
     }
 
     .fence-shell.locked .fence-header {
@@ -205,12 +293,20 @@
 
     .icon-btn.active {
       color: var(--dp-accent);
-      background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 32%, transparent);
     }
 
     .icon-btn:hover {
-      background: var(--dp-tint-hover);
+      background: color-mix(in srgb, var(--dp-accent) 18%, var(--dp-tint-hover));
+      border-color: color-mix(in srgb, var(--dp-accent) 34%, transparent);
       color: var(--dp-accent);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--dp-accent) 30%, transparent);
+      transform: translateY(-0.5px);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
     }
 
     .fence-body {
@@ -274,22 +370,31 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
-      padding: 8px 4px;
+      gap: 6px;
+      padding: 8px 5px 7px;
       border-radius: 10px;
+      border: 1px solid transparent;
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.12s ease;
+      transition:
+        background var(--dp-transition-fast, 0.15s cubic-bezier(0.22, 1, 0.36, 1)),
+        border-color var(--dp-transition-fast, 0.15s cubic-bezier(0.22, 1, 0.36, 1)),
+        box-shadow var(--dp-transition-fast, 0.15s cubic-bezier(0.22, 1, 0.36, 1)),
+        transform var(--dp-transition-fast, 0.15s cubic-bezier(0.22, 1, 0.36, 1));
       text-align: center;
       position: relative;
     }
 
     .fence-item:hover {
       background: var(--dp-tint-hover);
-      transform: translateY(-1px);
+      border-color: color-mix(in srgb, var(--dp-accent) 26%, var(--dp-border));
+      box-shadow:
+        inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)),
+        0 8px 18px -8px rgba(0, 0, 0, 0.38);
+      transform: translateY(-2px);
     }
 
     .fence-item:active {
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
 
     .fence-item.dragging {
@@ -303,10 +408,13 @@
       right: 10px;
       bottom: 10px;
       z-index: 45;
-      padding: 6px 10px;
-      border-radius: 9px;
-      background: rgba(var(--dp-header-rgb), 0.96);
-      border: 1px solid var(--dp-accent);
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(var(--dp-header-rgb), 0.92);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 62%, var(--dp-border));
+      box-shadow: inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)), 0 10px 26px rgba(0, 0, 0, 0.36);
       color: var(--dp-text);
       font-size: 11px;
       font-weight: 600;
@@ -314,7 +422,7 @@
       pointer-events: none;
       opacity: 0;
       transform: translateY(6px);
-      transition: opacity 0.14s ease, transform 0.14s ease;
+      transition: opacity 0.14s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .drag-out-banner.visible {
@@ -326,30 +434,49 @@
       width: var(--dp-icon-size);
       height: var(--dp-icon-size);
       object-fit: contain;
-      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.3));
+      border-radius: 8px;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.32));
+      transition:
+        transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.2s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: none;
+    }
+
+    .fence-item:hover .fence-item-icon {
+      transform: translateY(-2px) scale(1.06);
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.44));
+    }
+
+    :root[data-anim-hover="off"] .fence-item:hover,
+    :root[data-anim-hover="off"] .fence-item:hover .fence-item-icon {
+      transform: none;
     }
 
     .fence-item-name {
       font-size: calc(11.5px * var(--dp-font-scale));
-      line-height: 1.25;
+      font-weight: 500;
+      line-height: 1.28;
+      letter-spacing: 0.005em;
       color: var(--dp-text);
       width: 100%;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
+      text-overflow: ellipsis;
       word-break: break-word;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.25);
     }
 
-    :root:not([data-theme-mode="light"]) .fence-item-name {
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    :root[data-theme-mode="light"] .fence-item-name {
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.72), 0 0 6px rgba(255, 255, 255, 0.35);
     }
 
     .empty-drop {
       height: 100%;
       min-height: 100px;
-      border: 1.5px dashed var(--dp-border);
+      border: 1.5px dashed color-mix(in srgb, var(--dp-border) 90%, transparent);
+      background: var(--dp-tint-1);
       border-radius: 12px;
       display: flex;
       flex-direction: column;
@@ -360,6 +487,12 @@
       font-size: 12px;
       text-align: center;
       padding: 14px;
+      transition: border-color var(--dp-transition, 0.2s ease), background var(--dp-transition, 0.2s ease);
+    }
+
+    .fence-shell.drag-over .empty-drop {
+      border-color: color-mix(in srgb, var(--dp-accent) 60%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 6%, transparent);
     }
 
     .empty-drop strong {
@@ -376,19 +509,22 @@
     }
 
     .mini-pill {
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
       border: 1px solid var(--dp-border);
       background: var(--dp-tint-2);
+      box-shadow: inset 0 1px 0 var(--dp-specular-edge, rgba(255, 255, 255, 0.08));
       color: var(--dp-text);
       font-size: 11px;
+      font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: all var(--dp-transition-fast, 0.14s ease);
     }
 
     .mini-pill:hover {
-      border-color: var(--dp-accent);
-      background: var(--dp-tint-hover);
+      border-color: color-mix(in srgb, var(--dp-accent) 65%, var(--dp-border));
+      background: color-mix(in srgb, var(--dp-accent) 16%, var(--dp-tint-hover));
+      box-shadow: 0 0 10px color-mix(in srgb, var(--dp-accent) 22%, transparent);
     }
 
     /* Resize handles for frameless transparent windows */
@@ -428,16 +564,20 @@
       display: none;
     }
 
-    /* Context Menu (DWM-safe) */
+    /* Context Menu (DWM-safe frosted glass) */
     .ctx-menu {
       position: fixed;
       z-index: 999;
-      min-width: 175px;
-      background: rgba(var(--dp-surface-rgb), 0.98);
+      min-width: 182px;
+      background: rgba(var(--dp-surface-rgb), 0.94);
+      backdrop-filter: blur(24px) saturate(155%);
+      -webkit-backdrop-filter: blur(24px) saturate(155%);
       border: 1px solid var(--dp-border);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 5px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      box-shadow:
+        inset 0 1px 0 var(--dp-specular, rgba(255, 255, 255, 0.11)),
+        0 18px 42px -10px rgba(0, 0, 0, 0.52);
       display: none;
     }
 
@@ -449,15 +589,17 @@
       width: 100%;
       padding: 7px 10px;
       border: none;
-      border-radius: 6px;
+      border-radius: 7px;
       background: transparent;
       color: var(--dp-text);
       font-size: 12px;
+      font-weight: 500;
       text-align: left;
       cursor: pointer;
       display: flex;
       align-items: center;
       gap: 8px;
+      transition: background var(--dp-transition-fast, 0.12s ease), color var(--dp-transition-fast, 0.12s ease);
     }
 
     .ctx-item:hover {
@@ -485,7 +627,10 @@
       <div class="fence-title-wrap">
         <span class="fence-dot" id="fenceDot"></span>
         <span class="fence-title" id="fenceTitle" title="Doppelklick zum Umbenennen">Kachel</span>
-        <span class="portal-badge" id="portalBadge">📂 Portal</span>
+        <div class="fence-header-meta">
+          <span class="dp-pill-badge is-muted fence-count-badge" id="countBadge"></span>
+          <span class="dp-pill-badge portal-badge" id="portalBadge"><span class="dp-orb-pulse"></span>Live Sync</span>
+        </div>
       </div>
       <div class="fence-actions">
         <button class="icon-btn" id="btnPortalRefresh" title="Portal aktualisieren" style="display:none;">↻</button>
@@ -529,6 +674,7 @@
     const fenceId = params.get('id');
     const shellEl = document.getElementById('fenceShell');
     const titleEl = document.getElementById('fenceTitle');
+    const countBadge = document.getElementById('countBadge');
     const portalBadge = document.getElementById('portalBadge');
     const portalDropHint = document.getElementById('portalDropHint');
     const dragOutBanner = document.getElementById('dragOutBanner');
@@ -727,6 +873,12 @@
         portalBadge.classList.toggle('visible', isPortal);
         portalBadge.title = isPortal ? `Live-Ordner-Portal:\n${fence.portalPath}` : '';
       }
+      const totalItems = Array.isArray(fence.items) ? fence.items.length : 0;
+      if (countBadge) {
+        countBadge.classList.toggle('visible', totalItems > 0);
+        countBadge.textContent = totalItems === 1 ? '1 App' : `${totalItems} Apps`;
+        countBadge.title = isPortal ? `${totalItems} synchronisierte Einträge` : `${totalItems} Einträge in dieser Kachel`;
+      }
       if (btnPortalRefresh) btnPortalRefresh.style.display = isPortal ? 'flex' : 'none';
       if (btnPortalOpen) {
         btnPortalOpen.style.display = isPortal ? 'flex' : 'none';
@@ -780,6 +932,13 @@
         ? fence.items.filter((item) => (item.name || '').toLowerCase().includes(q))
         : fence.items;
       searchCount.textContent = q ? `${filteredItems.length}/${fence.items.length}` : '';
+      if (countBadge) {
+        const total = fence.items.length;
+        countBadge.classList.toggle('visible', total > 0);
+        countBadge.textContent = q
+          ? `${filteredItems.length}/${total}`
+          : (total === 1 ? '1 App' : `${total} Apps`);
+      }
 
       if (q && filteredItems.length === 0) {
         itemsGrid.style.display = 'block';

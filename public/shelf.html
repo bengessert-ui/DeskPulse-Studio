@@ -21,44 +21,64 @@
     }
 
     body {
-      padding: 6px 10px 12px 10px;
+      padding: 8px 12px 14px 12px;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* Frameless DWM-safe floating glass pill/panel */
+    /* Sleek floating glass pill/dock drawer matching desktop-april-ai-snap.png */
     .shelf-panel {
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: calc(var(--dp-radius) + 4px);
-      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity) + 0.22)));
-      border: 1px solid var(--dp-border);
-      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      border-radius: calc(var(--dp-radius) + 8px);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 50%, rgba(0, 0, 0, 0.08) 100%),
+        rgba(var(--dp-surface-rgb), calc(min(0.92, var(--dp-opacity) + 0.14)));
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid color-mix(in srgb, var(--dp-border) 100%, rgba(255, 255, 255, 0.1));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.025),
+        0 22px 54px rgba(0, 0, 0, 0.52),
+        var(--dp-glow);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      transition: border-color 0.18s ease, box-shadow 0.2s ease;
+    }
+
+    :root[data-theme-mode="light"] .shelf-panel {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.44) 100%),
+        rgba(var(--dp-surface-rgb), calc(min(0.94, var(--dp-opacity) + 0.16)));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.88),
+        0 18px 46px rgba(15, 23, 42, 0.2),
+        var(--dp-glow);
     }
 
     .shelf-panel.drag-over {
       border-color: var(--dp-accent);
       box-shadow:
-        0 0 0 2px color-mix(in srgb, var(--dp-accent) 70%, transparent),
-        inset 0 1px 0 var(--dp-tint-2),
+        0 0 0 2px color-mix(in srgb, var(--dp-accent) 72%, transparent),
+        0 0 28px color-mix(in srgb, var(--dp-accent) 32%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
         var(--dp-glow);
     }
 
     /* Subtle top pill notch */
     .shelf-notch {
       position: absolute;
-      top: 4px;
+      top: 5px;
       left: 50%;
       transform: translateX(-50%);
-      width: 34px;
-      height: 3px;
+      width: 38px;
+      height: 3.5px;
       border-radius: 999px;
-      background: var(--dp-border);
+      background: color-mix(in srgb, var(--dp-text) 22%, transparent);
       pointer-events: none;
-      opacity: 0.75;
     }
 
     /* Header bar */
@@ -68,9 +88,11 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 12px 9px 14px;
-      border-bottom: 1px solid var(--dp-border);
-      background: rgba(var(--dp-header-rgb), 0.38);
+      padding: 13px 13px 10px 15px;
+      border-bottom: 1px solid color-mix(in srgb, var(--dp-border) 72%, transparent);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 100%),
+        rgba(var(--dp-header-rgb), 0.36);
     }
 
     .shelf-brand {
@@ -81,11 +103,25 @@
     }
 
     .shelf-dot {
-      width: 8px;
-      height: 8px;
+      width: 9px;
+      height: 9px;
       border-radius: 999px;
-      background: var(--dp-accent);
-      box-shadow: 0 0 8px var(--dp-accent);
+      background: linear-gradient(135deg, var(--dp-accent), #818cf8);
+      box-shadow: 0 0 10px var(--dp-accent);
+      flex-shrink: 0;
+    }
+
+    .shelf-hk-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: var(--dp-accent);
+      padding: 2px 8.5px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 12%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      white-space: nowrap;
       flex-shrink: 0;
     }
 
@@ -239,6 +275,16 @@
       flex-direction: column;
     }
 
+    .shelf-body::-webkit-scrollbar { width: 6px; }
+    .shelf-body::-webkit-scrollbar-track { background: transparent; }
+    .shelf-body::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    :root[data-theme-mode="light"] .shelf-body::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.16);
+    }
+
     /* Empty state */
     .shelf-empty {
       flex: 1;
@@ -319,19 +365,27 @@
       flex-direction: column;
       gap: 7px;
       padding: 9px;
-      border-radius: 12px;
-      background: var(--dp-tint-1);
-      border: 1px solid var(--dp-border);
+      border-radius: 14px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.015) 100%),
+        var(--dp-tint-1);
+      border: 1px solid color-mix(in srgb, var(--dp-border) 90%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.16);
       cursor: grab;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s var(--dp-ease), box-shadow 0.14s ease;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s var(--dp-ease), box-shadow 0.18s ease;
       min-width: 0;
     }
 
     .shelf-card:hover {
-      background: var(--dp-tint-2);
-      border-color: color-mix(in srgb, var(--dp-accent) 50%, transparent);
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%),
+        var(--dp-tint-2);
+      border-color: color-mix(in srgb, var(--dp-accent) 56%, transparent);
+      transform: translateY(-2.5px);
+      box-shadow:
+        0 10px 24px rgba(0, 0, 0, 0.28),
+        0 0 16px color-mix(in srgb, var(--dp-accent) 14%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
 
     :root[data-theme-mode="light"] .shelf-card:hover {
@@ -505,6 +559,13 @@
       align-items: center;
       gap: 3px;
       flex-shrink: 0;
+      opacity: 0.72;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .shelf-card:hover .card-actions,
+    .shelf-card:focus-within .card-actions {
+      opacity: 1;
     }
 
     .card-act-btn {
@@ -548,9 +609,14 @@
       position: absolute;
       inset: 8px;
       z-index: 20;
-      border-radius: 14px;
-      background: rgba(var(--dp-surface-rgb), 0.92);
+      border-radius: 16px;
+      background: rgba(var(--dp-surface-rgb), 0.88);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
       border: 2px dashed var(--dp-accent);
+      box-shadow:
+        0 0 28px color-mix(in srgb, var(--dp-accent) 26%, transparent),
+        inset 0 0 24px color-mix(in srgb, var(--dp-accent) 12%, transparent);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -558,7 +624,7 @@
       gap: 6px;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.14s ease;
+      transition: opacity 0.16s ease;
     }
 
     .shelf-panel.drag-over.has-items .drop-overlay {
@@ -603,11 +669,15 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 6px 14px;
-      border-top: 1px solid var(--dp-border);
-      background: var(--dp-footer-bg);
+      padding: 7px 14px;
+      border-top: 1px solid color-mix(in srgb, var(--dp-border) 72%, transparent);
+      background: rgba(0, 0, 0, 0.22);
       font-size: 11px;
       color: var(--dp-muted);
+    }
+
+    :root[data-theme-mode="light"] .shelf-footer {
+      background: rgba(15, 23, 42, 0.045);
     }
 
     .shelf-hints {
@@ -702,6 +772,7 @@
         <span class="shelf-dot"></span>
         <span class="shelf-title">Dynamic Shelf</span>
         <span class="shelf-count" id="shelfCount">0 Elemente</span>
+        <span class="shelf-hk-pill">Alt+S</span>
       </div>
 
       <div class="shelf-controls">

@@ -17,39 +17,76 @@
     }
 
     body {
-      padding: 8px;
+      padding: 12px;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
     }
 
     .spotlight-panel {
+      position: relative;
       width: 100%;
-      max-width: 640px;
+      max-width: 656px;
       max-height: 100%;
-      border-radius: calc(var(--dp-radius) + 4px);
-      background: rgba(var(--dp-surface-rgb), calc(min(0.97, var(--dp-opacity) + 0.24)));
-      border: 1px solid var(--dp-border);
-      box-shadow: inset 0 1px 0 var(--dp-tint-2), var(--dp-glow);
+      border-radius: calc(var(--dp-radius) + 6px);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.012) 48%, rgba(0, 0, 0, 0.08) 100%),
+        rgba(var(--dp-surface-rgb), calc(min(0.92, var(--dp-opacity) + 0.14)));
+      backdrop-filter: blur(26px) saturate(160%);
+      -webkit-backdrop-filter: blur(26px) saturate(160%);
+      border: 1px solid color-mix(in srgb, var(--dp-border) 100%, rgba(255, 255, 255, 0.12));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+        0 24px 64px rgba(0, 0, 0, 0.56),
+        var(--dp-glow);
       display: flex;
       flex-direction: column;
       overflow: hidden;
+    }
+
+    :root[data-theme-mode="light"] .spotlight-panel {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.42) 100%),
+        rgba(var(--dp-surface-rgb), calc(min(0.94, var(--dp-opacity) + 0.16)));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        0 20px 52px rgba(15, 23, 42, 0.22),
+        var(--dp-glow);
     }
 
     .sp-header {
       flex-shrink: 0;
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--dp-border);
-      background: rgba(var(--dp-header-rgb), 0.35);
+      gap: 13px;
+      padding: 15px 18px;
+      border-bottom: 1px solid color-mix(in srgb, var(--dp-border) 78%, transparent);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 100%),
+        rgba(var(--dp-header-rgb), 0.34);
+    }
+
+    .sp-search-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--dp-accent) 16%, var(--dp-tint-1));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 36%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 16px color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .sp-search-icon {
-      width: 20px;
-      height: 20px;
+      width: 17px;
+      height: 17px;
       stroke: var(--dp-accent);
       fill: none;
-      stroke-width: 2.2;
+      stroke-width: 2.3;
       flex-shrink: 0;
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--dp-accent) 45%, transparent));
     }
 
     .sp-input {
@@ -58,25 +95,27 @@
       border: none;
       outline: none;
       color: var(--dp-text);
-      font-size: 16px;
+      font-size: 16.5px;
       font-weight: 500;
-      letter-spacing: 0.1px;
+      letter-spacing: -0.1px;
       user-select: text;
     }
 
     .sp-input::placeholder {
       color: var(--dp-muted);
-      opacity: 0.8;
+      opacity: 0.78;
     }
 
     .sp-kbd {
-      font-size: 11px;
-      font-weight: 600;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
       color: var(--dp-muted);
-      padding: 3px 7px;
-      border-radius: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
       border: 1px solid var(--dp-border);
       background: var(--dp-tint-1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.18);
       flex-shrink: 0;
     }
 
@@ -84,46 +123,66 @@
       flex: 1 1 0;
       min-height: 0;
       overflow-y: auto;
-      padding: 8px;
+      padding: 8px 10px 10px;
       display: flex;
       flex-direction: column;
       gap: 3px;
+    }
+
+    .sp-results::-webkit-scrollbar { width: 6px; }
+    .sp-results::-webkit-scrollbar-track { background: transparent; }
+    .sp-results::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    :root[data-theme-mode="light"] .sp-results::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.16);
     }
 
     .sp-section-label {
       font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.7px;
+      letter-spacing: 0.85px;
       color: var(--dp-muted);
-      padding: 6px 10px 2px 10px;
+      padding: 8px 11px 3px;
+      opacity: 0.88;
     }
 
     .sp-calc-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: color-mix(in srgb, var(--dp-accent) 14%, var(--dp-tint-1));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent);
+      padding: 13px 16px;
+      border-radius: 14px;
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 18%, transparent), color-mix(in srgb, #6366f1 12%, transparent)),
+        var(--dp-tint-1);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 44%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
       cursor: pointer;
       margin-bottom: 4px;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
     }
 
     .sp-calc-card.active {
-      background: color-mix(in srgb, var(--dp-accent) 22%, var(--dp-tint-1));
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 26%, transparent), color-mix(in srgb, #6366f1 18%, transparent)),
+        var(--dp-tint-1);
       border-color: var(--dp-accent);
+      box-shadow:
+        0 6px 22px color-mix(in srgb, var(--dp-accent) 22%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
     }
 
     .sp-calc-expr { font-size: 12px; color: var(--dp-muted); }
-    .sp-calc-val { font-size: 22px; font-weight: 700; color: var(--dp-text); font-variant-numeric: tabular-nums; }
+    .sp-calc-val { font-size: 23px; font-weight: 750; color: var(--dp-text); font-variant-numeric: tabular-nums; letter-spacing: -0.3px; }
 
-    /* DeskPulse 2.0: Quick AI Answer Card (DWM-safe) */
+    /* Showcase April Quick AI Answer Card */
     .sp-ai-wrap {
       display: none;
       flex-shrink: 0;
-      padding: 10px 12px 2px 12px;
+      padding: 12px 12px 4px 12px;
     }
 
     .sp-ai-wrap.visible {
@@ -131,13 +190,19 @@
     }
 
     .sp-ai-card {
-      border-radius: 12px;
-      padding: 11px 13px;
-      background: color-mix(in srgb, var(--dp-accent) 13%, var(--dp-tint-1));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 48%, transparent);
+      border-radius: 15px;
+      padding: 12px 14px;
+      background:
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--dp-accent) 20%, transparent), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.16), transparent 55%),
+        rgba(var(--dp-header-rgb), 0.52);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 46%, transparent);
+      box-shadow:
+        0 10px 28px color-mix(in srgb, var(--dp-accent) 14%, rgba(0, 0, 0, 0.25)),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
 
     .sp-ai-head {
@@ -145,26 +210,43 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid color-mix(in srgb, var(--dp-border) 65%, transparent);
     }
 
     .sp-ai-title {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
+      gap: 8px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--dp-text);
       min-width: 0;
     }
 
+    .sp-ai-orb {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      flex-shrink: 0;
+    }
+
     .sp-ai-mode {
       font-size: 9.5px;
       font-weight: 700;
-      padding: 2px 6px;
+      padding: 2px 7.5px;
       border-radius: 999px;
-      background: var(--dp-tint-2);
+      background: color-mix(in srgb, var(--dp-accent) 18%, var(--dp-tint-1));
       color: var(--dp-accent);
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 35%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 36%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     .sp-ai-actions {
@@ -175,21 +257,23 @@
     }
 
     .sp-ai-btn {
-      padding: 3px 9px;
-      border-radius: 7px;
+      padding: 3.5px 10px;
+      border-radius: 999px;
       border: 1px solid var(--dp-border);
       background: var(--dp-tint-1);
       color: var(--dp-text);
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
     }
 
     .sp-ai-btn:hover {
       background: var(--dp-tint-hover);
       border-color: var(--dp-accent);
       color: var(--dp-accent);
+      transform: translateY(-0.5px);
     }
 
     .sp-ai-btn.copied {
@@ -198,8 +282,8 @@
     }
 
     .sp-ai-body {
-      font-size: 12.5px;
-      line-height: 1.48;
+      font-size: 12.8px;
+      line-height: 1.52;
       color: var(--dp-text);
       max-height: 190px;
       overflow-y: auto;
@@ -211,9 +295,10 @@
     .sp-ai-body code {
       font-family: Consolas, 'Cascadia Mono', monospace;
       font-size: 11.5px;
-      padding: 1px 5px;
-      border-radius: 5px;
+      padding: 1px 6px;
+      border-radius: 6px;
       background: var(--dp-tint-2);
+      border: 1px solid var(--dp-border);
     }
 
     .sp-ai-loading {
@@ -223,56 +308,84 @@
     }
 
     .sp-row {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 8px 12px;
-      border-radius: 10px;
+      padding: 8.5px 12px;
+      border-radius: 12px;
       border: 1px solid transparent;
       cursor: pointer;
-      transition: background 0.1s ease, border-color 0.1s ease;
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.14s ease, transform 0.1s ease;
     }
 
-    .sp-row:hover, .sp-row.active {
+    .sp-row:hover {
       background: var(--dp-tint-2);
-      border-color: color-mix(in srgb, var(--dp-accent) 40%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 32%, transparent);
     }
 
     .sp-row.active {
-      background: color-mix(in srgb, var(--dp-accent) 16%, var(--dp-tint-1));
-      border-color: var(--dp-accent);
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 20%, transparent), color-mix(in srgb, #6366f1 12%, transparent)),
+        var(--dp-tint-1);
+      border-color: color-mix(in srgb, var(--dp-accent) 68%, transparent);
+      box-shadow:
+        0 4px 18px color-mix(in srgb, var(--dp-accent) 18%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .sp-row.active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 22%;
+      bottom: 22%;
+      width: 3px;
+      border-radius: 999px;
+      background: var(--dp-accent);
+      box-shadow: 0 0 10px var(--dp-accent);
     }
 
     .sp-row.armed {
       background: rgba(225, 29, 72, 0.22);
       border-color: #f43f5e;
+      box-shadow: 0 4px 16px rgba(244, 63, 94, 0.22);
     }
 
     .sp-icon {
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
       background: var(--dp-tint-1);
+      border: 1px solid color-mix(in srgb, var(--dp-border) 72%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       font-size: 15px;
     }
 
     .sp-icon img { width: 22px; height: 22px; object-fit: contain; }
-    .sp-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .sp-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .sp-title { font-size: 13px; font-weight: 600; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sp-sub { font-size: 11px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sp-badge {
       font-size: 10px;
-      font-weight: 600;
-      padding: 2px 7px;
+      font-weight: 650;
+      padding: 2.5px 8.5px;
       border-radius: 999px;
       background: var(--dp-tint-1);
       color: var(--dp-muted);
       border: 1px solid var(--dp-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       flex-shrink: 0;
+    }
+
+    .sp-row.active .sp-badge {
+      color: var(--dp-text);
+      border-color: color-mix(in srgb, var(--dp-accent) 44%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
     }
 
     .sp-footer {
@@ -280,38 +393,67 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 7px 14px;
-      border-top: 1px solid var(--dp-border);
+      gap: 10px;
+      padding: 8px 14px;
+      border-top: 1px solid color-mix(in srgb, var(--dp-border) 78%, transparent);
       font-size: 11px;
       color: var(--dp-muted);
-      background: var(--dp-footer-bg);
+      background: rgba(0, 0, 0, 0.22);
     }
-    .sp-hints { display: flex; gap: 12px; }
+    :root[data-theme-mode="light"] .sp-footer {
+      background: rgba(15, 23, 42, 0.045);
+    }
+    .sp-hints {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sp-hint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .sp-hint-pill kbd {
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--dp-text);
+      padding: 1.5px 5.5px;
+      border-radius: 5px;
+      background: var(--dp-tint-2);
+      border: 1px solid var(--dp-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
   </style>
 </head>
 <body>
   <div class="spotlight-panel dp-panel" id="spotlightPanel">
     <div class="sp-header">
-      <svg class="sp-search-icon" viewBox="0 0 24 24">
-        <circle cx="11" cy="11" r="7"></circle>
-        <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
-      </svg>
+      <div class="sp-search-badge">
+        <svg class="sp-search-icon" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+        </svg>
+      </div>
       <input
         id="spInput"
         class="sp-input"
         type="text"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Apps, Kacheln, Rechner (15% von 200), ? / ai KI-Frage, g / yt ..."
+        placeholder="Apps, Kacheln, Rechner (15% von 200), ? April KI-Frage, g / yt ..."
       />
-      <span class="sp-kbd">ESC</span>
+      <span class="sp-kbd">Esc</span>
     </div>
 
     <div class="sp-ai-wrap" id="spAiWrap">
       <div class="sp-ai-card">
         <div class="sp-ai-head">
           <div class="sp-ai-title">
-            <span>✨ DeskPulse KI</span>
+            <span class="sp-ai-orb">✨</span>
+            <span>April · DeskPulse KI</span>
             <span class="sp-ai-mode" id="spAiMode">Offline</span>
           </div>
           <div class="sp-ai-actions">
@@ -327,10 +469,11 @@
 
     <div class="sp-footer">
       <div class="sp-hints">
-        <span>↑↓ Navigieren</span>
-        <span>↵ Ausführen</span>
-        <span>? / ai KI-Antwort</span>
-        <span>g / yt Websuche</span>
+        <span class="sp-hint-pill"><kbd>↑↓</kbd> Wählen</span>
+        <span class="sp-hint-pill"><kbd>Enter</kbd> Starten</span>
+        <span class="sp-hint-pill"><kbd>Esc</kbd> Schließen</span>
+        <span class="sp-hint-pill"><kbd>?</kbd> April KI</span>
+        <span class="sp-hint-pill"><kbd>g</kbd>/<kbd>yt</kbd> Web</span>
       </div>
       <span id="spStatus">DeskPulse Spotlight</span>
     </div>

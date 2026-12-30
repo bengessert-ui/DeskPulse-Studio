@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.13";
+const APP_VERSION: &str = "3.0.14";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -65,6 +65,7 @@ pub struct AppState {
     pub active_sleep_timer: Mutex<Option<u64>>,
     pub popup_last_shown: Mutex<HashMap<String, Instant>>,
     pub dock_repin_gen: AtomicU64,
+    pub april_wake_gen: AtomicU64,
 }
 
 impl AppState {
@@ -1694,6 +1695,16 @@ fn sync_all_windows(app: &AppHandle, state: &AppState) {
     sync_fences_windows(app, state);
     sync_widgets_windows(app, state);
     sync_dock_window(app, state);
+    let st = state.store.get_state();
+    let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
+    let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
+    if !active || gaming {
+        if let Some(win) = app.get_webview_window("april-wake") {
+            if win.is_visible().unwrap_or(false) {
+                hide_april_wake_window(app, state, true);
+            }
+        }
+    }
 }
 
 fn hide_sibling_popups(app: &AppHandle, active_label: &str) {
@@ -1858,6 +1869,77 @@ fn popup_dock_coords(state: &AppState, width: f64, height: f64, align: &str) -> 
     (x.round(), y.round())
 }
 
+fn april_wake_coords(state: &AppState, width: f64, height: f64) -> (f64, f64) {
+    let mons = win32_shell::get_monitors();
+    let mon = mons
+        .iter()
+        .find(|m| m.is_primary)
+        .or_else(|| mons.first())
+        .cloned();
+    let Some(m) = mon else {
+        return (400.0, 600.0);
+    };
+    let sf = m.scale_factor.max(1.0);
+    let mx = m.x as f64 / sf;
+    let my = m.y as f64 / sf;
+    let mw = m.width as f64 / sf;
+    let mh = m.height as f64 / sf;
+    let st = state.store.get_state();
+    let dock_h = st["settings"]["dockHeight"].as_f64().unwrap_or(52.0);
+    let x = mx + (mw - width) / 2.0;
+    let y = (my + mh - dock_h - height - 20.0).max(my + 12.0);
+    (x.round(), y.round())
+}
+
+fn schedule_april_wake_autohide(app: &AppHandle, gen: u64, auto_hide_ms: u64) {
+    let app_h = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(auto_hide_ms));
+        let still_latest = app_h
+            .try_state::<Arc<AppState>>()
+            .map(|st| st.april_wake_gen.load(Ordering::SeqCst) == gen)
+            .unwrap_or(false);
+        if !still_latest {
+            return;
+        }
+        let _ = app_h.emit_to("april-wake", "april-wake:state", json!({ "visible": false, "mode": "idle" }));
+        std::thread::sleep(Duration::from_millis(180));
+        let still_latest_after = app_h
+            .try_state::<Arc<AppState>>()
+            .map(|st| st.april_wake_gen.load(Ordering::SeqCst) == gen)
+            .unwrap_or(false);
+        if still_latest_after {
+            if let Some(win) = app_h.get_webview_window("april-wake") {
+                let _ = win.hide();
+            }
+        }
+    });
+}
+
+fn hide_april_wake_window(app: &AppHandle, state: &AppState, immediate: bool) {
+    let gen = state.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = app.emit_to("april-wake", "april-wake:state", json!({ "visible": false, "mode": "idle" }));
+    if immediate {
+        if let Some(win) = app.get_webview_window("april-wake") {
+            let _ = win.hide();
+        }
+        return;
+    }
+    let app_h = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(180));
+        let still_latest = app_h
+            .try_state::<Arc<AppState>>()
+            .map(|st| st.april_wake_gen.load(Ordering::SeqCst) == gen)
+            .unwrap_or(false);
+        if still_latest {
+            if let Some(win) = app_h.get_webview_window("april-wake") {
+                let _ = win.hide();
+            }
+        }
+    });
+}
+
 fn open_studio_window(app: &AppHandle, tab: Option<&str>) {
     if let Some(win) = app.get_webview_window("studio") {
         let _ = win.unminimize();
@@ -1985,6 +2067,9 @@ fn clean_shutdown(app: &AppHandle, state: &AppState) {
     }
     win32_shell::set_win_taskbar_visible(true);
     win32_shell::set_desktop_icons_visible(true);
+    if let Some(win) = app.get_webview_window("april-wake") {
+        let _ = win.hide();
+    }
     for (label, win) in app.webview_windows() {
         if label.starts_with("wallpaper-") {
             if let Some(hwnd) = get_hwnd(&win) {
@@ -2949,12 +3034,120 @@ async fn dp_invoke(
             Ok(json!({ "open": open, "callActive": st.ai_call_active.load(Ordering::Relaxed) }))
         }
 
+        "ai-assist:open" => {
+            let (x, y) = popup_dock_coords(&st, 430.0, 620.0, "right");
+            if let Some(win) = app.get_webview_window("ai-assist") {
+                if win.is_visible().unwrap_or(false) {
+                    let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
+                    let _ = win.set_focus();
+                    let _ = app.emit_to("ai-assist", "panel:open", json!({}));
+                    let _ = app.emit_to("ai-assist", "panel:animate-in", json!({}));
+                    return Ok(json!({ "open": true, "callActive": st.ai_call_active.load(Ordering::Relaxed) }));
+                }
+            }
+            let open = open_or_toggle_popup(
+                &app,
+                "ai-assist",
+                "ai-assist.html",
+                430.0,
+                620.0,
+                Some(x),
+                Some(y),
+                true,
+                false,
+            );
+            Ok(json!({ "open": open, "callActive": st.ai_call_active.load(Ordering::Relaxed) }))
+        }
+
         "ai-assist:close" => {
             // Hides window ONLY (WebView stays alive so background voice call NEVER hangs up!)
             if let Some(win) = app.get_webview_window("ai-assist") {
                 let _ = win.hide();
             }
             Ok(json!({ "ok": true, "callActive": st.ai_call_active.load(Ordering::Relaxed) }))
+        }
+
+        "april-wake:show" => {
+            let mut payload = match arg(0) {
+                Value::Object(map) => Value::Object(map),
+                _ => json!({}),
+            };
+            if let Some(obj) = payload.as_object_mut() {
+                obj.entry("visible".to_string()).or_insert_with(|| json!(true));
+                obj.entry("mode".to_string()).or_insert_with(|| json!("listening"));
+            }
+            let auto_hide_ms = payload["autoHideMs"].as_u64().filter(|&ms| ms > 0);
+            let width = 500.0;
+            let height = 92.0;
+            let (x, y) = april_wake_coords(&st, width, height);
+            let gen = st.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
+
+            let (win, newly_created) = if let Some(w) = app.get_webview_window("april-wake") {
+                (w, false)
+            } else {
+                let w = WebviewWindowBuilder::new(
+                    &app,
+                    "april-wake",
+                    WebviewUrl::App("april-wake.html".into()),
+                )
+                .title("Hey April")
+                .inner_size(width, height)
+                .position(x, y)
+                .decorations(false)
+                .transparent(true)
+                .resizable(false)
+                .skip_taskbar(true)
+                .always_on_top(true)
+                .shadow(false)
+                .focused(false)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?;
+                (w, true)
+            };
+
+            let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
+            let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
+            let _ = win.show();
+            let _ = app.emit_to("april-wake", "april-wake:state", payload.clone());
+
+            if newly_created {
+                let app_re = app.clone();
+                let payload_re = payload.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(150));
+                    let still_latest = app_re
+                        .try_state::<Arc<AppState>>()
+                        .map(|s| s.april_wake_gen.load(Ordering::SeqCst) == gen)
+                        .unwrap_or(false);
+                    if still_latest {
+                        let _ = app_re.emit_to("april-wake", "april-wake:state", payload_re);
+                    }
+                });
+            }
+
+            if let Some(ms) = auto_hide_ms {
+                schedule_april_wake_autohide(&app, gen, ms);
+            }
+
+            Ok(json!({ "ok": true }))
+        }
+
+        "april-wake:update" => {
+            let payload = arg(0);
+            if let Some(ms) = payload["autoHideMs"].as_u64().filter(|&ms| ms > 0) {
+                let gen = st.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
+                schedule_april_wake_autohide(&app, gen, ms);
+            }
+            let _ = app.emit_to("april-wake", "april-wake:state", payload);
+            Ok(json!({ "ok": true }))
+        }
+
+        "april-wake:hide" => {
+            let raw = arg(0);
+            let immediate = raw["immediate"].as_bool().or_else(|| raw.as_bool()).unwrap_or(false);
+            hide_april_wake_window(&app, &st, immediate);
+            Ok(json!({ "ok": true }))
         }
 
         // ---- Auto-Updater ----
@@ -4686,6 +4879,7 @@ pub fn run() {
         active_sleep_timer: Mutex::new(None),
         popup_last_shown: Mutex::new(HashMap::new()),
         dock_repin_gen: AtomicU64::new(0),
+        april_wake_gen: AtomicU64::new(0),
     });
     let _ = cb_slot.set(Arc::clone(&app_state));
 

@@ -6,6 +6,24 @@
   <title>April · DeskPulse KI-Assist</title>
   <link rel="stylesheet" href="theme.css" />
   <style>
+    :root {
+      --april-grad: linear-gradient(135deg, var(--dp-accent), #818cf8);
+      --april-orb-halo: color-mix(in srgb, var(--dp-accent) 48%, rgba(129, 140, 248, 0.35));
+      --april-card-bg: rgba(255, 255, 255, 0.06);
+      --april-card-hover: rgba(255, 255, 255, 0.11);
+      --april-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      --april-hairline: rgba(255, 255, 255, 0.09);
+      --april-input-surface: rgba(255, 255, 255, 0.055);
+    }
+
+    :root[data-theme-mode="light"] {
+      --april-card-bg: rgba(255, 255, 255, 0.62);
+      --april-card-hover: rgba(255, 255, 255, 0.85);
+      --april-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --april-hairline: rgba(15, 23, 42, 0.1);
+      --april-input-surface: rgba(255, 255, 255, 0.72);
+    }
+
     html, body {
       width: 100%;
       height: 100%;
@@ -20,54 +38,171 @@
       display: flex;
       flex-direction: column;
       border-radius: calc(var(--dp-radius, 16px) + 2px);
-      background: linear-gradient(160deg, rgba(var(--dp-surface-rgb), 0.97), rgba(var(--dp-header-rgb), 0.96));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 46%, var(--dp-border));
-      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62), 0 0 28px color-mix(in srgb, var(--dp-accent) 22%, transparent);
+      background:
+        radial-gradient(120% 65% at 10% -8%, color-mix(in srgb, var(--dp-accent) 22%, transparent), transparent 58%),
+        radial-gradient(90% 55% at 96% 0%, rgba(129, 140, 248, 0.16), transparent 55%),
+        rgba(var(--dp-surface-rgb), 0.74);
+      backdrop-filter: blur(24px) saturate(155%);
+      -webkit-backdrop-filter: blur(24px) saturate(155%);
+      border: 1px solid var(--dp-border);
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.54),
+        0 0 36px color-mix(in srgb, var(--dp-accent) 18%, transparent),
+        var(--april-specular),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.2);
       overflow: hidden;
+    }
+
+    :root[data-theme-mode="light"] .assist-shell {
+      background:
+        radial-gradient(120% 65% at 10% -8%, color-mix(in srgb, var(--dp-accent) 14%, transparent), transparent 58%),
+        radial-gradient(90% 55% at 96% 0%, rgba(129, 140, 248, 0.12), transparent 55%),
+        rgba(var(--dp-surface-rgb), 0.82);
+      box-shadow:
+        0 22px 54px rgba(15, 23, 42, 0.18),
+        0 0 28px color-mix(in srgb, var(--dp-accent) 12%, transparent),
+        var(--april-specular);
     }
 
     .assist-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 11px 13px;
-      border-bottom: 1px solid var(--dp-border);
-      background: rgba(var(--dp-header-rgb), 0.78);
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--april-hairline);
+      background: rgba(var(--dp-header-rgb), 0.42);
+      box-shadow: var(--april-specular);
+      flex-shrink: 0;
     }
 
-    .assist-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .assist-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .assist-orb {
-      width: 30px; height: 30px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--dp-accent), #a855f7);
-      color: var(--dp-on-accent); display: flex; align-items: center; justify-content: center;
-      font-size: 15px; font-weight: 800; flex-shrink: 0;
-      box-shadow: 0 0 16px color-mix(in srgb, var(--dp-accent) 55%, transparent);
+      width: 34px; height: 34px; border-radius: 50%;
+      background: var(--april-grad);
+      color: #ffffff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 800; flex-shrink: 0;
+      box-shadow:
+        0 0 0 3px color-mix(in srgb, var(--dp-accent) 18%, transparent),
+        0 0 18px var(--april-orb-halo),
+        inset 0 1px 1px rgba(255, 255, 255, 0.45);
+      transition: transform 0.2s var(--dp-ease), box-shadow 0.2s var(--dp-ease);
     }
-    .assist-title-row { display: flex; align-items: center; gap: 6px; }
-    .assist-title { font-size: 13.5px; font-weight: 800; color: var(--dp-text); line-height: 1.15; letter-spacing: -0.01em; }
+    .assist-orb.is-listening {
+      animation: aprilHeaderPulse 1.15s ease-in-out infinite;
+    }
+    .assist-orb.is-speaking {
+      animation: aprilHeaderSpeak 0.85s ease-in-out infinite;
+    }
+    @keyframes aprilHeaderPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28), 0 0 18px rgba(52, 211, 153, 0.52), inset 0 1px 1px rgba(255,255,255,0.45);
+      }
+      50% {
+        transform: scale(1.07);
+        box-shadow: 0 0 0 6px rgba(52, 211, 153, 0.14), 0 0 26px rgba(52, 211, 153, 0.72), inset 0 1px 1px rgba(255,255,255,0.45);
+      }
+    }
+    @keyframes aprilHeaderSpeak {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--dp-accent) 26%, transparent), 0 0 20px var(--april-orb-halo), inset 0 1px 1px rgba(255,255,255,0.45);
+      }
+      50% {
+        transform: scale(1.08);
+        box-shadow: 0 0 0 6px rgba(129, 140, 248, 0.24), 0 0 30px rgba(129, 140, 248, 0.65), inset 0 1px 1px rgba(255,255,255,0.45);
+      }
+    }
+
+    .assist-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .assist-title {
+      font-size: 13.5px; font-weight: 800; color: var(--dp-text);
+      line-height: 1.15; letter-spacing: -0.015em; white-space: nowrap;
+    }
     .prov-badge {
-      font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 999px;
-      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
-      color: var(--dp-accent); letter-spacing: 0.02em; white-space: nowrap;
+      font-size: 9.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 38%, transparent);
+      color: var(--dp-accent); letter-spacing: 0.015em; white-space: nowrap;
+      box-shadow: var(--april-specular);
     }
-    .prov-badge.gemini { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
-    .prov-badge.openai { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #34d399; }
-    .prov-badge.local { background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.36); color: var(--dp-muted); }
-    .assist-sub { font-size: 10px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .prov-badge.gemini {
+      background: color-mix(in srgb, #38bdf8 16%, rgba(129, 140, 248, 0.14));
+      border-color: rgba(129, 140, 248, 0.42);
+      color: #7dd3fc;
+    }
+    .prov-badge.openai { background: rgba(16, 185, 129, 0.15); border-color: rgba(52, 211, 153, 0.42); color: #34d399; }
+    .prov-badge.local { background: var(--april-card-bg); border-color: var(--dp-border); color: var(--dp-muted); }
+    :root[data-theme-mode="light"] .prov-badge.gemini { color: #0284c7; background: rgba(56, 189, 248, 0.14); }
+    :root[data-theme-mode="light"] .prov-badge.openai { color: #059669; background: rgba(16, 185, 129, 0.12); }
+
+    .assist-sub-row {
+      display: flex; align-items: center; gap: 5px;
+      margin-top: 2px; min-width: 0;
+    }
+    .sub-dot {
+      width: 6.5px; height: 6.5px; border-radius: 50%; flex-shrink: 0;
+      background: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+    }
+    .assist-sub-row.live .sub-dot {
+      animation: subDotPulse 1.3s ease-in-out infinite;
+    }
+    @keyframes subDotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.72; }
+    }
+    .assist-sub {
+      font-size: 10.5px; color: var(--dp-muted); font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .assist-sub-row.live .assist-sub { color: #34d399; font-weight: 600; }
+    :root[data-theme-mode="light"] .assist-sub-row.live .assist-sub { color: #059669; }
 
     .head-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .icon-btn {
-      height: 28px; min-width: 28px; padding: 0 7px; border-radius: 8px;
-      border: 1px solid var(--dp-border); background: var(--dp-tint-1); color: var(--dp-text);
+      height: 30px; min-width: 30px; padding: 0 8px; border-radius: 10px;
+      border: 1px solid var(--april-hairline);
+      background: var(--april-card-bg);
+      color: var(--dp-text);
       font-size: 12px; font-weight: 700; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      box-shadow: var(--april-specular);
+      transition: background 0.16s var(--dp-ease), border-color 0.16s var(--dp-ease), transform 0.16s var(--dp-ease), box-shadow 0.16s var(--dp-ease);
     }
-    .icon-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
-    .icon-btn.active { background: color-mix(in srgb, var(--dp-accent) 24%, transparent); border-color: var(--dp-accent); color: var(--dp-accent); }
-    .icon-btn.call-live { background: rgba(34, 197, 94, 0.22); border-color: #22c55e; color: #86efac; }
-    .icon-btn.call-end { background: rgba(244, 63, 94, 0.24); border-color: #f43f5e; color: #fda4af; }
+    .icon-btn:hover {
+      background: var(--april-card-hover);
+      border-color: color-mix(in srgb, var(--dp-accent) 65%, var(--dp-border));
+      transform: translateY(-1px);
+      box-shadow: var(--april-specular), 0 4px 12px color-mix(in srgb, var(--dp-accent) 18%, transparent);
+    }
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.active {
+      background: color-mix(in srgb, var(--dp-accent) 20%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 62%, transparent);
+      color: var(--dp-accent);
+    }
+    .icon-btn.call-live {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      padding: 0 10px;
+    }
+    .icon-btn.call-live:hover {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: #34d399;
+      box-shadow: var(--april-specular), 0 4px 14px rgba(16, 185, 129, 0.25);
+    }
+    :root[data-theme-mode="light"] .icon-btn.call-live { color: #059669; }
+    .icon-btn.call-end {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: #fca5a5;
+      padding: 0 10px;
+    }
+    :root[data-theme-mode="light"] .icon-btn.call-end { color: #dc2626; }
 
     /* Live Voice Call Overlay Stage */
     .call-stage {
@@ -75,145 +210,226 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      padding: 18px 14px;
-      border-bottom: 1px solid var(--dp-border);
-      background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--dp-accent) 20%, transparent), rgba(0, 0, 0, 0.28) 70%);
+      gap: 11px;
+      padding: 20px 16px;
+      border-bottom: 1px solid var(--april-hairline);
+      background:
+        radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--dp-accent) 24%, transparent), rgba(129, 140, 248, 0.08) 45%, transparent 74%),
+        rgba(0, 0, 0, 0.18);
+      flex-shrink: 0;
+    }
+    :root[data-theme-mode="light"] .call-stage {
+      background:
+        radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--dp-accent) 16%, transparent), rgba(129, 140, 248, 0.08) 48%, transparent 74%),
+        rgba(255, 255, 255, 0.4);
     }
     .call-stage.open { display: flex; }
 
     .voice-orb {
-      width: 72px; height: 72px; border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, #ffffff 0%, var(--dp-accent) 36%, #8b5cf6 78%, #1e1b4b 100%);
-      box-shadow: 0 0 28px color-mix(in srgb, var(--dp-accent) 65%, transparent);
+      width: 76px; height: 76px; border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, var(--dp-accent) 34%, #818cf8 74%, #1e1b4b 100%);
+      box-shadow:
+        0 0 0 6px color-mix(in srgb, var(--dp-accent) 14%, transparent),
+        0 0 32px color-mix(in srgb, var(--dp-accent) 60%, transparent),
+        inset 0 2px 6px rgba(255, 255, 255, 0.45);
       display: flex; align-items: center; justify-content: center; font-size: 26px;
       transition: transform 0.14s ease-out, box-shadow 0.14s ease-out;
     }
     .voice-orb.listening {
       transform: scale(var(--orb-scale, 1));
-      box-shadow: 0 0 calc(24px + var(--orb-glow, 0px)) color-mix(in srgb, var(--dp-accent) 52%, rgba(34, 197, 94, 0.85));
+      box-shadow:
+        0 0 0 6px rgba(52, 211, 153, 0.16),
+        0 0 calc(26px + var(--orb-glow, 0px)) color-mix(in srgb, var(--dp-accent) 48%, rgba(52, 211, 153, 0.85)),
+        inset 0 2px 6px rgba(255, 255, 255, 0.45);
     }
-    .voice-orb.speaking { animation: orbSpeak 0.65s ease-in-out infinite; }
+    .voice-orb.speaking { animation: orbSpeak 0.68s ease-in-out infinite; }
     .voice-orb.thinking { animation: orbThink 1.6s linear infinite; }
     @keyframes orbSpeak {
-      0%, 100% { transform: scale(1.02); box-shadow: 0 0 28px rgba(168, 85, 247, 0.7); }
-      50% { transform: scale(1.16); box-shadow: 0 0 48px color-mix(in srgb, var(--dp-accent) 88%, transparent); }
+      0%, 100% { transform: scale(1.02); box-shadow: 0 0 0 6px rgba(129, 140, 248, 0.2), 0 0 28px rgba(129, 140, 248, 0.7); }
+      50% { transform: scale(1.14); box-shadow: 0 0 0 10px color-mix(in srgb, var(--dp-accent) 22%, transparent), 0 0 46px color-mix(in srgb, var(--dp-accent) 85%, transparent); }
     }
     @keyframes orbThink {
       0% { transform: scale(0.96) rotate(0deg); }
-      50% { transform: scale(1.06) rotate(180deg); }
+      50% { transform: scale(1.05) rotate(180deg); }
       100% { transform: scale(0.96) rotate(360deg); }
     }
 
     .call-status { font-size: 12.5px; font-weight: 700; color: var(--dp-text); text-align: center; }
-    .call-hint { font-size: 10.5px; color: var(--dp-muted); text-align: center; line-height: 1.3; max-width: 310px; }
+    .call-hint { font-size: 10.5px; color: var(--dp-muted); text-align: center; line-height: 1.35; max-width: 310px; }
     .call-controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
     .quick-bar {
-      display: flex; flex-wrap: wrap; gap: 5px;
-      padding: 8px 11px; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex; flex-wrap: wrap; gap: 6px;
+      padding: 9px 13px;
+      border-bottom: 1px solid var(--april-hairline);
+      flex-shrink: 0;
     }
     .q-chip {
-      padding: 4px 8px; border-radius: 999px; border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10.5px; font-weight: 600;
-      cursor: pointer; transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+      padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--april-hairline);
+      background: var(--april-card-bg);
+      color: var(--dp-text); font-size: 10.8px; font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--april-specular);
+      transition: background 0.15s var(--dp-ease), border-color 0.15s var(--dp-ease), transform 0.15s var(--dp-ease), box-shadow 0.15s var(--dp-ease);
     }
-    .q-chip:hover { background: color-mix(in srgb, var(--dp-accent) 18%, transparent); border-color: var(--dp-accent); transform: translateY(-1px); }
+    .q-chip:hover {
+      background: color-mix(in srgb, var(--dp-accent) 18%, var(--april-card-hover));
+      border-color: color-mix(in srgb, var(--dp-accent) 70%, transparent);
+      transform: translateY(-1px);
+      box-shadow: var(--april-specular), 0 4px 14px color-mix(in srgb, var(--dp-accent) 24%, transparent);
+    }
+    .q-chip:active { transform: scale(0.96); }
 
     .chat-log {
-      flex: 1; overflow-y: auto; padding: 11px;
-      display: flex; flex-direction: column; gap: 8px; user-select: text;
+      flex: 1; overflow-y: auto; padding: 13px;
+      display: flex; flex-direction: column; gap: 10px; user-select: text;
     }
     .chat-log::-webkit-scrollbar { width: 5px; }
-    .chat-log::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+    .chat-log::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
 
     .msg {
-      padding: 9px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.48;
+      padding: 10px 13px; font-size: 12.6px; line-height: 1.45;
       white-space: pre-wrap; word-break: break-word; user-select: text;
-      animation: dpTabIn 0.2s ease both;
+      animation: dpTabIn 0.22s var(--dp-ease) both;
     }
     .msg.user {
-      align-self: flex-end; max-width: 86%;
-      background: color-mix(in srgb, var(--dp-accent) 22%, rgba(15, 23, 42, 0.6));
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 45%, transparent); color: var(--dp-text);
+      align-self: flex-end; max-width: 84%;
+      border-radius: 13px 13px 4px 13px;
+      background: var(--april-grad);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+      box-shadow: 0 8px 22px color-mix(in srgb, var(--dp-accent) 28%, rgba(0, 0, 0, 0.28)), inset 0 1px 0 rgba(255, 255, 255, 0.26);
     }
+    .msg.user .msg-meta { color: rgba(255, 255, 255, 0.8); }
+    .msg.user .msg-body code { background: rgba(0, 0, 0, 0.22); border-color: rgba(255, 255, 255, 0.25); color: #ffffff; }
     .msg.bot {
-      align-self: flex-start; max-width: 96%;
-      background: var(--dp-tint-1); border: 1px solid var(--dp-border); color: var(--dp-text);
+      align-self: flex-start; max-width: 94%;
+      border-radius: 13px 13px 13px 4px;
+      background: var(--april-card-bg);
+      border: 1px solid var(--dp-border);
+      color: var(--dp-text);
+      box-shadow: var(--april-specular), 0 6px 18px rgba(0, 0, 0, 0.14);
     }
-    .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 600; }
+    :root[data-theme-mode="light"] .msg.bot {
+      box-shadow: var(--april-specular), 0 4px 14px rgba(15, 23, 42, 0.06);
+    }
+    .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 700; letter-spacing: 0.01em; }
     .msg-body code {
-      font-family: Consolas, monospace; font-size: 11px; padding: 1px 4px; border-radius: 4px;
+      font-family: Consolas, monospace; font-size: 11px; padding: 1px 5px; border-radius: 5px;
       background: var(--dp-input-bg); border: 1px solid var(--dp-border);
     }
     .action-pills {
-      display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;
+      display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
     }
     .action-pill {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
-      background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
-      border: 1px solid color-mix(in srgb, var(--dp-accent) 42%, transparent);
-      color: var(--dp-text);
+      padding: 2.5px 9px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.38);
+      color: #6ee7b7;
+      box-shadow: var(--april-specular);
     }
+    .action-pill.cyan {
+      background: rgba(6, 182, 212, 0.15);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+    }
+    .action-pill.indigo {
+      background: rgba(129, 140, 248, 0.16);
+      border-color: rgba(129, 140, 248, 0.42);
+      color: #c7d2fe;
+    }
+    :root[data-theme-mode="light"] .action-pill { color: #059669; background: rgba(16, 185, 129, 0.12); }
+    :root[data-theme-mode="light"] .action-pill.cyan { color: #0284c7; background: rgba(56, 189, 248, 0.12); }
+    :root[data-theme-mode="light"] .action-pill.indigo { color: #4f46e5; background: rgba(129, 140, 248, 0.12); }
 
     .voice-bar {
-      display: flex; align-items: center; gap: 7px;
-      padding: 6px 11px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      background: rgba(var(--dp-header-rgb), 0.56);
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 13px;
+      border-top: 1px solid var(--april-hairline);
+      background: rgba(var(--dp-header-rgb), 0.32);
+      flex-shrink: 0;
     }
     .voice-bar-label {
       font-size: 10.5px; font-weight: 700; color: var(--dp-muted);
       white-space: nowrap; flex-shrink: 0;
     }
     .voice-select {
-      flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: 8px;
-      border: 1px solid var(--dp-border); background: var(--dp-input-bg); color: var(--dp-text);
+      flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: 10px;
+      border: 1px solid var(--april-hairline); background: var(--april-input-surface); color: var(--dp-text);
       font-size: 11px; font-weight: 600; outline: none; cursor: pointer;
+      box-shadow: var(--april-specular);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .voice-select:hover { border-color: color-mix(in srgb, var(--dp-accent) 60%, var(--dp-border)); }
-    .voice-select:focus { border-color: var(--dp-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 22%, transparent); }
+    .voice-select:focus { border-color: var(--dp-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dp-accent) 18%, transparent); }
     .voice-select option { background: #0f172a; color: #f8fafc; }
+    :root[data-theme-mode="light"] .voice-select option { background: #ffffff; color: #0f172a; }
 
     .input-bar {
-      display: flex; align-items: center; gap: 6px;
-      padding: 9px 11px; border-top: 1px solid var(--dp-border); background: var(--dp-footer-bg);
+      display: flex; align-items: center; gap: 7px;
+      margin: 8px 12px 11px;
+      padding: 5px 6px 5px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--dp-border);
+      background: var(--april-input-surface);
+      box-shadow: var(--april-specular), 0 4px 16px rgba(0, 0, 0, 0.16);
+      flex-shrink: 0;
+      transition: border-color 0.16s var(--dp-ease), box-shadow 0.16s var(--dp-ease);
+    }
+    .input-bar:focus-within {
+      border-color: color-mix(in srgb, var(--dp-accent) 75%, transparent);
+      box-shadow: var(--april-specular), 0 0 0 3px color-mix(in srgb, var(--dp-accent) 18%, transparent), 0 6px 20px rgba(0, 0, 0, 0.2);
     }
     .prompt-input {
-      flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px;
-      border: 1px solid var(--dp-border); background: var(--dp-input-bg); color: var(--dp-text);
-      font-size: 12.5px; outline: none; user-select: text;
+      flex: 1; min-width: 0; padding: 7px 6px; border: none; background: transparent;
+      color: var(--dp-text); font-size: 12.6px; font-family: inherit; outline: none; user-select: text;
     }
-    .prompt-input:focus { border-color: var(--dp-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--dp-accent) 22%, transparent); }
+    .prompt-input::placeholder { color: var(--dp-muted); opacity: 0.85; }
     .send-btn {
-      padding: 8px 12px; border-radius: 10px; border: none;
-      background: var(--dp-accent); color: var(--dp-on-accent);
-      font-size: 12px; font-weight: 700; cursor: pointer;
+      width: 34px; height: 34px; padding: 0; border-radius: 10px; border: none; flex-shrink: 0;
+      background: var(--april-grad); color: #ffffff;
+      font-size: 14px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--dp-accent) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s var(--dp-ease), filter 0.15s var(--dp-ease), box-shadow 0.15s var(--dp-ease);
     }
-    .send-btn:hover { filter: brightness(1.1); }
-    .send-btn:disabled { opacity: 0.5; cursor: default; }
+    .send-btn:hover { transform: scale(1.05); filter: brightness(1.08); box-shadow: 0 6px 18px color-mix(in srgb, var(--dp-accent) 55%, transparent); }
+    .send-btn:active { transform: scale(0.95); }
+    .send-btn:disabled { opacity: 0.45; cursor: default; transform: none; }
 
     .mic-btn {
-      width: 33px; height: 33px; border-radius: 10px;
-      border: 1px solid var(--dp-border); background: var(--dp-tint-1); color: var(--dp-text);
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+      border: 1px solid var(--april-hairline); background: var(--april-card-bg); color: var(--dp-text);
       font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      box-shadow: var(--april-specular);
+      transition: background 0.15s var(--dp-ease), border-color 0.15s var(--dp-ease), transform 0.15s var(--dp-ease);
     }
+    .mic-btn:hover { background: var(--april-card-hover); border-color: color-mix(in srgb, var(--dp-accent) 60%, transparent); transform: scale(1.04); }
     .mic-btn.active { background: color-mix(in srgb, var(--dp-accent) 22%, transparent); border-color: var(--dp-accent); color: var(--dp-accent); }
-    .mic-btn.listening { background: rgba(244, 63, 94, 0.24); border-color: #f43f5e; color: #fda4af; animation: dpPulseGlow 1.1s infinite; }
+    .mic-btn.listening {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: #ef4444;
+      color: #fca5a5;
+      animation: dpPulseGlow 1.1s infinite;
+    }
   </style>
 </head>
 <body>
   <div class="assist-shell dp-panel" id="panel">
     <div class="assist-header">
       <div class="assist-brand">
-        <div class="assist-orb">✨</div>
+        <div class="assist-orb" id="assistOrb">✨</div>
         <div style="min-width:0;">
           <div class="assist-title-row">
-            <span class="assist-title">✨ April</span>
+            <span class="assist-title">April · KI-Assistent</span>
             <span class="prov-badge local" id="provBadge">Lokal</span>
           </div>
-          <div class="assist-sub" id="modeSubtitle">Sag „Hey April“ zum Öffnen · Alt+A</div>
+          <div class="assist-sub-row" id="modeSubtitleRow">
+            <span class="sub-dot"></span>
+            <span class="assist-sub" id="modeSubtitle">Sag „Hey April“ zum Öffnen</span>
+          </div>
         </div>
       </div>
       <div class="head-actions">
@@ -238,7 +454,7 @@
     </div>
 
     <div class="quick-bar">
-      <button class="q-chip" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁️ Bildschirm</button>
+      <button class="q-chip" data-vision="1" data-prompt="Schau auf meinen Bildschirm und sag mir kurz, was du siehst und wie du helfen kannst.">👁 Bildschirm</button>
       <button class="q-chip" data-prompt="Desktop aufräumen">🧹 Sortieren</button>
       <button class="q-chip" data-prompt="Musik play/pause">🎵 Musik</button>
       <button class="q-chip" data-prompt="Wie ist mein Systemstatus?">📊 PC-Status</button>
@@ -248,8 +464,8 @@
 
     <div class="chat-log" id="chatLog">
       <div class="msg bot">
-        <div class="msg-meta">✨ April · KI-Assistentin</div>
-        <div class="msg-body">Hey! Ich bin <b>April</b>, deine DeskPulse-KI. ✨<br>Starte oben per <b>📞 Call</b> einen Live-Sprach-Call, aktiviere <b>👁️ Screen-Vision</b> oder sag einfach <b>„Hey April“</b> — ich öffne Apps, steuere Musik &amp; Lautstärke, suche im Web und halte deinen Desktop sauber.</div>
+        <div class="msg-meta">✨ April · KI-Assistent</div>
+        <div class="msg-body">Hey! Ich bin <b>April</b>, deine DeskPulse-KI.<br>Starte oben per <b>📞 Call</b> einen Live-Call, aktiviere <b>👁 Screen-Vision</b> oder sag einfach <b>„Hey April“</b> — ich öffne Apps, steuere Musik &amp; Lautstärke, suche im Web und halte deinen Desktop sauber.</div>
       </div>
     </div>
 
@@ -262,8 +478,8 @@
 
     <div class="input-bar">
       <button class="mic-btn" id="btnMic" title="Einmalig per Sprache fragen">🎙️</button>
-      <input class="prompt-input" id="promptInput" placeholder="Frage stellen, Bildschirm prüfen oder PC steuern…" autocomplete="off" />
-      <button class="send-btn" id="btnSend">Senden</button>
+      <input class="prompt-input" id="promptInput" placeholder="Sprich mit April oder tippe…" autocomplete="off" />
+      <button class="send-btn" id="btnSend" title="Senden (Enter)">➤</button>
     </div>
   </div>
 
@@ -278,9 +494,11 @@
     const btnLiveCall = document.getElementById('btnLiveCall');
     const callStage = document.getElementById('callStage');
     const voiceOrb = document.getElementById('voiceOrb');
+    const assistOrb = document.getElementById('assistOrb');
     const callStatusText = document.getElementById('callStatusText');
     const btnCallVision = document.getElementById('btnCallVision');
     const modeSubtitle = document.getElementById('modeSubtitle');
+    const modeSubtitleRow = document.getElementById('modeSubtitleRow');
     const provBadge = document.getElementById('provBadge');
     const selAssistVoice = document.getElementById('selAssistVoice');
 
@@ -677,13 +895,14 @@
       hasGeminiKey = Boolean(key && !isOpenAiOrRouter);
 
       const prov = key
-        ? (provRaw === 'openai' ? 'OpenAI' : provRaw === 'openrouter' ? 'OpenRouter' : 'Gemini')
+        ? (provRaw === 'openai' ? 'OpenAI' : provRaw === 'openrouter' ? 'OpenRouter' : 'Gemini 3.5')
         : 'Lokal';
       if (provBadge) {
         provBadge.textContent = prov;
-        provBadge.className = 'prov-badge ' + (key ? (prov === 'Gemini' ? 'gemini' : 'openai') : 'local');
+        provBadge.className = 'prov-badge ' + (key ? (prov === 'Gemini 3.5' ? 'gemini' : 'openai') : 'local');
       }
-      modeSubtitle.textContent = 'Sag „Hey April“ zum Öffnen · Alt+A';
+      if (modeSubtitleRow) modeSubtitleRow.classList.toggle('live', liveCallActive);
+      modeSubtitle.textContent = liveCallActive ? 'Live-Call aktiv · Neural TTS' : 'Sag „Hey April“ zum Öffnen';
 
       currentTtsVoice = s.aiTtsVoice || 'auto';
       const parsedRate = Number(s.aiTtsRate);
@@ -716,7 +935,15 @@
         wrap.className = 'action-pills';
         container.appendChild(wrap);
       }
-      wrap.innerHTML = pills.map((p) => `<span class="action-pill">⚡ ${escapeHtml(p)}</span>`).join('');
+      wrap.innerHTML = pills.map((p) => {
+        const raw = String(p || '');
+        const lower = raw.toLowerCase();
+        const isUndo = lower.includes('undo') || lower.includes('rückgängig');
+        const isVision = lower.includes('screen-vision') || lower.includes('vision');
+        const cls = isUndo ? 'action-pill indigo' : isVision ? 'action-pill cyan' : 'action-pill';
+        const ico = isUndo ? '↩️' : isVision ? '👁' : '⚡';
+        return `<span class="${cls}">${ico} ${escapeHtml(raw)}</span>`;
+      }).join('');
     }
 
     function appendMsg(role, text, metaLabel) {
@@ -862,6 +1089,10 @@
 
     function setCallVisual(mode, label) {
       voiceOrb.className = 'voice-orb ' + mode;
+      if (assistOrb) {
+        assistOrb.classList.toggle('is-listening', mode === 'listening');
+        assistOrb.classList.toggle('is-speaking', mode === 'speaking' || mode === 'thinking');
+      }
       if (mode !== 'listening') resetOrbVolume();
       voiceOrb.textContent = mode === 'listening' ? '🎙️' : mode === 'speaking' ? '🔊' : '✨';
       callStatusText.textContent = label;
@@ -1218,15 +1449,19 @@
       } else if (res && res.action) {
         list.push(res.action);
       }
-      if (!list.length) return '';
-
       const pills = [];
       const extraLines = [];
+      let sortedCount = 0;
       for (const act of list) {
         const outcome = await executeSingleAction(act);
-        if (outcome && outcome.pill) pills.push(outcome.pill);
+        if (outcome && outcome.pill) {
+          pills.push(outcome.pill);
+          if (/sortiert/i.test(outcome.pill)) sortedCount += 1;
+        }
         if (outcome && outcome.extraText) extraLines.push(outcome.extraText);
       }
+      if (sortedCount > 0) pills.push('Undo bereit');
+      if (res && res.usedVision) pills.push('Screen-Vision genutzt');
       if (msgEl && pills.length) {
         renderActionPills(msgEl, pills);
       }
@@ -1462,6 +1697,8 @@
       callStage.classList.add('open');
       btnLiveCall.className = 'icon-btn call-end';
       btnLiveCall.textContent = '📵 Beenden';
+      if (modeSubtitleRow) modeSubtitleRow.classList.add('live');
+      if (modeSubtitle) modeSubtitle.textContent = 'Live-Call aktiv · Neural TTS';
       notifyCallState(true);
       runLiveCallLoop();
     }
@@ -1472,6 +1709,11 @@
       callStage.classList.remove('open');
       btnLiveCall.className = 'icon-btn call-live';
       btnLiveCall.textContent = '📞 Call';
+      if (assistOrb) {
+        assistOrb.classList.remove('is-listening', 'is-speaking');
+      }
+      if (modeSubtitleRow) modeSubtitleRow.classList.remove('live');
+      if (modeSubtitle) modeSubtitle.textContent = 'Sag „Hey April“ zum Öffnen';
       btnMic.classList.remove('listening');
       listening = false;
       stopCurrentSpeech();
@@ -1523,6 +1765,7 @@
 
       listening = true;
       btnMic.classList.add('listening');
+      if (assistOrb) assistOrb.classList.add('is-listening');
 
       if (canUseGeminiAudio()) {
         promptInput.placeholder = '🎙️ Sprich jetzt (erneut klicken zum Stoppen)…';
@@ -1540,7 +1783,8 @@
           });
           listening = false;
           btnMic.classList.remove('listening');
-          promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
+          if (assistOrb && !liveCallActive) assistOrb.classList.remove('is-listening');
+          promptInput.placeholder = 'Sprich mit April oder tippe…';
 
           if (!liveCallActive) releaseMicResources();
 
@@ -1561,7 +1805,8 @@
         } finally {
           listening = false;
           btnMic.classList.remove('listening');
-          promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
+          if (assistOrb && !liveCallActive) assistOrb.classList.remove('is-listening');
+          promptInput.placeholder = 'Sprich mit April oder tippe…';
         }
         if (!usedFallback) return;
       }
@@ -1569,6 +1814,7 @@
       // Offline / non-Gemini fallback
       listening = true;
       btnMic.classList.add('listening');
+      if (assistOrb) assistOrb.classList.add('is-listening');
       promptInput.placeholder = '🎙️ Ich höre zu (Deutsch)…';
       try {
         const res = await window.deskpulse.aiVoiceListen(9);
@@ -1583,7 +1829,8 @@
       } finally {
         listening = false;
         btnMic.classList.remove('listening');
-        promptInput.placeholder = 'Frage stellen, Bildschirm prüfen oder PC steuern…';
+        if (assistOrb && !liveCallActive) assistOrb.classList.remove('is-listening');
+        promptInput.placeholder = 'Sprich mit April oder tippe…';
       }
     };
 
