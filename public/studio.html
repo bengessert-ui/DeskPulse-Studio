@@ -1177,39 +1177,40 @@
         <section class="tab-panel" id="tab-backups">
           <div class="page-header">
             <div>
-              <h1>Desktop-Backups &amp; Snapshots</h1>
-              <p>Erstelle jederzeit manuelle Abbilder deines aktuellen Desktops (inkl. Windows-Icon-Positionen, Kacheln, Taskleiste &amp; Design) und lege fest, welches Backup beim Wechsel in den <strong>Original-Windows-Modus</strong> automatisch wiederhergestellt wird.</p>
+              <h1>Desktop-Backups &amp; Profile</h1>
+              <p>Unterscheide sauber zwischen deinem <strong>Original-Desktop-Backup</strong> (dein unberührter Windows-Desktop vor DeskPulse — 0 Kacheln, 0 Widgets &amp; originale Icon-Koordinaten) und deinen <strong>eigenen Backups / Profilen</strong> (z. B. Gaming, Arbeit, Streaming mit Kacheln, Taskleiste, Widgets &amp; Design).</p>
             </div>
           </div>
 
-          <!-- Quick Windows Icon-Layout Backup (integrated cleanly here) -->
+          <!-- Original Windows Desktop Backup Card -->
           <div class="panel-box panel-accent">
             <div class="control-row">
               <div class="control-label">
-                <strong>🛡️ Schnell-Backup: Windows Desktop-Icon-Positionen</strong>
-                <span id="backupStampText">Speichert deine Windows-Desktop-Icon-Positionen für den Wechsel zurück in den Original-Modus</span>
+                <strong>🛡️ Original-Desktop-Backup (Standard-Windows-Zustand)</strong>
+                <span id="backupStampText">Speichert deine echten Windows-Desktop-Icon-Positionen für den sauberen Wechsel zurück in den Original-Windows-Modus</span>
               </div>
               <div class="btn-row">
-                <button class="btn btn-primary" id="btnBackupNow">Jetzt sichern</button>
-                <button class="btn" id="btnRestoreBackup">Backup laden</button>
+                <button class="btn btn-primary" id="btnBackupNow" title="Speichert sofort ein Schnell-Backup deines aktuellen Desktops inkl. Icon-Koordinaten">Jetzt sichern</button>
+                <button class="btn" id="btnRestoreBackup" title="Stellt das markierte Original-Windows-Backup (0 Kacheln, 0 Widgets & originale Icon-Positionen) wieder her">Original-Backup laden</button>
               </div>
             </div>
           </div>
 
+          <!-- Custom Named Backups / Profiles Card -->
           <div class="panel-box">
             <div class="control-row">
               <div class="control-label">
-                <strong>Neues benanntes Desktop-Backup erstellen</strong>
-                <span>Gib einen Namen ein (z. B. „Gaming-Layout“, „Arbeit“ oder „Vor Aufräumen“)</span>
+                <strong>💾 Eigenes Backup / Profil erstellen</strong>
+                <span>Sichert dein aktuelles DeskPulse-Setup (Kacheln, Widgets, Taskleiste, Theme &amp; Desktop-Icon-Positionen) als Profil — z. B. „Gaming-Layout“, „Arbeit“ oder „Vor Aufräumen“</span>
               </div>
               <div class="btn-row">
-                <input class="text-input" id="backupNameInput" placeholder="Name des Backups…" style="width: 220px;" />
+                <input class="text-input" id="backupNameInput" placeholder="Name des Profils / Backups…" style="width: 220px;" />
                 <button class="btn btn-primary" id="btnCreateNamedBackup">+ Backup erstellen</button>
               </div>
             </div>
           </div>
 
-          <div class="section-title">Gespeicherte Desktop-Backups</div>
+          <div class="section-title">Gespeicherte Backups &amp; Profile (Original-Backup ist mit Badge markiert)</div>
           <div class="dock-pinned-list" id="backupsList"></div>
         </section>
 
@@ -1423,17 +1424,31 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.0.11 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.0.12 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.0.11</span>
-                  <strong>Echtes Windows-11-Tray-Flyout (^) live verifiziert &amp; repariert</strong>
+                  <span class="changelog-ver-badge emerald">v3.0.12</span>
+                  <strong>5-Agenten Komplett-Audit — 120-FPS DWM-GPU-Fenster-Animationen (auch maximiert!), April-KI Live-Optimierung, Port-47821-Auto-Heal &amp; Win32-Härtung</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>✨ 120-FPS DWM-Live-Thumbnail GPU-Animationen für ALLE Fenster (auch maximiert!):</strong> Komplett neue DWM-Overlay-Engine (<code>DwmRegisterThumbnail</code>) animiert jetzt sowohl normale als auch maximierte Programme (Opera GX, Discord, Explorer, Chrome, Spotify) in allen 16 Stilen beim Öffnen, Wiederherstellen und Taskleisten-Wechsel — 0 % Flackern, 0 % App-Resizing, 0 % Lag.</li>
+                <li><strong>🗣️ April KI &amp; „Hey April“ gehärtet:</strong> Live-optimierte Gemini-Modellkette (<code>gemini-3.5-flash-lite</code> ~560 ms → <code>gemini-3-flash-preview</code> ~690 ms + <code>gemini-3.8-flash-lite-tts</code>), kein Thought-Leak, Wake-Word pausiert sauber bei Live-Calls &amp; Gaming-Modus, volle Parität zwischen April-Assistent &amp; April-Widget.</li>
+                <li><strong>📱 Smartphone-Sync Port-47821-Auto-Heal &amp; Clean-Mode/Backup-Härtung:</strong> Automatische Heilung des LAN-Ports zurück auf <code>47821</code>, Original-Backup-Erkennung (<code>entry</code>) korrigiert, Clean-Modus + Deaktivierungs-Restore auf allen Pfaden abgesichert, einheitliches Drag-Reorder für offene &amp; angeheftete Taskleisten-Apps sowie 0 Compiler-Warnungen.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.0.11</span>
+                  <strong>Echtes Windows-11-Tray-Flyout (^) live verifiziert &amp; repariert</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🔼 Nativer Windows-11-Tray-Überlauf (<code>^</code>) zuverlässig geöffnet:</strong> Weckt den Windows-11-XAML-Chevron verdeckt hinter der DeskPulse-Taskleiste (<code>Win+B</code> + <code>Enter</code>) und öffnet sofort das echte Windows-11-Flyout mit allen 13+ System-Tray-Symbolen und echten Rechtsklick-Menüs.</li>
@@ -1672,7 +1687,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge">v3.0.3 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.0.11 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>

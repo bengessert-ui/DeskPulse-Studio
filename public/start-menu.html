@@ -666,7 +666,7 @@
           iconCache.set(filePath, url);
           if (imgEl.isConnected) imgEl.src = url;
         }
-      });
+      }).catch(() => {});
     }
 
     const lazyIconObserver = new IntersectionObserver((entries) => {
@@ -1099,12 +1099,14 @@
       playOpenAnimation();
       searchInput.focus();
 
-      const fresh = await window.deskpulse.getStartMenuData();
-      if (fresh) {
-        startData = fresh;
-        updateUserDisplay(startData);
-        renderDefaultView(false);
-      }
+      try {
+        const fresh = await window.deskpulse.getStartMenuData();
+        if (fresh) {
+          startData = fresh;
+          updateUserDisplay(startData);
+          renderDefaultView(false);
+        }
+      } catch {}
     });
 
     if (typeof window.deskpulse.onPanelAnimateIn === 'function') {
@@ -1123,17 +1125,22 @@
     });
 
     async function init() {
-      const [data, state] = await Promise.all([
-        window.deskpulse.getStartMenuData(),
-        window.deskpulse.getState()
-      ]);
-      if (data) startData = data;
-      updateUserDisplay(startData);
-      latestState = state;
-      applyTheme(state);
-      renderDefaultView(true);
-      playOpenAnimation();
-      searchInput.focus();
+      try {
+        const [data, state] = await Promise.all([
+          window.deskpulse.getStartMenuData().catch(() => null),
+          window.deskpulse.getState().catch(() => null)
+        ]);
+        if (data) startData = data;
+        updateUserDisplay(startData);
+        if (state) {
+          latestState = state;
+          applyTheme(state);
+          renderDefaultView(true);
+        }
+      } catch {} finally {
+        playOpenAnimation();
+        searchInput.focus();
+      }
     }
 
     window.deskpulse.onStateChanged((state) => {

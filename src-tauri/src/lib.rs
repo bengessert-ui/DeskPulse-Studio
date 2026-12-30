@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.11";
+const APP_VERSION: &str = "3.0.12";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -64,6 +64,7 @@ pub struct AppState {
     pub hidden_paths: Mutex<HashSet<String>>,
     pub active_sleep_timer: Mutex<Option<u64>>,
     pub popup_last_shown: Mutex<HashMap<String, Instant>>,
+    pub dock_repin_gen: AtomicU64,
 }
 
 impl AppState {
@@ -232,7 +233,7 @@ fn build_phone_sync_config(store: &AppStore, app: Option<&AppHandle>) -> PhoneSy
         .get("phoneSyncPort")
         .and_then(Value::as_u64)
         .map(|p| p as u16)
-        .filter(|&p| p >= 1024);
+        .filter(|&p| p >= 1024 && p != phone_sync::DISCOVERY_PORT);
     let pair_token = s
         .get("phoneSyncToken")
         .and_then(Value::as_str)
@@ -762,9 +763,13 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                 }
                 _ => return json!({ "ok": false, "error": "Unbekannter Toggle" }),
             };
+            let deactivated = patch.get("deskPulseActive").and_then(Value::as_bool) == Some(false);
             s.store.update_settings(patch);
             if let Some(app) = s.app_handle.lock().clone() {
                 sync_all_windows(&app, &s);
+            }
+            if deactivated {
+                restore_native_desktop_on_deactivate(&s);
             }
             s.broadcast_state();
             json!({ "ok": true })
@@ -1010,6 +1015,7 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
     let pos_str = settings["dockPosition"].as_str().unwrap_or("bottom");
     let dock_h = settings["dockHeight"].as_i64().unwrap_or(52).clamp(40, 76) as i32;
 
+    let repin_gen = state.dock_repin_gen.fetch_add(1, Ordering::SeqCst) + 1;
     if !active || !dock_enabled {
         if let Some(mut guard) = state.appbar_guard.lock().take() {
             guard.remove();
@@ -1018,7 +1024,6 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
             let _ = win.hide();
         }
         win32_shell::set_win_taskbar_visible(true);
-    win32_shell::set_desktop_icons_visible(true);
         return;
     }
 
@@ -1069,7 +1074,6 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
             win32_shell::set_win_taskbar_visible(false);
         } else {
             win32_shell::set_win_taskbar_visible(true);
-    win32_shell::set_desktop_icons_visible(true);
         }
         if replace_win && reserve_space {
             let mut guard_lock = state.appbar_guard.lock();
@@ -1091,6 +1095,9 @@ fn sync_dock_window(app: &AppHandle, state: &AppState) {
             for delay in [160u64, 420] {
                 std::thread::sleep(Duration::from_millis(delay));
                 if let Some(st_ref) = app_repin.try_state::<Arc<AppState>>() {
+                    if st_ref.dock_repin_gen.load(Ordering::SeqCst) != repin_gen {
+                        break;
+                    }
                     let cur = st_ref.store.get_state();
                     let still_active = cur["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
                     let still_dock = cur["settings"]["dockEnabled"].as_bool().unwrap_or(true);
@@ -1426,7 +1433,7 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
 
     for (label, win) in app.webview_windows() {
         if label.starts_with("widget-") && !expected_labels.contains(&label) {
-            if !active || gaming {
+            if !active || !visible || gaming {
                 let _ = win.hide();
             } else {
                 let _ = win.close();
@@ -1956,8 +1963,21 @@ fn unhide_all_fenced_desktop_items(state: &AppState) {
     }
 }
 
+fn restore_native_desktop_on_deactivate(state: &AppState) {
+    win32_shell::set_desktop_icons_visible(true);
+    unhide_all_fenced_desktop_items(state);
+    let orig_pos = load_original_icon_positions(&state.store);
+    if !orig_pos.is_empty() {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(280));
+            let _ = win32_shell::restore_desktop_icon_positions(&orig_pos);
+        });
+    }
+}
+
 fn clean_shutdown(app: &AppHandle, state: &AppState) {
     state.quitting.store(true, Ordering::SeqCst);
+    state.phone_sync.stop_sync();
     let _ = state.store.save();
     *state.audio_fft.lock() = None;
     if let Some(mut guard) = state.appbar_guard.lock().take() {
@@ -2156,14 +2176,7 @@ async fn dp_invoke(
             sync_all_windows(&app, &st);
             sync_win_anim_config(&st);
             if patch.get("deskPulseActive").and_then(Value::as_bool) == Some(false) {
-                unhide_all_fenced_desktop_items(&st);
-                let orig_pos = load_original_icon_positions(&st.store);
-                if !orig_pos.is_empty() {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(280));
-                        let _ = win32_shell::restore_desktop_icon_positions(&orig_pos);
-                    });
-                }
+                restore_native_desktop_on_deactivate(&st);
             }
             st.broadcast_state();
             if patch.get("animationStyle").is_some() || patch.get("animWindowOpen").is_some() {
@@ -2978,6 +2991,9 @@ async fn dp_invoke(
             let updated = st.store.update_settings(json!({ "deskPulseActive": next }));
             sync_all_windows(&app, &st);
             sync_win_anim_config(&st);
+            if !next {
+                restore_native_desktop_on_deactivate(&st);
+            }
             st.broadcast_state();
             Ok(updated)
         }
@@ -3386,8 +3402,7 @@ async fn dp_invoke(
             let status = st.phone_sync.start(Some(cfg)).await?;
             st.store.update_settings(json!({
                 "phoneSyncEnabled": true,
-                "phoneSyncToken": status.token,
-                "phoneSyncPort": status.port
+                "phoneSyncToken": status.token
             }));
             Ok(serde_json::to_value(status).unwrap_or_default())
         }
@@ -4607,6 +4622,7 @@ pub fn run() {
         hidden_paths: Mutex::new(HashSet::new()),
         active_sleep_timer: Mutex::new(None),
         popup_last_shown: Mutex::new(HashMap::new()),
+        dock_repin_gen: AtomicU64::new(0),
     });
     let _ = cb_slot.set(Arc::clone(&app_state));
 
@@ -4773,16 +4789,25 @@ pub fn run() {
             let st_phone = Arc::clone(&state_for_setup);
             let handle_phone = handle.clone();
             tauri::async_runtime::spawn(async move {
-                let enabled = st_phone.store.get_state()["settings"]["phoneSyncEnabled"]
+                let st_now = st_phone.store.get_state();
+                let enabled = st_now["settings"]["phoneSyncEnabled"]
                     .as_bool()
                     .unwrap_or(true);
+                let had_collision_port = st_now["settings"]["phoneSyncPort"].as_u64()
+                    == Some(phone_sync::DISCOVERY_PORT as u64);
                 if enabled {
                     let cfg = build_phone_sync_config(&st_phone.store, Some(&handle_phone));
                     if let Ok(status) = st_phone.phone_sync.start(Some(cfg)).await {
-                        st_phone.store.update_settings(json!({
-                            "phoneSyncToken": status.token,
-                            "phoneSyncPort": status.port
-                        }));
+                        if had_collision_port && status.port == phone_sync::DEFAULT_PORT {
+                            st_phone.store.update_settings(json!({
+                                "phoneSyncToken": status.token,
+                                "phoneSyncPort": phone_sync::DEFAULT_PORT
+                            }));
+                        } else {
+                            st_phone.store.update_settings(json!({
+                                "phoneSyncToken": status.token
+                            }));
+                        }
                     }
                 }
             });
@@ -4934,6 +4959,7 @@ pub fn run() {
             event,
             tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
         ) {
+            state_for_exit.phone_sync.stop_sync();
             let _ = state_for_exit.store.save();
         }
     });

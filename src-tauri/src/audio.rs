@@ -1608,7 +1608,8 @@ pub fn start_audio_fft_loop(
                             let f0 = min_freq * (log_ratio * (b as f64) / (NUM_BANDS as f64)).exp();
                             let f1 =
                                 min_freq * (log_ratio * ((b + 1) as f64) / (NUM_BANDS as f64)).exp();
-                            let k0 = ((f0 * (FFT_N as f64) / sr).floor() as usize).max(1);
+                            let k0 = ((f0 * (FFT_N as f64) / sr).floor() as usize)
+                                .clamp(1, half_n - 1);
                             let k1 = ((f1 * (FFT_N as f64) / sr).ceil() as usize)
                                 .max(k0)
                                 .min(half_n - 1);

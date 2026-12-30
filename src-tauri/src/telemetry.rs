@@ -823,8 +823,9 @@ fn clean_cpu_model(raw: &str) -> String {
 
 fn strip_exe_suffix(name: &str) -> String {
     let trimmed = name.trim();
-    if trimmed.len() > 4 && trimmed[trimmed.len() - 4..].eq_ignore_ascii_case(".exe") {
-        trimmed[..trimmed.len() - 4].to_string()
+    let bytes = trimmed.as_bytes();
+    if bytes.len() > 4 && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".exe") {
+        trimmed[..bytes.len() - 4].to_string()
     } else {
         trimmed.to_string()
     }
@@ -1019,10 +1020,11 @@ fn query_nvidia_smi() -> (Option<Value>, bool) {
 
 fn strip_nvidia_geforce_prefix(name: &str) -> String {
     let trimmed = name.trim();
-    let lower = trimmed.to_lowercase();
-    if let Some(rest) = lower.strip_prefix("nvidia geforce ") {
-        let offset = trimmed.len() - rest.len();
-        trimmed[offset..].trim().to_string()
+    let prefix = b"nvidia geforce ";
+    if trimmed.len() >= prefix.len()
+        && trimmed.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix)
+    {
+        trimmed[prefix.len()..].trim().to_string()
     } else {
         trimmed.to_string()
     }

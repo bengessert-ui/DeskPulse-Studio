@@ -1251,8 +1251,10 @@ fn mb_category_accent(cat_lower: &str) -> &'static str {
 }
 
 fn strip_suffix_ci<'a>(s: &'a str, suffix: &str) -> Option<&'a str> {
-    if s.len() >= suffix.len() && s[s.len() - suffix.len()..].eq_ignore_ascii_case(suffix) {
-        Some(&s[..s.len() - suffix.len()])
+    let sb = s.as_bytes();
+    let sufb = suffix.as_bytes();
+    if sb.len() >= sufb.len() && sb[sb.len() - sufb.len()..].eq_ignore_ascii_case(sufb) {
+        Some(&s[..sb.len() - sufb.len()])
     } else {
         None
     }
@@ -1276,7 +1278,10 @@ fn parse_motionbgs_html(html: &str, category_label: &str) -> Vec<WallpaperItem> 
             .find("</a>")
             .map(|r| tag_end + 1 + r)
             .unwrap_or_else(|| (tag_end + 1400).min(html.len()));
-        let inner_end = close_start.min((tag_end + 1401).min(html.len()));
+        let mut inner_end = close_start.min((tag_end + 1401).min(html.len()));
+        while inner_end > tag_end + 1 && !html.is_char_boundary(inner_end) {
+            inner_end -= 1;
+        }
         let inner = &html[tag_end + 1..inner_end];
         cursor = tag_end + 1;
 
@@ -1688,7 +1693,9 @@ where
 
     let mut file = File::create(&part_path).map_err(|e| e.to_string())?;
     let mut downloaded: u64 = 0;
-    let mut last_emit = Instant::now() - Duration::from_millis(200);
+    let mut last_emit = Instant::now()
+        .checked_sub(Duration::from_millis(200))
+        .unwrap_or_else(Instant::now);
     let mut stream = resp.bytes_stream();
 
     while let Some(chunk_res) = stream.next().await {

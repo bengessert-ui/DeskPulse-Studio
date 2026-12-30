@@ -24,21 +24,18 @@ use uuid::Uuid;
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 pub const GEMINI_FALLBACK_MODELS: &[&str] = &[
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
     "gemini-3-flash-preview",
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
     "gemini-flash-lite-latest",
-    "gemini-flash-latest",
 ];
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
 
 const API_TIMEOUT_SECS: u64 = 28;
 const GEMINI_TTS_MODELS: &[&str] = &[
     "gemini-3.8-flash-lite-tts",
+    "gemini-2.5-flash-preview-tts",
     "gemini-3.8-flash-tts",
     "gemini-3.1-flash-tts-preview",
-    "gemini-2.5-flash-preview-tts",
 ];
 const DEFAULT_EDGE_VOICE: &str = "de-DE-SeraphinaMultilingualNeural";
 const DEFAULT_GEMINI_VOICE: &str = "Aoede";
@@ -2059,16 +2056,38 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         );
     }
 
-    if let Some(txt) = try_text_utilities(trimmed) {
+    // Strip optional leading wake-word ("Hey April, öffne Opera" -> "öffne Opera")
+    let after_wake = strip_prefix_ci(
+        trimmed,
+        &[
+            "hey april, ",
+            "hey april ",
+            "hallo april, ",
+            "hallo april ",
+            "ok april, ",
+            "ok april ",
+            "okay april, ",
+            "okay april ",
+            "april, ",
+            "april ",
+        ],
+    );
+    let effective = if !after_wake.is_empty() && after_wake.len() < trimmed.len() {
+        after_wake
+    } else {
+        trimmed
+    };
+
+    if let Some(txt) = try_text_utilities(effective) {
         return mk_local(txt, None);
     }
 
-    if let Some(unit) = try_unit_conversion(trimmed) {
+    if let Some(unit) = try_unit_conversion(effective) {
         return mk_local(unit, None);
     }
 
     let math_cand = strip_prefix_ci(
-        trimmed,
+        effective,
         &[
             "wie viel ist ",
             "wieviel ist ",
@@ -2095,11 +2114,11 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         }
     }
 
-    if let Some(date_res) = try_date_and_calendar(trimmed) {
+    if let Some(date_res) = try_date_and_calendar(effective) {
         return mk_local(date_res, None);
     }
 
-    if let Some((answer, action)) = try_desktop_command_or_tip(trimmed, context) {
+    if let Some((answer, action)) = try_desktop_command_or_tip(effective, context) {
         return mk_local(answer, action);
     }
 
@@ -2158,7 +2177,13 @@ fn build_gemini_candidate_models(settings: &AiSettings) -> Vec<String> {
     if let Some(cfg) = settings.ai_model.as_deref().map(str::trim) {
         let deprecated = matches!(
             cfg,
-            "gemini-2.5-flash" | "gemini-2.5-flash-lite" | "gemini-2.0-flash" | "gemini-2.0-flash-lite"
+            "gemini-2.5-flash"
+                | "gemini-2.5-flash-lite"
+                | "gemini-2.0-flash"
+                | "gemini-2.0-flash-lite"
+                | "gemini-1.5-flash"
+                | "gemini-1.5-pro"
+                | "gemini-pro"
         );
         if !cfg.is_empty() && !deprecated {
             models.push(cfg.to_string());
@@ -2392,7 +2417,7 @@ fn extract_inline_actions(raw_text: &str) -> (String, Vec<AiAction>) {
             let parsed = parse_action_json_slice(after);
             if !parsed.is_empty() {
                 actions.extend(parsed);
-                if !before.is_empty() {
+                if !before.trim_matches(['*', '`', '-', '•', ' ']).is_empty() {
                     kept_lines.push(before.to_string());
                 }
                 // If previous kept line was an opening code fence like ```json, drop it
@@ -2451,7 +2476,7 @@ fn parse_audio_response(raw_text: &str) -> (bool, String, String, Vec<AiAction>)
 
     let mut lines = trimmed.lines();
     let first_line = lines.next().unwrap_or("").trim();
-    let first_clean = first_line.trim_start_matches('*');
+    let first_clean = first_line.trim_start_matches(['*', '`', ' ']);
     let first_lower = first_clean.to_lowercase();
 
     if let Some(after_prefix) = first_lower.strip_prefix("transcript") {
@@ -2665,6 +2690,7 @@ async fn call_gemini_api(
                     .map(|parts| {
                         parts
                             .iter()
+                            .filter(|p| p.get("thought").and_then(Value::as_bool) != Some(true))
                             .filter_map(|p| p.get("text").and_then(Value::as_str))
                             .collect::<String>()
                     })
@@ -2983,6 +3009,7 @@ pub async fn ask_assistant_with_audio(
                     .map(|parts| {
                         parts
                             .iter()
+                            .filter(|p| p.get("thought").and_then(Value::as_bool) != Some(true))
                             .filter_map(|p| p.get("text").and_then(Value::as_str))
                             .collect::<String>()
                     })
@@ -4131,10 +4158,9 @@ async fn synthesize_gemini_tts(
 
     for &model in GEMINI_TTS_MODELS {
         let encoded_model = utf8_percent_encode(model, NON_ALPHANUMERIC).to_string();
-        let encoded_key = utf8_percent_encode(api_key, NON_ALPHANUMERIC).to_string();
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            encoded_model, encoded_key
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            encoded_model
         );
         let body = json!({
             "contents": [{ "role": "user", "parts": [{ "text": text }] }],
@@ -4150,7 +4176,7 @@ async fn synthesize_gemini_tts(
             }
         });
 
-        match post_json(&url, &[], &body, 10).await {
+        match post_json(&url, &[("x-goog-api-key", api_key)], &body, 10).await {
             Ok(data) => {
                 let inline = data
                     .get("candidates")

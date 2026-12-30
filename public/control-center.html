@@ -980,22 +980,25 @@
     }
 
     async function refreshStats() {
-      const stats = await window.deskpulse.getSystemStats();
-      document.getElementById('ccGreeting').textContent = `Kontrollfeld · ${stats.username}`;
-      document.getElementById('ccSub').textContent = `System-Laufzeit: ${stats.uptime}`;
-      document.getElementById('ccCpuText').textContent = `${stats.cpuPercent}%`;
-      document.getElementById('ccCpuBar').style.width = `${stats.cpuPercent}%`;
-      document.getElementById('ccRamText').textContent = `${stats.memPercent}% (${stats.usedMemGb} / ${stats.totalMemGb} GB)`;
-      document.getElementById('ccRamBar').style.width = `${stats.memPercent}%`;
-      if (stats.disk) {
-        document.getElementById('ccDiskText').textContent = `${stats.disk.freeGb} GB frei von ${stats.disk.totalGb} GB`;
-        document.getElementById('ccDiskBar').style.width = `${stats.disk.usedPercent}%`;
-      }
-      if (!isDraggingVolume) {
-        window.deskpulse.getAudioState().then((st) => {
-          if (st) updateAudioUI(st.volume, st.muted);
-        }).catch(() => {});
-      }
+      try {
+        const stats = await window.deskpulse.getSystemStats();
+        if (!stats) return;
+        document.getElementById('ccGreeting').textContent = `Kontrollfeld · ${stats.username}`;
+        document.getElementById('ccSub').textContent = `System-Laufzeit: ${stats.uptime}`;
+        document.getElementById('ccCpuText').textContent = `${stats.cpuPercent}%`;
+        document.getElementById('ccCpuBar').style.width = `${stats.cpuPercent}%`;
+        document.getElementById('ccRamText').textContent = `${stats.memPercent}% (${stats.usedMemGb} / ${stats.totalMemGb} GB)`;
+        document.getElementById('ccRamBar').style.width = `${stats.memPercent}%`;
+        if (stats.disk) {
+          document.getElementById('ccDiskText').textContent = `${stats.disk.freeGb} GB frei von ${stats.disk.totalGb} GB`;
+          document.getElementById('ccDiskBar').style.width = `${stats.disk.usedPercent}%`;
+        }
+        if (!isDraggingVolume) {
+          window.deskpulse.getAudioState().then((st) => {
+            if (st) updateAudioUI(st.volume, st.muted);
+          }).catch(() => {});
+        }
+      } catch {}
     }
 
     function syncHardwareSliders() {
@@ -1397,11 +1400,13 @@
     btnCcMute.innerHTML = SVG_VOL_HIGH;
     window.deskpulse.onStateChanged(render);
     window.deskpulse.getState().then((st) => {
-      render(st);
+      if (st) render(st);
+      openControlCenterPanel();
+    }).catch(() => {
       openControlCenterPanel();
     });
     window.deskpulse.onMediaChanged(updateCcMedia);
-    window.deskpulse.getMediaInfo().then(updateCcMedia);
+    window.deskpulse.getMediaInfo().then(updateCcMedia).catch(() => {});
   </script>
 </body>
 </html>

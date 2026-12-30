@@ -59,8 +59,8 @@ use windows::{
                 FOLDERID_Profile, FOLDERID_PublicDesktop, FOLDERID_Videos, SHAppBarMessage,
                 SHChangeNotify, SHGetKnownFolderPath, SHQueryUserNotificationState, ShellExecuteW,
                 ABE_BOTTOM, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA,
-                KF_FLAG_DEFAULT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHCNE_ASSOCCHANGED,
-                SHCNE_ATTRIBUTES, SHCNE_UPDATEDIR, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST, SHCNF_PATHW,
+                KF_FLAG_DEFAULT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, SHCNE_ATTRIBUTES,
+                SHCNE_UPDATEDIR, SHCNF_FLUSHNOWAIT, SHCNF_PATHW,
             },
             WindowsAndMessaging::{
                 AllowSetForegroundWindow, BringWindowToTop, EnumChildWindows, EnumWindows,
@@ -294,11 +294,32 @@ pub fn toggle_native_tray_overflow() -> bool {
             keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_B, VK_LWIN, VK_RETURN,
         };
 
-        let mut target = FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), PCWSTR::null())
-            .unwrap_or_default();
-        if target.is_invalid() {
-            target = FindWindowW(w!("NotifyIconOverflowWindow"), PCWSTR::null()).unwrap_or_default();
+        struct TrayHideGuard {
+            tray: HWND,
+            restore_hide: bool,
         }
+        impl Drop for TrayHideGuard {
+            fn drop(&mut self) {
+                if self.restore_hide && !self.tray.is_invalid() {
+                    unsafe {
+                        let _ = ShowWindow(self.tray, SW_HIDE);
+                    }
+                }
+            }
+        }
+
+        let find_overflow = || -> HWND {
+            let mut wnd =
+                FindWindowW(w!("TopLevelWindowForOverflowXamlIsland"), PCWSTR::null())
+                    .unwrap_or_default();
+            if wnd.is_invalid() {
+                wnd = FindWindowW(w!("NotifyIconOverflowWindow"), PCWSTR::null())
+                    .unwrap_or_default();
+            }
+            wnd
+        };
+
+        let target = find_overflow();
         if !target.is_invalid() && IsWindowVisible(target).as_bool() {
             let _ = ShowWindow(target, SW_HIDE);
             return true;
@@ -310,6 +331,10 @@ pub fn toggle_native_tray_overflow() -> bool {
         }
         let dock = FindWindowW(PCWSTR::null(), w!("DeskPulse Taskleiste")).unwrap_or_default();
         let was_hidden = !IsWindowVisible(tray).as_bool();
+        let _hide_guard = TrayHideGuard {
+            tray,
+            restore_hide: was_hidden,
+        };
 
         if was_hidden {
             let insert_after = if !dock.is_invalid() { dock } else { HWND_BOTTOM };
@@ -325,23 +350,129 @@ pub fn toggle_native_tray_overflow() -> bool {
             std::thread::sleep(Duration::from_millis(50));
         }
 
+        let mut tray_pid: u32 = 0;
+        GetWindowThreadProcessId(tray, Some(&mut tray_pid));
+
+        // Send Win+B to focus Explorer's notification area chevron without flashing Shell_TrayWnd above dock
         keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
         keybd_event(VK_B.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
         keybd_event(VK_B.0 as u8, 0, KEYEVENTF_KEYUP, 0);
         keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
         std::thread::sleep(Duration::from_millis(90));
-        keybd_event(VK_RETURN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-        keybd_event(VK_RETURN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        std::thread::sleep(Duration::from_millis(160));
 
-        if was_hidden {
-            let _ = ShowWindow(tray, SW_HIDE);
+        // Safety guard: only press Enter if Explorer's tray/overflow actually received focus,
+        // preventing stray Enter keystrokes in unrelated foreground apps.
+        let is_tray_focused = || -> bool {
+            let fg = GetForegroundWindow();
+            if fg == tray {
+                return true;
+            }
+            if !fg.is_invalid() && tray_pid != 0 {
+                let mut fg_pid: u32 = 0;
+                GetWindowThreadProcessId(fg, Some(&mut fg_pid));
+                if fg_pid == tray_pid {
+                    let cls = get_window_class(fg);
+                    if cls == "Shell_TrayWnd"
+                        || cls == "TopLevelWindowForOverflowXamlIsland"
+                        || cls == "NotifyIconOverflowWindow"
+                    {
+                        return true;
+                    }
+                }
+            }
+            false
+        };
+
+        let mut focused = is_tray_focused();
+        if !focused {
+            for _ in 0..3 {
+                std::thread::sleep(Duration::from_millis(25));
+                if is_tray_focused() {
+                    focused = true;
+                    break;
+                }
+            }
         }
-        true
+
+        if focused {
+            keybd_event(VK_RETURN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_RETURN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+            std::thread::sleep(Duration::from_millis(160));
+        }
+
+        // `_hide_guard` guarantees `ShowWindow(tray, SW_HIDE)` on drop whenever `was_hidden` is true.
+        focused
     }
     #[cfg(not(windows))]
     {
         false
+    }
+}
+
+#[cfg(windows)]
+unsafe fn find_desktop_listview() -> HWND {
+    let mut def_view = HWND::default();
+    if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+        if !progman.is_invalid() {
+            def_view =
+                FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+                    .unwrap_or_default();
+        }
+    }
+    if def_view.is_invalid() {
+        unsafe extern "system" fn find_dv(top: HWND, lparam: LPARAM) -> BOOL {
+            if let Ok(dv) =
+                FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+            {
+                if !dv.is_invalid() {
+                    *(lparam.0 as *mut HWND) = dv;
+                    return BOOL::from(false);
+                }
+            }
+            BOOL::from(true)
+        }
+        let _ = EnumWindows(Some(find_dv), LPARAM(&mut def_view as *mut HWND as isize));
+    }
+    if def_view.is_invalid() {
+        return HWND::default();
+    }
+    FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+struct ProcessHandleGuard(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for ProcessHandleGuard {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+struct RemoteMemGuard {
+    hproc: windows::Win32::Foundation::HANDLE,
+    ptr: *mut c_void,
+}
+
+#[cfg(windows)]
+impl Drop for RemoteMemGuard {
+    fn drop(&mut self) {
+        if !self.ptr.is_null() && !self.hproc.is_invalid() {
+            unsafe {
+                let _ = windows::Win32::System::Memory::VirtualFreeEx(
+                    self.hproc,
+                    self.ptr,
+                    0,
+                    windows::Win32::System::Memory::MEM_RELEASE,
+                );
+            }
+        }
     }
 }
 
@@ -353,40 +484,17 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
     }
     #[cfg(windows)]
     unsafe {
+        use windows::Win32::Graphics::Gdi::{InvalidateRect, UpdateWindow};
         use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
         use windows::Win32::System::Memory::{
-            VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+            VirtualAllocEx, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE,
         };
         use windows::Win32::System::Threading::{
             OpenProcess, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
         };
         use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 
-        // Locate Explorer's desktop SysListView32
-        let mut def_view = HWND::default();
-        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
-            if !progman.is_invalid() {
-                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
-                    .unwrap_or_default();
-            }
-        }
-        if def_view.is_invalid() {
-            unsafe extern "system" fn find_defview(top: HWND, lparam: LPARAM) -> BOOL {
-                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
-                    if !dv.is_invalid() {
-                        *(lparam.0 as *mut HWND) = dv;
-                        return BOOL::from(false);
-                    }
-                }
-                BOOL::from(true)
-            }
-            let _ = EnumWindows(Some(find_defview), LPARAM(&mut def_view as *mut HWND as isize));
-        }
-        if def_view.is_invalid() {
-            return 0;
-        }
-        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
-            .unwrap_or_default();
+        let lv = find_desktop_listview();
         if lv.is_invalid() {
             return 0;
         }
@@ -404,6 +512,7 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
         ) else {
             return 0;
         };
+        let _proc_guard = ProcessHandleGuard(hproc);
 
         const LVM_GETITEMCOUNT: u32 = 0x1004;
         const LVM_SETITEMPOSITION: u32 = 0x100F;
@@ -434,19 +543,24 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
 
         let count = SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as i32;
         if count <= 0 || count > 2000 {
-            let _ = CloseHandle(hproc);
             return 0;
         }
 
         let mut lookup: HashMap<String, (i32, i32)> = HashMap::new();
         for (name, x, y) in positions {
             let clean = name.trim().to_lowercase();
+            if clean.is_empty() {
+                continue;
+            }
             lookup.insert(clean.clone(), (*x, *y));
             for ext in [".lnk", ".url", ".exe"] {
                 if let Some(stripped) = clean.strip_suffix(ext) {
                     lookup.entry(stripped.to_string()).or_insert((*x, *y));
                 }
             }
+        }
+        if lookup.is_empty() {
+            return 0;
         }
 
         let struct_size = std::mem::size_of::<LvItemW64>();
@@ -459,9 +573,9 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
             PAGE_READWRITE,
         );
         if remote.is_null() {
-            let _ = CloseHandle(hproc);
             return 0;
         }
+        let _mem_guard = RemoteMemGuard { hproc, ptr: remote };
         let remote_text = (remote as usize + struct_size) as *mut c_void;
 
         const WM_SETREDRAW: u32 = 0x000B;
@@ -490,13 +604,17 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
                 i_group: 0,
                 _pad3: 0,
             };
-            let _ = WriteProcessMemory(
+            if WriteProcessMemory(
                 hproc,
                 remote,
                 &item as *const LvItemW64 as *const c_void,
                 struct_size,
                 None,
-            );
+            )
+            .is_err()
+            {
+                continue;
+            }
             let len = SendMessageW(lv, LVM_GETITEMTEXTW, WPARAM(idx as usize), LPARAM(remote as isize)).0 as usize;
             if len > 0 && len < 260 {
                 text_buf.fill(0);
@@ -509,20 +627,29 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
                 )
                 .is_ok()
                 {
-                    let label = String::from_utf16_lossy(&text_buf[..len]).trim().to_lowercase();
-                    if let Some(&(x, y)) = lookup.get(&label) {
-                        let lp = ((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF);
-                        let _ = SendMessageW(lv, LVM_SETITEMPOSITION, WPARAM(idx as usize), LPARAM(lp as isize));
-                        restored += 1;
+                    let actual_len = text_buf[..len].iter().position(|&c| c == 0).unwrap_or(len);
+                    let label = String::from_utf16_lossy(&text_buf[..actual_len])
+                        .trim()
+                        .to_lowercase();
+                    if !label.is_empty() {
+                        if let Some(&(x, y)) = lookup.get(&label) {
+                            let lp = ((y as u32 & 0xFFFF) << 16) | (x as u32 & 0xFFFF);
+                            let _ = SendMessageW(
+                                lv,
+                                LVM_SETITEMPOSITION,
+                                WPARAM(idx as usize),
+                                LPARAM(lp as isize),
+                            );
+                            restored += 1;
+                        }
                     }
                 }
             }
         }
 
         let _ = SendMessageW(lv, WM_SETREDRAW, WPARAM(1), LPARAM(0));
-        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(lv, None, true);
-        let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
-        let _ = CloseHandle(hproc);
+        let _ = InvalidateRect(lv, None, true);
+        let _ = UpdateWindow(lv);
         restored
     }
     #[cfg(not(windows))]
@@ -538,37 +665,14 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
     unsafe {
         use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
         use windows::Win32::System::Memory::{
-            VirtualAllocEx, VirtualFreeEx, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
+            VirtualAllocEx, MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE,
         };
         use windows::Win32::System::Threading::{
             OpenProcess, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
         };
         use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 
-        let mut def_view = HWND::default();
-        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
-            if !progman.is_invalid() {
-                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
-                    .unwrap_or_default();
-            }
-        }
-        if def_view.is_invalid() {
-            unsafe extern "system" fn find_dv(top: HWND, lparam: LPARAM) -> BOOL {
-                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
-                    if !dv.is_invalid() {
-                        *(lparam.0 as *mut HWND) = dv;
-                        return BOOL::from(false);
-                    }
-                }
-                BOOL::from(true)
-            }
-            let _ = EnumWindows(Some(find_dv), LPARAM(&mut def_view as *mut HWND as isize));
-        }
-        if def_view.is_invalid() {
-            return Vec::new();
-        }
-        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
-            .unwrap_or_default();
+        let lv = find_desktop_listview();
         if lv.is_invalid() {
             return Vec::new();
         }
@@ -585,6 +689,7 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
         ) else {
             return Vec::new();
         };
+        let _proc_guard = ProcessHandleGuard(hproc);
 
         const LVM_GETITEMCOUNT: u32 = 0x1004;
         const LVM_GETITEMPOSITION: u32 = 0x1010;
@@ -615,7 +720,6 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
 
         let count = SendMessageW(lv, LVM_GETITEMCOUNT, WPARAM(0), LPARAM(0)).0 as i32;
         if count <= 0 || count > 2000 {
-            let _ = CloseHandle(hproc);
             return Vec::new();
         }
 
@@ -630,9 +734,9 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
             PAGE_READWRITE,
         );
         if remote.is_null() {
-            let _ = CloseHandle(hproc);
             return Vec::new();
         }
+        let _mem_guard = RemoteMemGuard { hproc, ptr: remote };
         let remote_text = (remote as usize + struct_size) as *mut c_void;
         let remote_pt = (remote as usize + struct_size + text_bytes) as *mut c_void;
 
@@ -660,13 +764,17 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
                 i_group: 0,
                 _pad3: 0,
             };
-            let _ = WriteProcessMemory(
+            if WriteProcessMemory(
                 hproc,
                 remote,
                 &item as *const LvItemW64 as *const c_void,
                 struct_size,
                 None,
-            );
+            )
+            .is_err()
+            {
+                continue;
+            }
             let len = SendMessageW(lv, LVM_GETITEMTEXTW, WPARAM(idx as usize), LPARAM(remote as isize)).0 as usize;
             let got_pos = SendMessageW(lv, LVM_GETITEMPOSITION, WPARAM(idx as usize), LPARAM(remote_pt as isize)).0 != 0;
             if len > 0 && len < 260 && got_pos {
@@ -689,7 +797,10 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
                 )
                 .is_ok();
                 if ok_txt && ok_pt {
-                    let name = String::from_utf16_lossy(&text_buf[..len]).trim().to_string();
+                    let actual_len = text_buf[..len].iter().position(|&c| c == 0).unwrap_or(len);
+                    let name = String::from_utf16_lossy(&text_buf[..actual_len])
+                        .trim()
+                        .to_string();
                     if !name.is_empty() {
                         out.push(json!({ "name": name, "x": pt.x, "y": pt.y }));
                     }
@@ -697,8 +808,6 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
             }
         }
 
-        let _ = VirtualFreeEx(hproc, remote, 0, MEM_RELEASE);
-        let _ = CloseHandle(hproc);
         out
     }
     #[cfg(not(windows))]
@@ -712,30 +821,7 @@ pub fn capture_desktop_icon_positions() -> Vec<Value> {
 pub fn set_desktop_icons_visible(visible: bool) -> bool {
     #[cfg(windows)]
     unsafe {
-        let mut def_view = HWND::default();
-        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
-            if !progman.is_invalid() {
-                def_view = FindWindowExW(progman, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
-                    .unwrap_or_default();
-            }
-        }
-        if def_view.is_invalid() {
-            unsafe extern "system" fn find_dv(top: HWND, lparam: LPARAM) -> BOOL {
-                if let Ok(dv) = FindWindowExW(top, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null()) {
-                    if !dv.is_invalid() {
-                        *(lparam.0 as *mut HWND) = dv;
-                        return BOOL::from(false);
-                    }
-                }
-                BOOL::from(true)
-            }
-            let _ = EnumWindows(Some(find_dv), LPARAM(&mut def_view as *mut HWND as isize));
-        }
-        if def_view.is_invalid() {
-            return false;
-        }
-        let lv = FindWindowExW(def_view, HWND::default(), w!("SysListView32"), PCWSTR::null())
-            .unwrap_or_default();
+        let lv = find_desktop_listview();
         if lv.is_invalid() {
             return false;
         }

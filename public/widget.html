@@ -3707,13 +3707,15 @@
       document.getElementById('aiVoiceBtn').onclick = () => startAiVoiceListen();
       document.getElementById('aiCallBtn').onclick = async () => {
         try {
-          if (window.deskpulse && typeof window.deskpulse.toggleAiAssist === 'function') {
+          if (window.deskpulse && typeof window.deskpulse.openAiAssist === 'function') {
+            await window.deskpulse.openAiAssist();
+          } else if (window.deskpulse && typeof window.deskpulse.toggleAiAssist === 'function') {
             await window.deskpulse.toggleAiAssist();
           }
           if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.emit === 'function') {
             setTimeout(() => {
               window.__TAURI__.event.emit('ai:wake-command', { startCall: true }).catch(() => {});
-            }, 220);
+            }, 300);
           }
         } catch {}
       };
@@ -4403,7 +4405,10 @@
       window.deskpulse.toggleWidget(widgetId, false);
     };
 
-    window.addEventListener('beforeunload', stopAiSpeech);
+    window.addEventListener('beforeunload', () => {
+      stopAiSpeech();
+      releaseWidgetMic();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && screenshotLightboxItem) {
         e.preventDefault();

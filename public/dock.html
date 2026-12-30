@@ -644,9 +644,11 @@
         if (window.deskpulse.toggleAiAssist) window.deskpulse.toggleAiAssist();
       });
     }
+    let aiCallLiveActive = false;
     function setAiCallLiveState(payload) {
       if (!btnAiAssist) return;
       const active = typeof payload === 'boolean' ? payload : !!(payload && payload.active);
+      aiCallLiveActive = active;
       btnAiAssist.classList.toggle('ai-call-live', active);
       if (active) {
         if (aiAssistIco) aiAssistIco.textContent = '📞';
@@ -657,6 +659,9 @@
         if (aiAssistIco) aiAssistIco.textContent = '✨';
         if (aiAssistLabel) aiAssistLabel.textContent = 'KI';
         btnAiAssist.title = 'DeskPulse KI Computer-Assistent (Alt+A)';
+      }
+      if (typeof syncWakeWordListener === 'function' && latestState && latestState.settings) {
+        syncWakeWordListener(latestState.settings);
       }
     }
     if (window.deskpulse && typeof window.deskpulse.onAiCallState === 'function') {
@@ -930,12 +935,20 @@
         pickerState.open = false;
         pickerState.clickPinned = false;
         window.deskpulse.hideWindowPicker(true);
+        const targetHwnd = Number(liveWins[0].hwnd) || 0;
         const res = await window.deskpulse.toggleAppWindow(liveWins[0].hwnd);
         if (res && res.action === 'dead' && meta.path) {
           window.deskpulse.openPath(meta.path);
           setTimeout(pollRunningApps, 500);
           setTimeout(pollRunningApps, 1400);
         } else {
+          if (res && res.action === 'minimized') {
+            currentForegroundHwnd = 0;
+            updateActiveHighlights();
+          } else if (res && res.action === 'focused' && targetHwnd > 0) {
+            currentForegroundHwnd = targetHwnd;
+            updateActiveHighlights();
+          }
           setTimeout(pollRunningApps, 180);
         }
       } else if (meta.path) {
@@ -992,16 +1005,18 @@
           meta: m,
           isPinned: !!m.isPinned,
           itemId: m.itemId || null,
+          appKey: m.appKey || null,
           startX: e.clientX,
           startY: e.clientY,
           dragging: false,
-          targetId: null
+          targetId: null,
+          targetAppKey: null
         };
         try { btn.setPointerCapture(e.pointerId); } catch {}
       });
 
       btn.addEventListener('pointermove', (e) => {
-        if (!pointerReorder || pointerReorder.btn !== btn || !pointerReorder.isPinned) return;
+        if (!pointerReorder || pointerReorder.btn !== btn) return;
         const dist = Math.hypot(e.clientX - pointerReorder.startX, e.clientY - pointerReorder.startY);
         if (!pointerReorder.dragging && dist >= 10) {
           pointerReorder.dragging = true;
@@ -1011,13 +1026,20 @@
         if (pointerReorder.dragging) {
           appsScroll.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
           pointerReorder.targetId = null;
-          const pinnedBtns = Array.from(appsScroll.querySelectorAll('.tb-app-btn[data-id]'));
-          for (const other of pinnedBtns) {
+          pointerReorder.targetAppKey = null;
+          const candidates = pointerReorder.isPinned
+            ? Array.from(appsScroll.querySelectorAll('.tb-app-btn[data-id]'))
+            : Array.from(appsScroll.querySelectorAll('.tb-app-btn[data-app-key^="run:"]'));
+          for (const other of candidates) {
             if (other === btn) continue;
             const r = other.getBoundingClientRect();
             if (e.clientX >= r.left - 4 && e.clientX <= r.right + 4) {
               other.classList.add('drop-target');
-              pointerReorder.targetId = other.dataset.id;
+              if (pointerReorder.isPinned) {
+                pointerReorder.targetId = other.dataset.id;
+              } else {
+                pointerReorder.targetAppKey = other.dataset.appKey;
+              }
               break;
             }
           }
@@ -1033,8 +1055,23 @@
         appsScroll.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
 
         if (pr.dragging) {
-          if (pr.targetId && pr.itemId && pr.targetId !== pr.itemId) {
-            await window.deskpulse.reorderDockItems(pr.itemId, pr.targetId);
+          if (pr.isPinned) {
+            if (pr.targetId && pr.itemId && pr.targetId !== pr.itemId) {
+              await window.deskpulse.reorderDockItems(pr.itemId, pr.targetId);
+            }
+          } else if (pr.targetAppKey && pr.appKey && pr.targetAppKey !== pr.appKey) {
+            const ordered = Array.from(unpinnedOrder.entries())
+              .sort((a, b) => a[1] - b[1])
+              .map(([k]) => k);
+            const fromIdx = ordered.indexOf(pr.appKey);
+            const toIdx = ordered.indexOf(pr.targetAppKey);
+            if (fromIdx >= 0 && toIdx >= 0) {
+              ordered.splice(fromIdx, 1);
+              ordered.splice(toIdx, 0, pr.appKey);
+              ordered.forEach((k, idx) => unpinnedOrder.set(k, idx + 1));
+              nextUnpinnedSeq = ordered.length + 1;
+              renderApps();
+            }
           }
           return;
         }
@@ -1119,10 +1156,9 @@
       }
     }
 
-    // Stable insertion order for unpinned open apps (NEVER jumps on focus change; supports manual drag reorder!)
+    // Stable insertion order for unpinned open apps (NEVER jumps on focus change; supports pointer drag reorder!)
     const unpinnedOrder = new Map();
     let nextUnpinnedSeq = 1;
-    let draggedUnpinnedKey = null;
 
     // In-place DOM reconciliation: NEVER wipes appsScroll mid-click or mid-hover!
     function renderApps() {
@@ -1188,38 +1224,6 @@
         for (const group of unpinnedGroups) {
           let btn = existingByKey.get(group.appKey);
           if (!btn) btn = createAppButton(group);
-          if (!btn.dataset.reorderWired) {
-            btn.dataset.reorderWired = '1';
-            btn.draggable = true;
-            btn.addEventListener('dragstart', (ev) => {
-              draggedUnpinnedKey = group.appKey;
-              try { ev.dataTransfer.effectAllowed = 'move'; } catch (_) {}
-            });
-            btn.addEventListener('dragover', (ev) => {
-              if (draggedUnpinnedKey && draggedUnpinnedKey !== group.appKey) {
-                ev.preventDefault();
-              }
-            });
-            btn.addEventListener('drop', (ev) => {
-              if (!draggedUnpinnedKey || draggedUnpinnedKey === group.appKey) return;
-              ev.preventDefault();
-              ev.stopPropagation();
-              const ordered = Array.from(unpinnedOrder.entries())
-                .sort((a, b) => a[1] - b[1])
-                .map(([k]) => k);
-              const fromIdx = ordered.indexOf(draggedUnpinnedKey);
-              const toIdx = ordered.indexOf(group.appKey);
-              if (fromIdx >= 0 && toIdx >= 0) {
-                ordered.splice(fromIdx, 1);
-                ordered.splice(toIdx, 0, draggedUnpinnedKey);
-                ordered.forEach((k, idx) => unpinnedOrder.set(k, idx + 1));
-                nextUnpinnedSeq = ordered.length + 1;
-                renderApps();
-              }
-              draggedUnpinnedKey = null;
-            });
-            btn.addEventListener('dragend', () => { draggedUnpinnedKey = null; });
-          }
           syncAppButton(btn, group, group.wins);
           desiredNodes.push(btn);
         }
@@ -1545,7 +1549,7 @@
       btnTrayOverflow.addEventListener('pointerdown', (e) => {
         if (e.button === 0) {
           const rect = btnTrayOverflow.getBoundingClientRect();
-          window.deskpulse.toggleTrayOverflow(rect.left + rect.width / 2);
+          Promise.resolve(window.deskpulse.toggleTrayOverflow(rect.left + rect.width / 2)).catch(() => {});
         }
       });
     }
@@ -1572,10 +1576,16 @@
     });
 
     dockPill.addEventListener('dragover', (e) => {
+      const hasFiles = e.dataTransfer && (!e.dataTransfer.types || Array.from(e.dataTransfer.types).includes('Files'));
+      if (!hasFiles) return;
       e.preventDefault();
       dockPill.classList.add('drag-over');
     });
-    dockPill.addEventListener('dragleave', () => dockPill.classList.remove('drag-over'));
+    dockPill.addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget || !dockPill.contains(e.relatedTarget)) {
+        dockPill.classList.remove('drag-over');
+      }
+    });
     dockPill.addEventListener('drop', async (e) => {
       e.preventDefault();
       dockPill.classList.remove('drag-over');
@@ -1612,6 +1622,9 @@
     let wakeRestartTimer = null;
     let wakeCooldownUntil = 0;
     let wakeWordName = 'april';
+    let wakePermDenied = false;
+    let wakeErrorBackoffMs = 1200;
+    let lastWakeSettingEnabled = null;
 
     function playWakeChime() {
       try {
@@ -1640,14 +1653,24 @@
       wakeActive = false;
       if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
       if (wakeRec) {
-        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.stop(); } catch (_) {}
+        try { wakeRec.onstart = null; wakeRec.onresult = null; wakeRec.onend = null; wakeRec.onerror = null; wakeRec.stop(); } catch (_) {}
         wakeRec = null;
       }
     }
 
     function startWakeWordListener() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR || wakeActive) return;
+      if (!SR || wakeActive || wakePermDenied || aiCallLiveActive) return;
+      if (Date.now() < wakeCooldownUntil) {
+        if (!wakeRestartTimer) {
+          const waitMs = Math.max(500, wakeCooldownUntil - Date.now() + 200);
+          wakeRestartTimer = setTimeout(() => {
+            wakeRestartTimer = null;
+            if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
+          }, waitMs);
+        }
+        return;
+      }
       wakeActive = true;
       try {
         const rec = new SR();
@@ -1655,8 +1678,12 @@
         rec.continuous = true;
         rec.interimResults = true;
         rec.maxAlternatives = 2;
+        rec.onstart = () => {
+          wakeErrorBackoffMs = 1200;
+        };
         rec.onresult = (ev) => {
-          if (Date.now() < wakeCooldownUntil) return;
+          wakeErrorBackoffMs = 1200;
+          if (Date.now() < wakeCooldownUntil || aiCallLiveActive) return;
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
             const txt = (ev.results[i][0]?.transcript || '').trim();
             if (!txt) continue;
@@ -1664,12 +1691,23 @@
             const rx = new RegExp(`(?:hey|hallo|hi|okay|ok|yo|ey|sag)\\s+${esc}\\b|\\b${esc}\\b`, 'i');
             const m = txt.match(rx);
             if (m) {
-              wakeCooldownUntil = Date.now() + 4500;
               const after = txt.slice((m.index || 0) + m[0].length).replace(/^[,.:!?\s-]+/, '').trim();
+              const pauseMs = after ? 4500 : 7500;
+              wakeCooldownUntil = Date.now() + pauseMs;
               playWakeChime();
+              // Pause wake listener briefly so it never fights ai-assist mic capture
+              stopWakeWordListener();
+              wakeRestartTimer = setTimeout(() => {
+                wakeRestartTimer = null;
+                if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
+              }, pauseMs + 250);
               try {
                 if (typeof window.deskpulse.toggleAiAssist === 'function') {
-                  window.deskpulse.toggleAiAssist(false);
+                  Promise.resolve(window.deskpulse.toggleAiAssist()).then((res) => {
+                    if (res && res.open === false) {
+                      return window.deskpulse.toggleAiAssist();
+                    }
+                  }).catch(() => {});
                 }
                 if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.emit === 'function') {
                   setTimeout(() => {
@@ -1686,27 +1724,41 @@
           }
         };
         rec.onerror = (ev) => {
-          if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+          const err = ev && ev.error ? String(ev.error) : '';
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            wakePermDenied = true;
             stopWakeWordListener();
+          } else if (err === 'audio-capture' || err === 'network' || err === 'aborted') {
+            wakeErrorBackoffMs = Math.min(60000, Math.round(wakeErrorBackoffMs * 2));
           }
         };
         rec.onend = () => {
           wakeRec = null;
           if (!wakeActive) return;
           wakeActive = false;
+          if (wakePermDenied || aiCallLiveActive) return;
+          const delay = Math.max(wakeErrorBackoffMs, wakeCooldownUntil > Date.now() ? (wakeCooldownUntil - Date.now() + 200) : 0);
           wakeRestartTimer = setTimeout(() => {
+            wakeRestartTimer = null;
             if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
-          }, 1200);
+          }, delay);
         };
         wakeRec = rec;
         rec.start();
       } catch (_) {
         wakeActive = false;
+        wakeRec = null;
       }
     }
 
     function syncWakeWordListener(s) {
-      const want = s && s.deskPulseActive !== false && s.aiEnabled !== false && s.aiWakeWordEnabled !== false && !s.gamingMode;
+      const enabledSetting = !!(s && s.aiWakeWordEnabled !== false);
+      if (lastWakeSettingEnabled === false && enabledSetting === true) {
+        wakePermDenied = false;
+        wakeErrorBackoffMs = 1200;
+      }
+      lastWakeSettingEnabled = enabledSetting;
+      const want = !aiCallLiveActive && !wakePermDenied && s && s.deskPulseActive !== false && s.aiEnabled !== false && enabledSetting && !s.gamingMode;
       wakeWordName = String((s && s.aiWakeWord) || 'April').trim().toLowerCase() || 'april';
       if (want) startWakeWordListener();
       else stopWakeWordListener();

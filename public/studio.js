@@ -134,21 +134,30 @@ btnToggleMasterMode.onclick = async () => {
     btnToggleMasterMode.disabled = false;
   }
 };
-document.getElementById('btnBackupNow').onclick = async () => {
+const btnBackupNow = document.getElementById('btnBackupNow');
+btnBackupNow.onclick = async () => {
+  btnBackupNow.disabled = true;
   try {
     const res = await window.deskpulse.backupDesktopNow();
     await renderBackupsList();
     showToast(res && (res.ok || res.id) ? 'Desktop-Abbild gespeichert!' : 'Backup fehlgeschlagen');
   } catch {
     showToast('Backup fehlgeschlagen');
+  } finally {
+    btnBackupNow.disabled = false;
   }
 };
-document.getElementById('btnRestoreBackup').onclick = async () => {
+const btnRestoreBackup = document.getElementById('btnRestoreBackup');
+btnRestoreBackup.onclick = async () => {
+  btnRestoreBackup.disabled = true;
   try {
     const res = await window.deskpulse.restoreDesktopBackup();
-    showToast(res && res.ok ? 'Desktop-Abbild wiederhergestellt!' : (res?.error || 'Kein Backup gefunden'));
+    await renderBackupsList();
+    showToast(res && res.ok ? 'Original-Desktop-Backup wiederhergestellt!' : (res?.error || 'Kein Original-Backup gefunden'));
   } catch {
-    showToast('Kein Backup gefunden');
+    showToast('Kein Original-Backup gefunden');
+  } finally {
+    btnRestoreBackup.disabled = false;
   }
 };
 
@@ -172,7 +181,7 @@ async function renderBackupsList() {
     return;
   }
 
-  const originalBackupId = appState?.settings?.originalWindowsBackupId || null;
+  const originalBackupId = appState?.settings?.originalWindowsBackupId || appState?.settings?.defaultBackupId || null;
 
   for (const bk of backups) {
     const isOriginal = bk.id === originalBackupId;
@@ -206,8 +215,16 @@ async function renderBackupsList() {
       origBtn.className = 'btn';
       origBtn.textContent = 'Als Original-Backup';
       origBtn.onclick = async () => {
-        const res = await window.deskpulse.setOriginalWindowsBackup(bk.id);
-        showToast(res.ok ? `„${bk.name}“ als Original-Windows-Backup festgelegt` : 'Backup enthält keine Icon-Positionen');
+        origBtn.disabled = true;
+        try {
+          const res = await window.deskpulse.setOriginalWindowsBackup(bk.id);
+          await renderBackupsList();
+          showToast(res && res.ok ? `„${bk.name}“ als Original-Windows-Backup festgelegt` : 'Backup enthält keine Icon-Positionen');
+        } catch {
+          showToast('Festlegen fehlgeschlagen');
+        } finally {
+          origBtn.disabled = false;
+        }
       };
       btns.append(origBtn);
     }
@@ -435,6 +452,7 @@ if (btnTestAnim) {
 slAnimSpeed.oninput = () => {
   const speed = Number(slAnimSpeed.value) / 100;
   valAnimSpeed.textContent = `${speed.toFixed(1)}x`;
+  document.documentElement.style.setProperty('--dp-anim-speed', String(speed));
   queueSettingsUpdate({ animationSpeed: speed });
 };
 document.getElementById('chkAnimOpen').onchange = (e) => {
@@ -962,7 +980,7 @@ function renderState(state) {
   if (ae !== slRadius) { slRadius.value = s.borderRadius; valRadius.textContent = `${s.borderRadius}px`; }
   if (ae !== slBlur) { slBlur.value = s.blurIntensity; valBlur.textContent = `${s.blurIntensity}px`; }
   if (ae !== slIconSize) { slIconSize.value = s.iconSize || 40; valIconSize.textContent = `${s.iconSize || 40}px`; }
-  selAnimStyle.value = s.animationStyle || 'fluid';
+  if (ae !== selAnimStyle) selAnimStyle.value = s.animationStyle || 'fluid';
   const animSpd = Number(s.animationSpeed || 1);
   if (ae !== slAnimSpeed) { slAnimSpeed.value = Math.round(animSpd * 100); valAnimSpeed.textContent = `${animSpd.toFixed(1)}x`; }
   document.documentElement.setAttribute('data-anim', s.animationStyle || 'fluid');
@@ -2354,13 +2372,20 @@ function renderAiKeyHelp(provider) {
 
 document.getElementById('chkAiEnabled')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ aiEnabled: e.target.checked }));
 document.getElementById('chkAiWakeWord')?.addEventListener('change', (e) => {
+  const w = (document.getElementById('inpAiWakeWord')?.value || appState?.settings?.aiWakeWord || 'April').trim() || 'April';
   window.deskpulse.updateSettings({ aiWakeWordEnabled: e.target.checked });
-  showToast(e.target.checked ? 'Sprach-Aktivierung („Hey April“) aktiviert' : 'Sprach-Aktivierung deaktiviert');
+  showToast(e.target.checked ? `Sprach-Aktivierung („Hey ${w}“) aktiviert` : 'Sprach-Aktivierung deaktiviert');
 });
-document.getElementById('btnAiSaveWakeWord')?.addEventListener('click', () => {
-  const name = (document.getElementById('inpAiWakeWord')?.value || 'April').trim() || 'April';
+function saveAiWakeWord() {
+  const inp = document.getElementById('inpAiWakeWord');
+  const name = (inp?.value || 'April').trim() || 'April';
+  if (inp) inp.value = name;
   window.deskpulse.updateSettings({ aiWakeWord: name });
   showToast(`Wake-Word gespeichert: „Hey ${name}“`);
+}
+document.getElementById('btnAiSaveWakeWord')?.addEventListener('click', saveAiWakeWord);
+document.getElementById('inpAiWakeWord')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') saveAiWakeWord();
 });
 document.getElementById('selAiProvider')?.addEventListener('change', (e) => {
   renderAiKeyHelp(e.target.value);
@@ -2575,6 +2600,10 @@ async function initUpdaterInfo() {
   if (!window.deskpulse.updaterGetVersion) return;
   const v = await window.deskpulse.updaterGetVersion();
   const st = document.getElementById('updaterStatusText');
+  const badge = document.getElementById('infoVersionBadge');
+  if (badge && v && v.version) {
+    badge.textContent = `v${v.version} · Rust`;
+  }
   if (st && v) {
     const suffix = v.androidApkVersion
       ? `Android-APK v${v.androidApkVersion} (In-App-Updater aktiv)`

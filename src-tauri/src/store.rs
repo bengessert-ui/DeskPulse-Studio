@@ -2051,62 +2051,86 @@ impl AppStore {
     /// startup/context-menu/default-backup settings) and returns the loaded backup bundle.
     pub fn restore_backup(&self, id: &str) -> Result<Value, String> {
         let loaded = self.load_backup(id)?;
+        let entry = &loaded["entry"];
         let snap = &loaded["config"];
-        if snap.is_object() {
+
+        // Detect Original Windows Desktop Backup (pure pre-DeskPulse state: 0 fences AND 0 enabled widgets!)
+        let id_lower = id.to_lowercase();
+        let snap_has_enabled_widgets = snap
+            .get("widgets")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .any(|w| w.get("enabled").and_then(Value::as_bool).unwrap_or(false))
+            })
+            .unwrap_or(false);
+        let snap_fences_empty = snap
+            .get("fences")
+            .and_then(Value::as_array)
+            .map(|a| a.is_empty())
+            .unwrap_or(true);
+        let entry_fence_count_zero = entry.get("fenceCount").and_then(Value::as_u64) == Some(0);
+        let is_original_backup = id_lower.contains("original")
+            || id_lower.starts_with("bk-orig-")
+            || entry
+                .get("isOriginal")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            || entry
+                .get("protected")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            || snap
+                .get("isOriginal")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            || snap
+                .get("protected")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            || ((entry_fence_count_zero || snap_fences_empty) && !snap_has_enabled_widgets);
+
+        if snap.is_object() || is_original_backup {
             {
                 let mut guard = self.state.write();
-                let prev_backup_stamp = guard["settings"]["lastDesktopBackup"].clone();
-                let prev_orig_id = guard["settings"]["originalWindowsBackupId"].clone();
-                let prev_def_id = guard["settings"]["defaultBackupId"].clone();
-                let prev_launch = guard["settings"]["launchAtStartup"].clone();
-                let prev_tray = guard["settings"]["startInTray"].clone();
-                let prev_ctx = guard["settings"]["desktopContextMenu"].clone();
-                let prev_direct = guard["settings"]["directContextMenu"].clone();
+                if snap.is_object() {
+                    let prev_backup_stamp = guard["settings"]["lastDesktopBackup"].clone();
+                    let prev_orig_id = guard["settings"]["originalWindowsBackupId"].clone();
+                    let prev_def_id = guard["settings"]["defaultBackupId"].clone();
+                    let prev_launch = guard["settings"]["launchAtStartup"].clone();
+                    let prev_tray = guard["settings"]["startInTray"].clone();
+                    let prev_ctx = guard["settings"]["desktopContextMenu"].clone();
+                    let prev_direct = guard["settings"]["directContextMenu"].clone();
 
-                if let (Some(dst), Some(src)) = (
-                    guard["settings"].as_object_mut(),
-                    snap.get("settings").and_then(Value::as_object),
-                ) {
-                    for (k, v) in src {
-                        dst.insert(k.clone(), v.clone());
+                    if let (Some(dst), Some(src)) = (
+                        guard["settings"].as_object_mut(),
+                        snap.get("settings").and_then(Value::as_object),
+                    ) {
+                        for (k, v) in src {
+                            dst.insert(k.clone(), v.clone());
+                        }
+                        if !prev_backup_stamp.is_null() {
+                            dst.insert("lastDesktopBackup".to_string(), prev_backup_stamp);
+                        }
+                        if !prev_orig_id.is_null() {
+                            dst.insert("originalWindowsBackupId".to_string(), prev_orig_id);
+                        }
+                        if !prev_def_id.is_null() {
+                            dst.insert("defaultBackupId".to_string(), prev_def_id);
+                        }
+                        dst.insert("launchAtStartup".to_string(), prev_launch);
+                        dst.insert("startInTray".to_string(), prev_tray);
+                        dst.insert("desktopContextMenu".to_string(), prev_ctx);
+                        dst.insert("directContextMenu".to_string(), prev_direct);
+                        dst.insert("fencesVisible".to_string(), Value::Bool(true));
+                        dst.insert("deskPulseActive".to_string(), Value::Bool(true));
                     }
-                    if !prev_backup_stamp.is_null() {
-                        dst.insert("lastDesktopBackup".to_string(), prev_backup_stamp);
-                    }
-                    if !prev_orig_id.is_null() {
-                        dst.insert("originalWindowsBackupId".to_string(), prev_orig_id);
-                    }
-                    if !prev_def_id.is_null() {
-                        dst.insert("defaultBackupId".to_string(), prev_def_id);
-                    }
-                    dst.insert("launchAtStartup".to_string(), prev_launch);
-                    dst.insert("startInTray".to_string(), prev_tray);
-                    dst.insert("desktopContextMenu".to_string(), prev_ctx);
-                    dst.insert("directContextMenu".to_string(), prev_direct);
-                    dst.insert("fencesVisible".to_string(), Value::Bool(true));
-                    dst.insert("deskPulseActive".to_string(), Value::Bool(true));
                 }
 
-                // Detect Original Windows Desktop Backup (pure pre-DeskPulse state: 0 fences AND 0 enabled widgets!)
-                let is_original_backup = id.to_lowercase().contains("original")
-                    || loaded["meta"]["isOriginal"].as_bool().unwrap_or(false)
-                    || loaded["meta"]["protected"].as_bool().unwrap_or(false)
-                    || (snap.get("fences").and_then(Value::as_array).map(|a| a.is_empty()).unwrap_or(false)
-                        && !snap.get("widgets").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false));
-
-                // Always restore fences array even when empty (e.g. Original Windows backup with fenceCount: 0)
-                if let Some(fences) = snap.get("fences").and_then(Value::as_array) {
-                    guard["fences"] = Value::Array(fences.clone());
-                } else if is_original_backup {
-                    guard["fences"] = Value::Array(Vec::new());
-                }
-                if let Some(dock) = snap.get("dockItems").and_then(Value::as_array) {
-                    if !dock.is_empty() {
-                        guard["dockItems"] = Value::Array(dock.clone());
-                    }
-                }
+                // Original Windows Backup: always clear fences to [] AND disable all widgets.
+                // Normal profile backup: restore saved fences, widgets, dockItems, rules & shelf.
                 if is_original_backup {
-                    // Original Desktop Backup must have ALL widgets disabled (pure Windows desktop!)
+                    guard["fences"] = Value::Array(Vec::new());
                     if let Some(arr) = guard["widgets"].as_array_mut() {
                         for w in arr.iter_mut() {
                             if let Some(obj) = w.as_object_mut() {
@@ -2114,9 +2138,20 @@ impl AppStore {
                             }
                         }
                     }
-                } else if let Some(widgets) = snap.get("widgets").and_then(Value::as_array) {
-                    if !widgets.is_empty() {
-                        guard["widgets"] = Value::Array(widgets.clone());
+                } else {
+                    if let Some(fences) = snap.get("fences").and_then(Value::as_array) {
+                        guard["fences"] = Value::Array(fences.clone());
+                    }
+                    if let Some(widgets) = snap.get("widgets").and_then(Value::as_array) {
+                        if !widgets.is_empty() {
+                            guard["widgets"] = Value::Array(widgets.clone());
+                        }
+                    }
+                }
+
+                if let Some(dock) = snap.get("dockItems").and_then(Value::as_array) {
+                    if !dock.is_empty() {
+                        guard["dockItems"] = Value::Array(dock.clone());
                     }
                 }
                 if let Some(rules) = snap.get("fenceRules").and_then(Value::as_array) {

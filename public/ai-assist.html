@@ -1281,7 +1281,7 @@
       }
 
       if (liveCallActive) {
-        setCallVisual('speaking', '🔊 KI spricht…');
+        setCallVisual('speaking', '🔊 April spricht…');
         await speakAsync(answer);
       } else if (ttsEnabled) {
         speakAsync(answer);
@@ -1296,7 +1296,7 @@
       const thinking = appendMsg(
         'bot',
         useVis ? '🎧 Verstehe dich & schaue auf den Bildschirm…' : '🎧 Verstehe dich & denke nach…',
-        'DeskPulse KI'
+        '✨ April'
       );
       if (liveCallActive) {
         setCallVisual('thinking', useVis ? '👁️ Verstehe dich & prüfe Bildschirm…' : '✨ Verstehe dich & denke nach…');
@@ -1326,8 +1326,9 @@
       }
 
       if (!res || !res.ok) {
-        thinking.querySelector('.msg-meta').textContent = 'DeskPulse KI (Audio-Fehler)';
-        thinking.lastChild.textContent = (res && res.error) ? `Fehler: ${res.error}` : 'Audio konnte nicht verarbeitet werden.';
+        thinking.querySelector('.msg-meta').textContent = '✨ April (Audio-Fehler)';
+        const errBody = thinking.querySelector('.msg-body');
+        if (errBody) errBody.textContent = (res && res.error) ? `Fehler: ${res.error}` : 'Audio konnte nicht verarbeitet werden.';
         chatLog.scrollTop = chatLog.scrollHeight;
         return { error: true };
       }
@@ -1342,8 +1343,9 @@
 
       // Check for spoken hangup command during Live-Call
       if (liveCallActive && transcript && HANGUP_PHRASE_RE.test(transcript)) {
-        thinking.querySelector('.msg-meta').textContent = 'DeskPulse KI · Call beendet';
-        thinking.lastChild.textContent = 'Alles klar, bis gleich!';
+        thinking.querySelector('.msg-meta').textContent = '✨ April · Call beendet';
+        const byeBody = thinking.querySelector('.msg-body');
+        if (byeBody) byeBody.textContent = 'Alles klar, bis gleich!';
         chatLog.scrollTop = chatLog.scrollHeight;
         stopLiveCall();
         speakAsync('Alles klar, bis gleich!');
@@ -1623,9 +1625,24 @@
       panel.classList.remove('is-open');
       panel.classList.add('is-closing');
     });
+    let assistStateReady = false;
+    let pendingWakePayload = null;
+    let lastWakeSig = '';
+    let lastWakeTs = 0;
+
     function handleWakeCommand(payload) {
       if (!payload || typeof payload !== 'object') return;
+      if (!assistStateReady) {
+        pendingWakePayload = payload;
+        return;
+      }
       const cmd = typeof payload.command === 'string' ? payload.command.trim() : '';
+      const sig = `${cmd}|${Boolean(payload.autoListen)}|${Boolean(payload.startCall)}`;
+      const now = Date.now();
+      if (sig === lastWakeSig && now - lastWakeTs < 350) return;
+      lastWakeSig = sig;
+      lastWakeTs = now;
+
       if (payload.startCall) {
         if (!liveCallActive) startLiveCall();
         return;
@@ -1641,31 +1658,37 @@
       }
     }
 
-    // Subscribe to wake-word event `ai:wake-command` (from Tauri or DOM CustomEvent)
+    // Subscribe to wake-word event `ai:wake-command` (global Tauri event from dock/widget + DOM CustomEvent)
     try {
       const tauri = window.__TAURI__;
-      const curWin = tauri && tauri.window && typeof tauri.window.getCurrentWindow === 'function'
-        ? tauri.window.getCurrentWindow()
-        : null;
-      if (curWin && typeof curWin.listen === 'function') {
-        curWin.listen('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.payload : null)).catch(() => {});
-      } else if (tauri && tauri.event && typeof tauri.event.listen === 'function') {
+      if (tauri && tauri.event && typeof tauri.event.listen === 'function') {
         tauri.event.listen('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.payload : null)).catch(() => {});
+      } else if (tauri && tauri.window && typeof tauri.window.getCurrentWindow === 'function') {
+        const curWin = tauri.window.getCurrentWindow();
+        if (curWin && typeof curWin.listen === 'function') {
+          curWin.listen('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.payload : null)).catch(() => {});
+        }
       }
     } catch {}
     window.addEventListener('ai:wake-command', (ev) => handleWakeCommand(ev ? ev.detail : null));
 
     loadAssistVoices().then(() => window.deskpulse.getState().then((st) => {
       applyTheme(st);
+      assistStateReady = true;
       playOpenAnimation();
       setTimeout(() => promptInput.focus(), 60);
+      if (pendingWakePayload) {
+        const queued = pendingWakePayload;
+        pendingWakePayload = null;
+        setTimeout(() => handleWakeCommand(queued), 80);
+      }
       try {
         const params = new URLSearchParams(window.location.search);
         const cmd = params.get('command');
         const autoListen = params.get('autoListen') === '1' || params.get('autoListen') === 'true';
         const startCall = params.get('startCall') === '1' || params.get('startCall') === 'true';
         if (cmd || autoListen || startCall) {
-          setTimeout(() => handleWakeCommand({ command: cmd || '', autoListen, startCall }), 200);
+          setTimeout(() => handleWakeCommand({ command: cmd || '', autoListen, startCall }), 180);
         }
       } catch {}
     }));

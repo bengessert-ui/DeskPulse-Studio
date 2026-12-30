@@ -50,8 +50,8 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.0.11";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.0.11";
+pub const DESKTOP_VERSION: &str = "3.0.12";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.0.12";
 pub const MOBILE_APP_VERSION_CODE: u32 = 6;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
@@ -874,7 +874,8 @@ struct PhoneSyncInner {
     sse_clients: Mutex<HashMap<String, SseClientEntry>>,
     mjpeg_clients: Mutex<HashMap<String, MjpegClientEntry>>,
     mjpeg_seq: AtomicU64,
-    handles: tokio::sync::Mutex<RuntimeHandles>,
+    handles: Mutex<RuntimeHandles>,
+    lifecycle_lock: tokio::sync::Mutex<()>,
     callbacks: Arc<dyn PhoneSyncCallbacks>,
 }
 
@@ -1183,7 +1184,7 @@ impl PhoneSyncServer {
                 sse_clients: Mutex::new(HashMap::new()),
                 mjpeg_clients: Mutex::new(HashMap::new()),
                 mjpeg_seq: AtomicU64::new(1),
-                handles: tokio::sync::Mutex::new(RuntimeHandles {
+                handles: Mutex::new(RuntimeHandles {
                     http_shutdown_tx: None,
                     http_task: None,
                     udp_shutdown_tx: None,
@@ -1191,6 +1192,7 @@ impl PhoneSyncServer {
                     cleanup_shutdown_tx: None,
                     cleanup_task: None,
                 }),
+                lifecycle_lock: tokio::sync::Mutex::new(()),
                 callbacks,
             }),
         }
@@ -1198,6 +1200,7 @@ impl PhoneSyncServer {
 
     /// Starts the Axum HTTP/SSE/MJPEG server and UDP 47822 LAN discovery responder.
     pub async fn start(&self, config: Option<PhoneSyncConfig>) -> Result<PhoneSyncStatus, String> {
+        let _lifecycle = self.inner.lifecycle_lock.lock().await;
         let mut desired_port = self.inner.state.read().port;
         let mut allow_fallback = true;
         let mut preferred_ip: Option<String> = None;
@@ -1221,7 +1224,7 @@ impl PhoneSyncServer {
 
         if already_running.0 {
             if desired_port != 0 && desired_port != already_running.1 {
-                self.stop().await;
+                self.stop_locked().await;
             } else {
                 let features = {
                     let mut st = self.inner.state.write();
@@ -1236,25 +1239,50 @@ impl PhoneSyncServer {
 
         let ip = detect_best_lan_ip(preferred_ip.as_deref());
         let base_port = if desired_port > 0 { desired_port } else { DEFAULT_PORT };
-        let max_attempts: u16 = if allow_fallback && desired_port > 0 { 11 } else { 1 };
 
         let mut bound_listener: Option<TcpListener> = None;
         let mut last_err = String::new();
-        for i in 0..max_attempts {
-            let try_port = if i == max_attempts - 1 && allow_fallback && max_attempts > 1 {
-                0
-            } else {
-                base_port.saturating_add(i)
-            };
-            match TcpListener::bind(("0.0.0.0", try_port)).await {
+
+        // Retry primary desired port briefly in case a previous instance is still releasing it
+        for retry_ms in [0u64, 150, 300] {
+            if retry_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(retry_ms)).await;
+            }
+            match TcpListener::bind(("0.0.0.0", base_port)).await {
                 Ok(listener) => {
                     bound_listener = Some(listener);
                     break;
                 }
                 Err(e) => {
-                    last_err = format!("Port {try_port} konnte nicht gebunden werden: {e}");
-                    if e.kind() != std::io::ErrorKind::AddrInUse || i + 1 >= max_attempts {
+                    last_err = format!("Port {base_port} konnte nicht gebunden werden: {e}");
+                    if e.kind() != std::io::ErrorKind::AddrInUse {
                         return Err(last_err);
+                    }
+                }
+            }
+        }
+
+        if bound_listener.is_none() && allow_fallback && desired_port > 0 {
+            for offset in 1u16..=11 {
+                let try_port = if offset == 11 {
+                    0
+                } else {
+                    let p = base_port.saturating_add(offset);
+                    if p == DISCOVERY_PORT {
+                        continue;
+                    }
+                    p
+                };
+                match TcpListener::bind(("0.0.0.0", try_port)).await {
+                    Ok(listener) => {
+                        bound_listener = Some(listener);
+                        break;
+                    }
+                    Err(e) => {
+                        last_err = format!("Port {try_port} konnte nicht gebunden werden: {e}");
+                        if e.kind() != std::io::ErrorKind::AddrInUse || offset == 11 {
+                            return Err(last_err);
+                        }
                     }
                 }
             }
@@ -1334,7 +1362,7 @@ impl PhoneSyncServer {
         });
 
         {
-            let mut h = self.inner.handles.lock().await;
+            let mut h = self.inner.handles.lock();
             h.http_shutdown_tx = Some(http_tx);
             h.http_task = Some(http_task);
             h.udp_shutdown_tx = Some(udp_tx);
@@ -1350,6 +1378,53 @@ impl PhoneSyncServer {
 
     /// Gracefully stops the HTTP/SSE/MJPEG server and UDP discovery responder.
     pub async fn stop(&self) -> PhoneSyncStatus {
+        let _lifecycle = self.inner.lifecycle_lock.lock().await;
+        self.stop_locked().await
+    }
+
+    /// Non-blocking synchronous shutdown signal for app exit paths (safe from any thread).
+    pub fn stop_sync(&self) {
+        self.inner
+            .broadcast_sse("shutdown", &json!({ "reason": "Server gestoppt" }));
+        self.inner.sse_clients.lock().clear();
+        {
+            let mut mjpeg = self.inner.mjpeg_clients.lock();
+            for (_, mut entry) in mjpeg.drain() {
+                if let Some(tx) = entry.cancel_tx.take() {
+                    let _ = tx.send(());
+                }
+            }
+        }
+        {
+            let mut st = self.inner.state.write();
+            for dev in st.connected_devices.values_mut() {
+                dev.online = false;
+            }
+            st.running = false;
+            PhoneSyncInner::refresh_url_and_qr(&mut st);
+        }
+        let mut h = self.inner.handles.lock();
+        if let Some(tx) = h.http_shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(tx) = h.udp_shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(tx) = h.cleanup_shutdown_tx.take() {
+            let _ = tx.send(());
+        }
+        if let Some(t) = h.http_task.take() {
+            t.abort();
+        }
+        if let Some(t) = h.udp_task.take() {
+            t.abort();
+        }
+        if let Some(t) = h.cleanup_task.take() {
+            t.abort();
+        }
+    }
+
+    async fn stop_locked(&self) -> PhoneSyncStatus {
         self.inner
             .broadcast_sse("shutdown", &json!({ "reason": "Server gestoppt" }));
         self.inner.sse_clients.lock().clear();
@@ -1383,7 +1458,7 @@ impl PhoneSyncServer {
         }
 
         let (http_task, udp_task, cleanup_task) = {
-            let mut h = self.inner.handles.lock().await;
+            let mut h = self.inner.handles.lock();
             if let Some(tx) = h.http_shutdown_tx.take() {
                 let _ = tx.send(());
             }
@@ -4747,7 +4822,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.11 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.12 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
