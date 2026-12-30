@@ -14,11 +14,35 @@
 
 ---
 
-## ✨ Live-Vorschau & Animationen
+## 🖥️ So sieht dein Desktop mit DeskPulse Studio aus
 
 DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgradig anpassbare Glas-Oberfläche — mit **100 % einzeln ein- und ausschaltbaren Modulen** und **0 % Hintergrund-Overhead**, wenn ein Modul deaktiviert ist.
 
-| 🎬 Studio Feature-Tour (Alle Module im Überblick) | 🌌 Live-Wallpaper & Echtzeit-WASAPI-Audio-Visualizer |
+### 🎬 Animierte Desktop-Vorschauen (GIFs)
+
+| 🧹 Kacheln & Widgets ↔ 100 % Clean Desktop (`Alt+D`) | 🌈 Echtzeit Audio-Visualizer & Live-Theme-Wechsel |
+| :---: | :---: |
+| ![Clean Desktop Toggle GIF](docs/screenshots/demo-desktop-clean-toggle.gif) | ![Live Visualizer & Theme Switch GIF](docs/screenshots/demo-desktop-visualizer-themes.gif) |
+
+| ✨ „Hey April“ Sprachaktivierung & eigenes Tray-Popup (`^`) |
+| :---: |
+| ![Hey April & DeskPulse Tray Popup GIF](docs/screenshots/demo-desktop-april-tray.gif) |
+
+### 🖼️ Desktop-Beispiele (Themes, Kacheln, Widgets & Popups)
+
+| 🎮 Gaming & Creator Desktop (Obsidian OLED + Visualizer) | ❄️ Nordic Light (Helle Glas-Kacheln, Live-Portal & Widgets) |
+| :---: | :---: |
+| ![Gaming OLED Desktop](docs/screenshots/desktop-gaming-oled.png) | ![Nordic Light Desktop](docs/screenshots/desktop-minimal-nordic.png) |
+
+| 🔼 Startmenü, Kontrollfeld & eigenes Tray-Popup (`^`) | ✨ „Hey April“ KI, Snap-Zonen & Dynamic Shelf |
+| :---: | :---: |
+| ![Startmenü, Kontrollfeld & DeskPulse Tray](docs/screenshots/desktop-popups-tray.png) | ![April KI, Snap-Zonen & Dynamic Shelf](docs/screenshots/desktop-april-ai-snap.png) |
+
+---
+
+## ✨ Studio-Vorschau & Live-Benchmark
+
+| 🎬 Studio Feature-Tour (Alle Module im Überblick) | 🌌 Live-Wallpaper Shader-Loop |
 | :---: | :---: |
 | ![DeskPulse Studio Feature-Tour](docs/screenshots/demo-studio-tour.gif) | ![Live-Wallpaper & Echtzeit-Audio-Visualizer](docs/screenshots/demo-live-wallpaper.gif) |
 
