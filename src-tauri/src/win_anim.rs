@@ -93,7 +93,7 @@ mod imp {
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetAncestor,
         GetClassNameW, GetMessageW, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
         IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterClassW, SetWindowPos, ShowWindow,
-        TranslateMessage, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
+        TranslateMessage, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
         EVENT_SYSTEM_MINIMIZEEND, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, HTTRANSPARENT, HWND_TOPMOST,
         MA_NOACTIVATE, MSG, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SW_HIDE,
         SW_SHOWNOACTIVATE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_ERASEBKGND,
@@ -274,15 +274,6 @@ mod imp {
                 0,
                 flags,
             );
-            let h4 = SetWinEventHook(
-                EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_FOREGROUND,
-                None,
-                Some(win_event_proc),
-                0,
-                0,
-                flags,
-            );
 
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -298,9 +289,6 @@ mod imp {
             }
             if !h3.is_invalid() {
                 let _ = UnhookWinEvent(h3);
-            }
-            if !h4.is_invalid() {
-                let _ = UnhookWinEvent(h4);
             }
 
             *ANIM_TX.lock() = None;

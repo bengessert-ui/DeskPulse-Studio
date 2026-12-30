@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.12";
+const APP_VERSION: &str = "3.0.13";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -2804,31 +2804,44 @@ async fn dp_invoke(
         }
 
         "tray-overflow:toggle" => {
-            if tokio::task::spawn_blocking(win32_shell::toggle_native_tray_overflow)
-                .await
-                .unwrap_or(false)
-            {
-                return Ok(json!({ "open": true, "native": true }));
-            }
             let anchor_x = arg(0).as_f64();
-            let (def_x, y) = popup_dock_coords(&st, 280.0, 260.0, "right");
-            let x = anchor_x.map(|ax| (ax - 140.0).max(12.0)).unwrap_or(def_x);
+            let count = tokio::task::spawn_blocking(|| win32_shell::get_tray_apps().len())
+                .await
+                .unwrap_or(8);
+            let width = 312.0;
+            let cols = 4usize;
+            let rows = ((count.max(1) + cols - 1) / cols).clamp(1, 5) as f64;
+            let height = (40.0 + rows * 68.0 + 20.0 + 44.0).clamp(172.0, 444.0);
+            let (def_x, y) = popup_dock_coords(&st, width, height, "right");
+            let mons = win32_shell::get_monitors();
+            let mon = mons.iter().find(|m| m.is_primary).or_else(|| mons.first());
+            let (min_x, max_x) = if let Some(m) = mon {
+                let sf = m.scale_factor.max(1.0);
+                let mx = m.x as f64 / sf;
+                let mw = m.width as f64 / sf;
+                (mx + 10.0, (mx + mw - width - 10.0).max(mx + 10.0))
+            } else {
+                (10.0, 1600.0)
+            };
+            let x = anchor_x
+                .map(|ax| (ax - width / 2.0).clamp(min_x, max_x))
+                .unwrap_or(def_x);
             let open = open_or_toggle_popup(
                 &app,
                 "tray-overflow",
                 "tray-overflow.html",
-                280.0,
-                260.0,
+                width,
+                height,
                 Some(x),
                 Some(y),
                 true,
                 false,
             );
-            Ok(json!({ "open": open }))
+            Ok(json!({ "open": open, "count": count }))
         }
 
         "tray-overflow:close" => {
-            open_or_toggle_popup(&app, "tray-overflow", "tray-overflow.html", 280.0, 260.0, None, None, true, true);
+            open_or_toggle_popup(&app, "tray-overflow", "tray-overflow.html", 312.0, 280.0, None, None, true, true);
             Ok(json!({ "ok": true }))
         }
 
@@ -2836,14 +2849,64 @@ async fn dp_invoke(
             let info = arg(0);
             let hwnd = info["hwnd"].as_i64().unwrap_or(0) as isize;
             let pid = info["pid"].as_u64().unwrap_or(0) as u32;
+            let path = info["path"].as_str().unwrap_or("").to_string();
+            let is_system = info["isSystem"].as_bool().unwrap_or(false);
+            let sys_action = info["systemAction"].as_str().unwrap_or("").to_string();
             let ok = tokio::task::spawn_blocking(move || {
-                if hwnd != 0 {
-                    win32_shell::focus_window(hwnd)
-                } else if pid != 0 {
-                    win32_shell::focus_pid(pid)
-                } else {
-                    false
+                if is_system && !sys_action.is_empty() {
+                    if sys_action == "hotplug" {
+                        let _ = std::process::Command::new("rundll32.exe")
+                            .args(["shell32.dll,Control_RunDLL", "hotplug.dll"])
+                            .spawn();
+                        return true;
+                    }
+                    return win32_shell::open_path_shell(&sys_action);
                 }
+                if hwnd != 0 && win32_shell::focus_window(hwnd) {
+                    return true;
+                }
+                if pid != 0 && win32_shell::focus_pid(pid) {
+                    return true;
+                }
+                if !path.is_empty() {
+                    return win32_shell::open_path_shell(&path);
+                }
+                false
+            })
+            .await
+            .unwrap_or(false);
+            Ok(json!({ "ok": ok }))
+        }
+
+        "tray-overflow:action" => {
+            let action = arg(0).as_str().unwrap_or("").to_string();
+            let info = arg(1);
+            let path = info["path"].as_str().unwrap_or("").to_string();
+            let pid = info["pid"].as_u64().unwrap_or(0) as u32;
+            let ok = tokio::task::spawn_blocking(move || match action.as_str() {
+                "native" => win32_shell::toggle_native_tray_overflow(),
+                "folder" => {
+                    if !path.is_empty() {
+                        let _ = std::process::Command::new("explorer.exe")
+                            .args(["/select,", &path])
+                            .spawn();
+                        true
+                    } else {
+                        false
+                    }
+                }
+                "kill" => {
+                    if pid != 0 && pid != std::process::id() {
+                        std::process::Command::new("taskkill")
+                            .args(["/PID", &pid.to_string(), "/F"])
+                            .output()
+                            .map(|o| o.status.success())
+                            .unwrap_or(false)
+                    } else {
+                        false
+                    }
+                }
+                _ => false,
             })
             .await
             .unwrap_or(false);
@@ -3192,7 +3255,7 @@ async fn dp_invoke(
         }
 
         "system:tray-apps" => {
-            let apps = tokio::task::spawn_blocking(win32_shell::get_running_apps)
+            let apps = tokio::task::spawn_blocking(win32_shell::get_tray_apps)
                 .await
                 .unwrap_or_default();
             Ok(Value::Array(apps))

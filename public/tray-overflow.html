@@ -64,6 +64,55 @@
       overflow-y: auto;
     }
 
+    .tray-ctx {
+      display: none;
+      padding: 6px 10px;
+      border-top: 1px solid var(--dp-border);
+      background: rgba(var(--dp-surface-rgb), 0.96);
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tray-ctx.open {
+      display: flex;
+    }
+
+    .tray-ctx-name {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tray-ctx-btn {
+      height: 23px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tray-ctx-btn:hover {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+    }
+
+    .tray-ctx-btn.danger:hover {
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
     .tray-item {
       width: 100%;
       min-width: 0;
@@ -160,9 +209,16 @@
       <span class="tray-count" id="trayCount">Lädt...</span>
     </div>
     <div class="tray-grid" id="trayGrid"></div>
+    <div class="tray-ctx" id="trayCtx">
+      <span class="tray-ctx-name" id="trayCtxName"></span>
+      <button class="tray-ctx-btn" id="btnCtxOpen">Öffnen</button>
+      <button class="tray-ctx-btn" id="btnCtxFolder" title="Dateipfad im Explorer öffnen">Ordner</button>
+      <button class="tray-ctx-btn danger" id="btnCtxKill">Beenden</button>
+    </div>
     <div class="tray-foot">
       <button class="tray-foot-btn" id="btnTrayTm">Task-Manager</button>
-      <button class="tray-foot-btn" id="btnTraySettings">Taskleisten-Einstellungen</button>
+      <button class="tray-foot-btn" id="btnTraySettings">Einstellungen</button>
+      <button class="tray-foot-btn" id="btnTrayNative" title="Original Windows-11-Tray-Menü kurz anzeigen (z. B. für USB-Auswurf)">⋯</button>
     </div>
   </div>
 
@@ -170,6 +226,12 @@
     const trayShell = document.getElementById('trayShell');
     const trayGrid = document.getElementById('trayGrid');
     const trayCount = document.getElementById('trayCount');
+    const trayCtx = document.getElementById('trayCtx');
+    const trayCtxName = document.getElementById('trayCtxName');
+    const btnCtxOpen = document.getElementById('btnCtxOpen');
+    const btnCtxFolder = document.getElementById('btnCtxFolder');
+    const btnCtxKill = document.getElementById('btnCtxKill');
+    let selectedTrayApp = null;
     const FALLBACK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="10" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="2.5"/></svg>');
     const iconCache = new Map();
 
@@ -255,12 +317,50 @@
 
         btn.oncontextmenu = (e) => {
           e.preventDefault();
-          window.deskpulse.showTrayAppMenu(app);
+          e.stopPropagation();
+          selectedTrayApp = app;
+          trayCtxName.textContent = app.name || 'App';
+          btnCtxFolder.style.display = (!app.isSystem && app.path) ? 'inline-block' : 'none';
+          btnCtxKill.style.display = (!app.isSystem && app.pid) ? 'inline-block' : 'none';
+          trayCtx.classList.add('open');
         };
 
         trayGrid.appendChild(btn);
       }
     }
+
+    btnCtxOpen.onclick = async () => {
+      if (!selectedTrayApp) return;
+      const app = selectedTrayApp;
+      trayCtx.classList.remove('open');
+      window.deskpulse.closeTrayOverflow();
+      await window.deskpulse.activateTrayApp(app);
+    };
+    btnCtxFolder.onclick = async () => {
+      if (!selectedTrayApp) return;
+      const app = selectedTrayApp;
+      trayCtx.classList.remove('open');
+      window.deskpulse.closeTrayOverflow();
+      if (window.deskpulse.trayOverflowAction) {
+        await window.deskpulse.trayOverflowAction('folder', app);
+      }
+    };
+    btnCtxKill.onclick = async () => {
+      if (!selectedTrayApp) return;
+      const app = selectedTrayApp;
+      trayCtx.classList.remove('open');
+      if (window.deskpulse.trayOverflowAction) {
+        await window.deskpulse.trayOverflowAction('kill', app);
+      }
+      setTimeout(loadTrayApps, 350);
+    };
+
+    document.getElementById('btnTrayNative').onclick = async () => {
+      window.deskpulse.closeTrayOverflow();
+      if (window.deskpulse.trayOverflowAction) {
+        await window.deskpulse.trayOverflowAction('native', {});
+      }
+    };
 
     document.getElementById('btnTrayTm').onclick = () => {
       window.deskpulse.closeTrayOverflow();
@@ -281,6 +381,8 @@
 
     function openTrayUI() {
       openedAt = Date.now();
+      selectedTrayApp = null;
+      trayCtx.classList.remove('open');
       loadTrayApps();
       replayOpenAnim();
     }

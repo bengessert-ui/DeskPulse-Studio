@@ -140,6 +140,7 @@
     closeTrayOverflow: () => invoke('tray-overflow:close'),
     activateTrayApp: (appInfo) => invoke('tray-overflow:activate', appInfo),
     showTrayAppMenu: (appInfo) => invoke('tray-overflow:app-menu', appInfo),
+    trayOverflowAction: (action, appInfo) => invoke('tray-overflow:action', action, appInfo),
     toggleSpotlight: () => invoke('spotlight:toggle'),
     closeSpotlight: () => invoke('spotlight:close'),
     toggleAiAssist: () => invoke('ai-assist:toggle'),

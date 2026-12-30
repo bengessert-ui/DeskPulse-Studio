@@ -1638,6 +1638,412 @@ pub fn get_running_apps() -> Vec<Value> {
     }
 }
 
+/// Enumerates ALL active Windows 11 System Tray / Hidden Icons from
+/// `HKCU\Control Panel\NotifyIconSettings` matched against live running processes,
+/// complete with their native PNG `IconSnapshot` data URLs, friendly labels, and live window HWNDs.
+pub fn get_tray_apps() -> Vec<Value> {
+    #[cfg(windows)]
+    {
+        use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, UpdateKind};
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
+            KEY_READ, REG_BINARY, REG_DWORD, REG_SZ, REG_VALUE_TYPE,
+        };
+
+        fn resolve_known_folder(raw: &str) -> String {
+            let trimmed = raw.trim();
+            let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
+            let pf86 = std::env::var("ProgramFiles(x86)")
+                .unwrap_or_else(|_| r"C:\Program Files (x86)".into());
+            let sys_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            let sys32 = format!(r"{sys_root}\System32");
+            let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
+            let roaming_app = std::env::var("APPDATA").unwrap_or_default();
+            let mappings = [
+                ("{6D809377-6AF0-444B-8957-A3773F02200E}", pf.as_str()),
+                ("{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", pf86.as_str()),
+                ("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}", sys32.as_str()),
+                ("{F38BF404-1D43-42F2-9305-67DE0B28FC23}", sys_root.as_str()),
+                ("{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}", local_app.as_str()),
+                ("{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", roaming_app.as_str()),
+            ];
+            let upper = trimmed.to_ascii_uppercase();
+            for (guid, target) in mappings {
+                if !target.is_empty() && upper.starts_with(guid) {
+                    return format!("{target}{}", &trimmed[guid.len()..]);
+                }
+            }
+            trimmed.to_string()
+        }
+
+        fn reg_read_string(hkey: HKEY, name: &windows::core::PCWSTR) -> Option<String> {
+            unsafe {
+                let mut kind = REG_VALUE_TYPE::default();
+                let mut size: u32 = 0;
+                if RegQueryValueExW(hkey, *name, None, Some(&mut kind), None, Some(&mut size))
+                    .is_err()
+                    || size == 0
+                    || size > 8192
+                    || kind != REG_SZ
+                {
+                    return None;
+                }
+                let mut buf = vec![0u8; size as usize];
+                if RegQueryValueExW(
+                    hkey,
+                    *name,
+                    None,
+                    Some(&mut kind),
+                    Some(buf.as_mut_ptr()),
+                    Some(&mut size),
+                )
+                .is_err()
+                {
+                    return None;
+                }
+                let u16s: Vec<u16> = buf[..(size as usize).min(buf.len())]
+                    .chunks_exact(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .take_while(|&v| v != 0)
+                    .collect();
+                let s = String::from_utf16_lossy(&u16s).trim().to_string();
+                if s.is_empty() { None } else { Some(s) }
+            }
+        }
+
+        fn reg_read_dword(hkey: HKEY, name: &windows::core::PCWSTR) -> Option<u32> {
+            unsafe {
+                let mut kind = REG_VALUE_TYPE::default();
+                let mut val: u32 = 0;
+                let mut size: u32 = std::mem::size_of::<u32>() as u32;
+                if RegQueryValueExW(
+                    hkey,
+                    *name,
+                    None,
+                    Some(&mut kind),
+                    Some(&mut val as *mut u32 as *mut u8),
+                    Some(&mut size),
+                )
+                .is_ok()
+                    && kind == REG_DWORD
+                {
+                    Some(val)
+                } else {
+                    None
+                }
+            }
+        }
+
+        fn reg_read_binary(hkey: HKEY, name: &windows::core::PCWSTR) -> Option<Vec<u8>> {
+            unsafe {
+                let mut kind = REG_VALUE_TYPE::default();
+                let mut size: u32 = 0;
+                if RegQueryValueExW(hkey, *name, None, Some(&mut kind), None, Some(&mut size))
+                    .is_err()
+                    || size == 0
+                    || size > 262_144
+                    || kind != REG_BINARY
+                {
+                    return None;
+                }
+                let mut buf = vec![0u8; size as usize];
+                if RegQueryValueExW(
+                    hkey,
+                    *name,
+                    None,
+                    Some(&mut kind),
+                    Some(buf.as_mut_ptr()),
+                    Some(&mut size),
+                )
+                .is_err()
+                {
+                    return None;
+                }
+                buf.truncate(size as usize);
+                Some(buf)
+            }
+        }
+
+        fn clean_tray_name(raw_tip: &str, exe_path: &str, icon_guid: &str) -> (String, bool, &'static str) {
+            let exe_lower = exe_path.to_lowercase();
+            let file_stem = Path::new(exe_path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("App")
+                .trim();
+            let guid_upper = icon_guid.trim().to_ascii_uppercase();
+
+            if exe_lower.ends_with(r"\securityhealthsystray.exe") {
+                return ("Windows-Sicherheit".into(), true, "windowsdefender:");
+            }
+            if exe_lower.ends_with(r"\explorer.exe") {
+                if guid_upper == "{6DA68F06-00F1-4E6E-8158-7F1FFD4F9DB9}" {
+                    return ("Bluetooth".into(), true, "ms-settings:bluetooth");
+                }
+                if guid_upper == "{7820AE78-23E3-4229-82C1-E41CB67D5B9C}" {
+                    return ("USB / Hardware".into(), true, "hotplug");
+                }
+                return ("Explorer".into(), true, "");
+            }
+
+            let tip_first = raw_tip
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim();
+            let tip_l = tip_first.to_lowercase();
+
+            if exe_lower.contains("jucheck") || exe_lower.contains("jusched") || tip_l.contains("java-update") || tip_l.contains("java update") {
+                return ("Java Update".into(), false, "");
+            }
+            if exe_lower.contains("nvcontainer") || tip_l.contains("nvidia einstellungen") {
+                return ("NVIDIA".into(), false, "");
+            }
+            if exe_lower.contains("voicemeeter") || tip_l.contains("voicemeeter") {
+                return ("Voicemeeter".into(), false, "");
+            }
+            if exe_lower.contains("whatsapp") || file_stem.eq_ignore_ascii_case("whatsapp.root") {
+                return ("WhatsApp".into(), false, "");
+            }
+            if exe_lower.contains("opera gx") {
+                return ("Opera GX".into(), false, "");
+            }
+            if exe_lower.contains("deskpulse") {
+                return ("DeskPulse".into(), false, "");
+            }
+            if exe_lower.contains("streampulse") {
+                return ("StreamPulse".into(), false, "");
+            }
+            if exe_lower.contains("fxsound") {
+                return ("FxSound".into(), false, "");
+            }
+            if exe_lower.contains("roccat_swarm") || tip_l.contains("roccat swarm") {
+                return ("Swarm".into(), false, "");
+            }
+            if exe_lower.contains("ubisoft") || exe_lower.contains("upc.exe") {
+                return ("Ubisoft".into(), false, "");
+            }
+            if !tip_first.is_empty() && tip_first.chars().count() <= 24 {
+                return (tip_first.to_string(), false, "");
+            }
+            (file_stem.to_string(), false, "")
+        }
+
+        // 1. Live running process executable paths -> PID
+        let mut sys = System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_processes(ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet)),
+        );
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        let mut proc_by_path: HashMap<String, u32> = HashMap::new();
+        for (pid, proc_info) in sys.processes() {
+            if let Some(exe) = proc_info.exe() {
+                let key = exe.to_string_lossy().to_lowercase();
+                proc_by_path.entry(key).or_insert(pid.as_u32());
+            }
+        }
+
+        // 2. Map live visible window HWNDs by PID & executable path
+        let running_wins = get_running_apps();
+        let mut hwnd_by_pid: HashMap<u32, isize> = HashMap::new();
+        let mut hwnd_by_path: HashMap<String, isize> = HashMap::new();
+        for w in &running_wins {
+            let hwnd = w["hwnd"].as_i64().unwrap_or(0) as isize;
+            if hwnd == 0 {
+                continue;
+            }
+            if let Some(pid) = w["pid"].as_u64() {
+                hwnd_by_pid.entry(pid as u32).or_insert(hwnd);
+            }
+            if let Some(p) = w["path"].as_str() {
+                hwnd_by_path.entry(p.to_lowercase()).or_insert(hwnd);
+            }
+        }
+
+        // 3. Read HKCU\Control Panel\NotifyIconSettings
+        let mut dedup: HashMap<String, (usize, Value)> = HashMap::new();
+        unsafe {
+            let mut root_key = HKEY::default();
+            if RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                w!("Control Panel\\NotifyIconSettings"),
+                0,
+                KEY_READ,
+                &mut root_key,
+            )
+            .is_ok()
+            {
+                let mut idx: u32 = 0;
+                let mut name_buf = [0u16; 256];
+                loop {
+                    let mut name_len: u32 = name_buf.len() as u32;
+                    let status = RegEnumKeyExW(
+                        root_key,
+                        idx,
+                        windows::core::PWSTR(name_buf.as_mut_ptr()),
+                        &mut name_len,
+                        None,
+                        windows::core::PWSTR::null(),
+                        None,
+                        None,
+                    );
+                    if status.is_err() {
+                        break;
+                    }
+                    idx += 1;
+                    let sub_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+                    let mut sub_wide: Vec<u16> = sub_name.encode_utf16().collect();
+                    sub_wide.push(0);
+                    let mut sub_key = HKEY::default();
+                    if RegOpenKeyExW(
+                        root_key,
+                        windows::core::PCWSTR(sub_wide.as_ptr()),
+                        0,
+                        KEY_READ,
+                        &mut sub_key,
+                    )
+                    .is_err()
+                    {
+                        continue;
+                    }
+
+                    let promoted = reg_read_dword(sub_key, &w!("IsPromoted")).unwrap_or(0);
+                    let raw_exe = reg_read_string(sub_key, &w!("ExecutablePath"));
+                    let raw_tip = reg_read_string(sub_key, &w!("InitialTooltip")).unwrap_or_default();
+                    let icon_guid = reg_read_string(sub_key, &w!("IconGuid")).unwrap_or_default();
+                    let snap_bytes = reg_read_binary(sub_key, &w!("IconSnapshot"));
+                    let _ = RegCloseKey(sub_key);
+
+                    // Skip promoted icons already pinned on the native taskbar
+                    if promoted == 1 {
+                        continue;
+                    }
+                    let Some(raw_exe) = raw_exe else {
+                        continue;
+                    };
+                    let exe_path = resolve_known_folder(&raw_exe);
+                    let exe_lower = exe_path.to_lowercase();
+                    let Some(&pid) = proc_by_path.get(&exe_lower) else {
+                        continue;
+                    };
+
+                    // Skip blank internal explorer.exe stub (no IconGuid and no Tooltip)
+                    if exe_lower.ends_with(r"\explorer.exe")
+                        && icon_guid.trim().is_empty()
+                        && raw_tip.trim().is_empty()
+                    {
+                        continue;
+                    }
+
+                    let (friendly_name, is_system, system_action) =
+                        clean_tray_name(&raw_tip, &exe_path, &icon_guid);
+
+                    let mut snap_url: Option<String> = None;
+                    let mut snap_len = 0usize;
+                    if let Some(ref bytes) = snap_bytes {
+                        // Verify PNG magic signature before emitting data URL
+                        if bytes.len() > 16
+                            && bytes[0] == 0x89
+                            && bytes[1] == 0x50
+                            && bytes[2] == 0x4E
+                            && bytes[3] == 0x47
+                        {
+                            snap_len = bytes.len();
+                            snap_url = Some(format!("data:image/png;base64,{}", B64.encode(bytes)));
+                        }
+                    }
+
+                    // Match live window HWND (handle Opera GX assistant -> main opera.exe too)
+                    let mut hwnd = hwnd_by_pid
+                        .get(&pid)
+                        .or_else(|| hwnd_by_path.get(&exe_lower))
+                        .copied()
+                        .unwrap_or(0);
+                    if hwnd == 0 && exe_lower.contains("opera gx") {
+                        hwnd = running_wins
+                            .iter()
+                            .find(|w| {
+                                w["path"]
+                                    .as_str()
+                                    .map(|p| p.to_lowercase().contains("opera"))
+                                    .unwrap_or(false)
+                            })
+                            .and_then(|w| w["hwnd"].as_i64())
+                            .unwrap_or(0) as isize;
+                    }
+
+                    let tooltip = if !raw_tip.trim().is_empty() {
+                        raw_tip.trim().to_string()
+                    } else {
+                        friendly_name.clone()
+                    };
+
+                    let launch_path = if exe_lower.contains("opera gx") && exe_lower.contains("assistant") {
+                        Path::new(&exe_path)
+                            .parent()
+                            .and_then(|p| p.parent())
+                            .map(|p| p.join("opera.exe"))
+                            .filter(|p| p.exists())
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_else(|| exe_path.clone())
+                    } else {
+                        exe_path.clone()
+                    };
+
+                    let dedup_key = if is_system {
+                        format!("sys:{}", friendly_name.to_lowercase())
+                    } else {
+                        format!("app:{}", friendly_name.to_lowercase())
+                    };
+
+                    let item = json!({
+                        "id": sub_name,
+                        "name": friendly_name,
+                        "tooltip": tooltip,
+                        "title": tooltip,
+                        "path": launch_path,
+                        "pid": pid,
+                        "hwnd": hwnd,
+                        "isSystem": is_system,
+                        "systemAction": system_action,
+                        "iconSnapshot": snap_url.unwrap_or_default(),
+                    });
+
+                    match dedup.get(&dedup_key) {
+                        Some((existing_len, _)) if *existing_len >= snap_len => {}
+                        _ => {
+                            dedup.insert(dedup_key, (snap_len, item));
+                        }
+                    }
+                }
+                let _ = RegCloseKey(root_key);
+            }
+        }
+
+        // Fallback if NotifyIconSettings yielded nothing: return running apps
+        if dedup.is_empty() {
+            return running_wins;
+        }
+
+        let mut list: Vec<Value> = dedup.into_values().map(|(_, v)| v).collect();
+        list.sort_by(|a, b| {
+            let sa = a["isSystem"].as_bool().unwrap_or(false);
+            let sb = b["isSystem"].as_bool().unwrap_or(false);
+            sa.cmp(&sb).then_with(|| {
+                let na = a["name"].as_str().unwrap_or("").to_lowercase();
+                let nb = b["name"].as_str().unwrap_or("").to_lowercase();
+                na.cmp(&nb)
+            })
+        });
+        list
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 /// Reliably restores and focuses a target window using thread-input attachment & topmost nudge.
 pub fn focus_window(hwnd: isize) -> bool {
     if hwnd == 0 {
