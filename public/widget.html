@@ -989,10 +989,10 @@
     /* ================= 12. AI ASSISTANT (APRIL — UNIFIED WITH AI-ASSIST) ================= */
     .ai-wrap { display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0; }
     .ai-top-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 7px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px;
       padding: 4px 2px 8px; border-bottom: 1px solid var(--dp-hairline); flex-shrink: 0;
     }
-    .ai-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .ai-brand { display: flex; align-items: center; gap: 8px; flex: 1 1 155px; min-width: 0; }
     .ai-orb {
       width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
       background: var(--dp-grad);
@@ -1014,12 +1014,12 @@
       50% { transform: scale(1.08); box-shadow: 0 0 0 5px rgba(129, 140, 248, 0.2), 0 0 24px rgba(129, 140, 248, 0.68); }
     }
     .ai-brand-meta { min-width: 0; display: flex; flex-direction: column; }
-    .ai-brand-row { display: flex; align-items: center; gap: 5px; }
+    .ai-brand-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
     .ai-brand-name { font-size: 12.2px; font-weight: 800; color: var(--dp-text); line-height: 1.12; white-space: nowrap; letter-spacing: -0.01em; }
     .ai-brand-hint-row { display: flex; align-items: center; gap: 4.5px; min-width: 0; margin-top: 1px; }
     .ai-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 7px rgba(52, 211, 153, 0.85); flex-shrink: 0; }
     .ai-brand-hint { font-size: 9.6px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ai-head-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .ai-head-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
     .ai-hbtn {
       height: 25px; min-width: 25px; padding: 0 6px; border-radius: 8px;
       border: 1px solid var(--dp-hairline); background: var(--dp-card); color: var(--dp-text);
@@ -1272,8 +1272,8 @@
 
     /* ================= 13. PHONE SYNC & QR ================= */
     .ps-wrap {
-      display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0;
-      overflow-y: auto; overflow-x: hidden; padding-right: 2px;
+      display: flex; flex-direction: column; gap: 7px; height: 100%; min-height: 0;
+      overflow: hidden;
     }
     .ps-empty {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1286,44 +1286,82 @@
       border: 1px solid color-mix(in srgb, var(--dp-accent) 36%, transparent);
     }
     .ps-empty-title { font-size: 13px; font-weight: 700; color: var(--dp-text); }
-    .ps-empty-sub { font-size: 11px; color: var(--dp-muted); line-height: 1.38; max-width: 240px; }
+    .ps-empty-sub { font-size: 11px; color: var(--dp-muted); line-height: 1.38; max-width: 260px; }
     .ps-topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
     }
-    .ps-topbar-left { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+    .ps-topbar-left { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
     .ps-pill {
-      font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
       background: var(--dp-tint-2); border: 1px solid var(--dp-border); color: var(--dp-muted);
       font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
     }
     .ps-pill.lan-active {
       background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
-      border-color: color-mix(in srgb, var(--dp-accent) 40%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 42%, transparent);
       color: var(--dp-text);
     }
-    .ps-pill.online { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: var(--dp-success); }
+    .ps-pill.online { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.48); color: var(--dp-success); }
     .ps-pill.batt { background: color-mix(in srgb, var(--dp-accent) 14%, transparent); border-color: color-mix(in srgb, var(--dp-accent) 34%, transparent); color: var(--dp-text); }
     .ps-pill.batt.low { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: var(--dp-danger); }
     .ps-qr-toggle {
-      height: 23px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--dp-border);
-      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 600;
-      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1); color: var(--dp-text); font-size: 10px; font-weight: 650;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px;
       transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
     }
     .ps-qr-toggle:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); }
+    .ps-qr-toggle.active {
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border-color: color-mix(in srgb, var(--dp-accent) 52%, transparent);
+      color: var(--dp-accent);
+    }
+    .ps-hero-card {
+      display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 13px;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 14%, var(--dp-card)), var(--dp-card));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 32%, var(--dp-hairline));
+      box-shadow: var(--dp-specular); flex-shrink: 0; min-width: 0;
+    }
+    .ps-hero-card.is-online {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), var(--dp-card));
+      border-color: rgba(16, 185, 129, 0.36);
+    }
+    .ps-hero-ico {
+      width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+      display: grid; place-items: center; font-size: 20px;
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 36%, transparent);
+    }
+    .ps-hero-card.is-online .ps-hero-ico {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.42);
+    }
+    .ps-hero-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .ps-hero-title { font-size: 13px; font-weight: 750; color: var(--dp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ps-hero-sub { font-size: 10.5px; color: var(--dp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ps-hero-cta {
+      height: 28px; padding: 0 10px; border-radius: 9px; flex-shrink: 0; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 48%, transparent);
+      background: color-mix(in srgb, var(--dp-accent) 18%, transparent);
+      color: var(--dp-text); font-size: 10.5px; font-weight: 700; white-space: nowrap;
+      transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease);
+    }
+    .ps-hero-cta:hover { background: color-mix(in srgb, var(--dp-accent) 30%, transparent); border-color: var(--dp-accent); }
     .ps-qr-card {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
-      padding: 13px 10px 10px; border-radius: 14px;
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 12px; border-radius: 13px;
       background: var(--dp-card); border: 1px solid var(--dp-hairline); box-shadow: var(--dp-specular); flex-shrink: 0;
     }
     .ps-qr-box {
-      width: 148px; height: 148px; box-sizing: border-box; flex-shrink: 0;
-      background: #ffffff; padding: 10px; border-radius: 12px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+      width: 112px; height: 112px; box-sizing: border-box; flex-shrink: 0;
+      background: #ffffff; padding: 7px; border-radius: 10px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
       display: grid; place-items: center; overflow: hidden;
     }
     .ps-qr-box svg { width: 100%; height: 100%; display: block; shape-rendering: crispEdges; }
-    .ps-qr-caption { font-size: 10px; color: var(--dp-muted); text-align: center; line-height: 1.3; }
+    .ps-qr-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .ps-qr-title { font-size: 12px; font-weight: 750; color: var(--dp-text); }
+    .ps-qr-caption { font-size: 10.2px; color: var(--dp-muted); line-height: 1.35; }
     .ps-conn-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .ps-code-pill {
       flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 9px;
@@ -1346,23 +1384,23 @@
     .ps-link-btn.copied { color: var(--dp-success); border-color: var(--dp-success); }
     .ps-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
     .ps-act-btn {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-      padding: 8px 4px; border-radius: 12px; border: 1px solid var(--dp-hairline);
-      background: var(--dp-card); color: var(--dp-text); cursor: pointer; font-size: 10px; font-weight: 600;
-      box-shadow: var(--dp-specular);
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--dp-hairline);
+      background: var(--dp-card); color: var(--dp-text); cursor: pointer; font-size: 10.5px; font-weight: 650;
+      box-shadow: var(--dp-specular); white-space: nowrap;
       transition: background var(--dp-anim-fast) var(--dp-ease), border-color var(--dp-anim-fast) var(--dp-ease), transform var(--dp-anim-fast) var(--dp-ease);
     }
     .ps-act-btn:hover { background: var(--dp-tint-hover); border-color: var(--dp-accent); transform: translateY(-1px); }
-    .ps-act-btn span:first-child { font-size: 14px; line-height: 1; }
+    .ps-act-btn span:first-child { font-size: 13px; line-height: 1; }
     .ps-act-btn.ok { border-color: var(--dp-success); background: rgba(16, 185, 129, 0.16); color: var(--dp-success); }
-    .ps-events-wrap { flex: 1; min-height: 44px; display: flex; flex-direction: column; gap: 4px; }
-    .ps-events-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-weight: 700; color: var(--dp-muted); text-transform: uppercase; letter-spacing: 0.03em; flex-shrink: 0; }
-    .ps-events { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .ps-events-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+    .ps-events-head { display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; font-weight: 700; color: var(--dp-muted); text-transform: uppercase; letter-spacing: 0.03em; flex-shrink: 0; }
+    .ps-events { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
     .ps-ev {
-      display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px;
-      background: var(--dp-tint-1); border: 1px solid var(--dp-border); font-size: 10.5px; min-width: 0;
+      display: flex; align-items: center; gap: 6px; padding: 4.5px 8px; border-radius: 7px;
+      background: var(--dp-tint-1); border: 1px solid var(--dp-border); font-size: 10.5px; min-width: 0; flex-shrink: 0;
     }
-    .ps-ev-ico { font-size: 11.5px; flex-shrink: 0; }
+    .ps-ev-ico { font-size: 11px; flex-shrink: 0; }
     .ps-ev-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dp-text); }
     .ps-ev-txt small { color: var(--dp-muted); margin-left: 4px; }
     .ps-ev-time { font-size: 9.5px; color: var(--dp-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
@@ -1638,7 +1676,7 @@
     // Phone Sync state
     let phoneSyncStatus = null;
     let phoneSyncStarting = false;
-    let phoneSyncShowQr = true;
+    let phoneSyncShowQr = (() => { try { return localStorage.getItem('dp_ps_show_qr') === '1'; } catch { return false; } })();
     let phoneSyncActionFeedback = { key: '', text: '' };
     let phoneSyncFeedbackTimer = null;
 
@@ -4334,7 +4372,11 @@
       }
 
       const devices = Array.isArray(st.connectedDevices) ? st.connectedDevices : [];
-      const onlineCount = devices.filter((d) => d.online).length;
+      const onlineDevices = devices.filter((d) => d.online);
+      const onlineCount = onlineDevices.length;
+      const primaryDev = onlineDevices[0] || null;
+      // Never show QR automatically when a phone is already connected!
+      const showQrCard = onlineCount === 0 && phoneSyncShowQr;
       const batt = st.lastPhoneBattery;
       const battHtml = (batt && typeof batt.level === 'number')
         ? `<span class="ps-pill batt ${batt.level <= 20 && !batt.charging ? 'low' : ''}" title="${escapeHtml(batt.deviceName || 'Smartphone')}">🔋 ${batt.level}%${batt.charging ? ' ⚡' : ''}</span>`
@@ -4342,23 +4384,53 @@
       const displayUrl = st.url || (st.ip && st.port ? `http://${st.ip}:${st.port}` : '');
       const tokenCode = st.token || '------';
       const safeQr = (typeof st.qrSvg === 'string' && st.qrSvg.trim().startsWith('<svg')) ? st.qrSvg : '<span style="color:#0f172a;font-size:11px;font-weight:700;">QR</span>';
-      const events = (Array.isArray(st.recentEvents) ? st.recentEvents : []).slice(0, 4);
+      const maxEvents = showQrCard ? 2 : 3;
+      const events = (Array.isArray(st.recentEvents) ? st.recentEvents : []).slice(0, maxEvents);
       const fb = phoneSyncActionFeedback;
+
+      const mainCardHtml = showQrCard
+        ? `
+          <div class="ps-qr-card">
+            <div class="ps-qr-box" title="Mit Handy-Kamera scannen">${safeQr}</div>
+            <div class="ps-qr-info">
+              <div class="ps-qr-title">Mit Handy-Kamera scannen</div>
+              <div class="ps-qr-caption">Öffnet direkt das Remote-Deck inkl. Android-APK-Download im lokalen WLAN.</div>
+            </div>
+          </div>
+        `
+        : onlineCount > 0
+          ? `
+            <div class="ps-hero-card is-online">
+              <div class="ps-hero-ico">📱</div>
+              <div class="ps-hero-meta">
+                <div class="ps-hero-title">${escapeHtml((primaryDev && (primaryDev.name || primaryDev.deviceName)) || 'Smartphone verbunden')}</div>
+                <div class="ps-hero-sub">${escapeHtml(displayUrl || 'Lokales WLAN')}${onlineCount > 1 ? ` · +${onlineCount - 1} weitere` : ' · Auto-Verbunden'}</div>
+              </div>
+              <span class="ps-pill online">✓ Online</span>
+            </div>
+          `
+          : `
+            <div class="ps-hero-card">
+              <div class="ps-hero-ico">📡</div>
+              <div class="ps-hero-meta">
+                <div class="ps-hero-title">Bereit für dein Smartphone</div>
+                <div class="ps-hero-sub">Im selben WLAN automatisch oder per QR verbinden</div>
+              </div>
+              <button class="ps-hero-cta" id="psQrShowBtn" type="button">QR zeigen</button>
+            </div>
+          `;
 
       wrap.innerHTML = `
         <div class="ps-topbar">
           <div class="ps-topbar-left">
-            <span class="ps-pill ${onlineCount > 0 ? 'online' : 'lan-active'}">● ${onlineCount > 0 ? `${onlineCount} verbunden` : 'Aktiv im WLAN'}</span>
+            <span class="ps-pill ${onlineCount > 0 ? 'online' : 'lan-active'}">● ${onlineCount > 0 ? `${onlineCount} verbunden` : 'Bereit im WLAN'}</span>
             ${battHtml}
           </div>
-          <button class="ps-qr-toggle" id="psQrToggle" title="QR-Code ein- oder ausblenden">${phoneSyncShowQr ? 'QR ausblenden' : 'QR zeigen'}</button>
+          ${onlineCount === 0
+            ? `<button class="ps-qr-toggle ${showQrCard ? 'active' : ''}" id="psQrToggle" title="QR-Code ein- oder ausblenden">${showQrCard ? 'QR ausblenden' : '📷 QR'}</button>`
+            : `<button class="ps-qr-toggle" id="psQrToggle" style="display:none;" aria-hidden="true"></button>`}
         </div>
-        ${phoneSyncShowQr ? `
-          <div class="ps-qr-card">
-            <div class="ps-qr-box" title="Mit Handy-Kamera scannen">${safeQr}</div>
-            <div class="ps-qr-caption">Mit Handy-Kamera scannen (inkl. Android-APK Download)</div>
-          </div>
-        ` : ''}
+        ${mainCardHtml}
         <div class="ps-conn-bar">
           <div class="ps-code-pill ${fb.key === 'code' ? 'copied' : ''}" id="psCodeCopy" title="6-stelligen Kopplungs-Code kopieren">
             <span class="ps-code-lbl">Code:</span>
@@ -4370,17 +4442,17 @@
         </div>
         <div class="ps-actions">
           <button class="ps-act-btn ${fb.key === 'ring' ? 'ok' : ''}" id="psRing" title="Handy anklingeln">
-            <span>🔔</span><span>${fb.key === 'ring' ? escapeHtml(fb.text) : 'Anklingeln'}</span>
+            <span>🔔</span><span>${fb.key === 'ring' ? escapeHtml(fb.text) : 'Klingeln'}</span>
           </button>
           <button class="ps-act-btn ${fb.key === 'file' ? 'ok' : ''}" id="psShare" title="Datei an Smartphone senden">
-            <span>📤</span><span>${fb.key === 'file' ? escapeHtml(fb.text) : 'Datei senden'}</span>
+            <span>📤</span><span>${fb.key === 'file' ? escapeHtml(fb.text) : 'Datei'}</span>
           </button>
           <button class="ps-act-btn ${fb.key === 'clip' ? 'ok' : ''}" id="psPushClip" title="PC-Zwischenablage senden">
             <span>📋</span><span>${fb.key === 'clip' ? escapeHtml(fb.text) : 'Ablage'}</span>
           </button>
         </div>
         <div class="ps-events-wrap">
-          <div class="ps-events-head"><span>Letzte Events</span><span>${st.sharedFilesCount ? `${st.sharedFilesCount} geteilt` : 'LAN aktiv'}</span></div>
+          <div class="ps-events-head"><span>Letzte Events</span><span>${st.sharedFilesCount ? `${st.sharedFilesCount} geteilt` : escapeHtml(displayUrl.replace(/^https?:\/\//, '') || 'LAN aktiv')}</span></div>
           <div class="ps-events" id="psEvents">
             ${
               events.length
@@ -4391,19 +4463,21 @@
                     <span class="ps-ev-time">${formatClipTime(ev.timestamp)}</span>
                   </div>
                 `).join('')
-                : `<div class="ps-ev"><span class="ps-ev-ico">✨</span><span class="ps-ev-txt" style="color:var(--dp-muted);">Scanne den QR-Code im gleichen WLAN.</span></div>`
+                : `<div class="ps-ev"><span class="ps-ev-ico">✨</span><span class="ps-ev-txt" style="color:var(--dp-muted);">${onlineCount > 0 ? 'Alles synchronisiert.' : 'Öffne die Handy-App im selben WLAN oder tippe auf QR.'}</span></div>`
             }
           </div>
         </div>
       `;
 
+      const toggleQr = () => {
+        phoneSyncShowQr = !phoneSyncShowQr;
+        try { localStorage.setItem('dp_ps_show_qr', phoneSyncShowQr ? '1' : '0'); } catch {}
+        renderPhoneSyncUI();
+      };
       const qrToggleBtn = document.getElementById('psQrToggle');
-      if (qrToggleBtn) {
-        qrToggleBtn.onclick = () => {
-          phoneSyncShowQr = !phoneSyncShowQr;
-          renderPhoneSyncUI();
-        };
-      }
+      if (qrToggleBtn) qrToggleBtn.onclick = toggleQr;
+      const qrShowBtn = document.getElementById('psQrShowBtn');
+      if (qrShowBtn) qrShowBtn.onclick = toggleQr;
       const copyUrlBtn = document.getElementById('psCopyUrl');
       if (copyUrlBtn) {
         copyUrlBtn.onclick = async () => {

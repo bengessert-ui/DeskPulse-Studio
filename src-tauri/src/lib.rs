@@ -44,7 +44,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.2.0";
+const APP_VERSION: &str = "3.2.1";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1007,20 +1007,13 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             }
             sync_win_anim_config(&s);
             s.broadcast_state();
-            if let Ok(ref bundle) = res {
-                let mut pos = extract_icon_positions(&bundle["iconPositions"]);
-                let is_orig = id.to_lowercase().contains("original")
-                    || bundle["meta"]["isOriginal"].as_bool().unwrap_or(false)
-                    || bundle["meta"]["fenceCount"].as_u64() == Some(0);
-                if pos.is_empty() && is_orig {
-                    pos = load_original_icon_positions(&s.store);
-                }
-                if !pos.is_empty() {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(280));
-                        let _ = win32_shell::restore_desktop_icon_positions(&pos);
-                    });
-                }
+            if res.is_ok() {
+                let store_arc = Arc::clone(&s.store);
+                let bid = id.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(280));
+                    let _ = ensure_backup_icon_positions(&store_arc, &bid);
+                });
             }
             match res {
                 Ok(_) => json!({ "ok": true, "id": id }),
@@ -2137,6 +2130,51 @@ fn sync_win_style_config(state: &AppState) {
     });
 }
 
+fn sync_autostart_registry(state: &AppState) {
+    let st = state.store.get_state();
+    let s = &st["settings"];
+    let enabled = s["launchAtStartup"].as_bool().unwrap_or(false);
+    let start_in_tray = s["startInTray"].as_bool().unwrap_or(true);
+    if let Ok(exe) = std::env::current_exe() {
+        let exe_str = exe.to_string_lossy().to_string();
+        let _ = win32_shell::set_autostart_enabled(enabled, &exe_str, start_in_tray);
+    }
+}
+
+fn ensure_backup_icon_positions(store: &store::AppStore, backup_id: &str) -> usize {
+    let mut pos: Vec<(String, i32, i32)> = Vec::new();
+    let id = backup_id.trim();
+    if !id.is_empty() {
+        if let Ok(bundle) = store.load_backup(id) {
+            pos = extract_icon_positions(&bundle["iconPositions"]);
+            let is_orig = id.to_lowercase().contains("original")
+                || bundle["meta"]["isOriginal"].as_bool().unwrap_or(false)
+                || bundle["meta"]["fenceCount"].as_u64() == Some(0);
+            if pos.is_empty() && is_orig {
+                pos = load_original_icon_positions(store);
+            }
+        }
+    }
+    // Always preserve the saved Recycle Bin ("Papierkorb") position from the original backup
+    // if the loaded profile backup does not already specify one.
+    let has_recycle = pos
+        .iter()
+        .any(|(n, _, _)| matches!(n.trim().to_lowercase().as_str(), "papierkorb" | "recycle bin"));
+    if !has_recycle {
+        let orig = load_original_icon_positions(store);
+        for (n, x, y) in orig {
+            if matches!(n.trim().to_lowercase().as_str(), "papierkorb" | "recycle bin") {
+                pos.push((n, x, y));
+                break;
+            }
+        }
+    }
+    if pos.is_empty() {
+        return 0;
+    }
+    win32_shell::restore_desktop_icon_positions(&pos)
+}
+
 fn sync_all_windows(app: &AppHandle, state: &AppState) {
     sync_audio_routing_config(state);
     sync_win_style_config(state);
@@ -2700,6 +2738,9 @@ async fn dp_invoke(
                     st.phone_sync.update_config(cfg);
                     let _ = st.phone_sync.stop().await;
                 }
+            }
+            if patch.get("launchAtStartup").is_some() || patch.get("startInTray").is_some() {
+                sync_autostart_registry(&st);
             }
             if patch.get("liveWallpaperPauseFullscreen").is_some() {
                 let pause_on_fs = updated["settings"]["liveWallpaperPauseFullscreen"]
@@ -3756,20 +3797,13 @@ async fn dp_invoke(
             sync_all_windows(&app, &st);
             sync_win_anim_config(&st);
             st.broadcast_state();
-            if let Ok(ref bundle) = res {
-                let mut pos = extract_icon_positions(&bundle["iconPositions"]);
-                let is_orig = id.to_lowercase().contains("original")
-                    || bundle["meta"]["isOriginal"].as_bool().unwrap_or(false)
-                    || bundle["meta"]["fenceCount"].as_u64() == Some(0);
-                if pos.is_empty() && is_orig {
-                    pos = load_original_icon_positions(&st.store);
-                }
-                if !pos.is_empty() {
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(280));
-                        let _ = win32_shell::restore_desktop_icon_positions(&pos);
-                    });
-                }
+            if res.is_ok() {
+                let store_arc = Arc::clone(&st.store);
+                let bid = id.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(280));
+                    let _ = ensure_backup_icon_positions(&store_arc, &bid);
+                });
             }
             res
         }
@@ -5667,13 +5701,59 @@ pub fn run() {
             });
 
             // 4. Spawn all desktop windows (Wallpapers, Fences, Widgets, Taskbar/Dock) + Show Studio
+            sync_autostart_registry(&state_for_setup);
             sync_all_windows(&handle, &state_for_setup);
             sync_audio_routing_config(&state_for_setup);
             win_styler::start_window_styler();
             sync_win_style_config(&state_for_setup);
             sync_win_anim_config(&state_for_setup);
             win_anim::start_window_animator();
-            open_studio_window(&handle, None);
+
+            let launched_by_autostart =
+                std::env::args().any(|a| a.eq_ignore_ascii_case("--autostart"));
+            let start_in_tray = state_for_setup.store.get_state()["settings"]["startInTray"]
+                .as_bool()
+                .unwrap_or(true);
+            if !(launched_by_autostart && start_in_tray) {
+                open_studio_window(&handle, None);
+            }
+
+            // Re-apply last restored backup / Papierkorb desktop icon positions once Explorer is ready after boot
+            {
+                let store_boot = Arc::clone(&state_for_setup.store);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(2200));
+                    let st_boot = store_boot.get_state();
+                    let active = st_boot["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
+                    if !active {
+                        return;
+                    }
+                    let fences_empty = st_boot["fences"]
+                        .as_array()
+                        .map(|a| a.is_empty())
+                        .unwrap_or(true);
+                    let last_id = st_boot["settings"]["lastRestoredBackupId"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let orig_id = st_boot["settings"]["originalWindowsBackupId"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let target_id = if !last_id.is_empty() {
+                        last_id
+                    } else if fences_empty {
+                        orig_id
+                    } else {
+                        String::new()
+                    };
+                    let restored = ensure_backup_icon_positions(&store_boot, &target_id);
+                    if restored == 0 {
+                        std::thread::sleep(Duration::from_millis(3000));
+                        let _ = ensure_backup_icon_positions(&store_boot, &target_id);
+                    }
+                });
+            }
 
             // 5. Fullscreen / Gaming Detector + Foreground Tracker + Auto-Prune Background Thread
             let st_bg = Arc::clone(&state_for_setup);

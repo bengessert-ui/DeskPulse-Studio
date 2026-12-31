@@ -66,17 +66,26 @@
 
     .assist-header {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 12px 14px;
+      flex-direction: column;
+      gap: 9px;
+      padding: 11px 14px;
       border-bottom: 1px solid var(--april-hairline);
       background: rgba(var(--dp-header-rgb), 0.42);
       box-shadow: var(--april-specular);
       flex-shrink: 0;
     }
 
-    .assist-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .assist-header-top,
+    .assist-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .assist-brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; overflow: hidden; }
     .assist-orb {
       width: 34px; height: 34px; border-radius: 50%;
       background: var(--april-grad);
@@ -116,13 +125,14 @@
       }
     }
 
-    .assist-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .assist-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
     .assist-title {
       font-size: 13.5px; font-weight: 800; color: var(--dp-text);
       line-height: 1.15; letter-spacing: -0.015em; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
     }
     .prov-badge {
-      font-size: 9.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      font-size: 9.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; flex-shrink: 0;
       background: color-mix(in srgb, var(--dp-accent) 16%, transparent);
       border: 1px solid color-mix(in srgb, var(--dp-accent) 38%, transparent);
       color: var(--dp-accent); letter-spacing: 0.015em; white-space: nowrap;
@@ -139,7 +149,7 @@
     :root[data-theme-mode="light"] .prov-badge.openai { color: #059669; background: rgba(16, 185, 129, 0.12); }
 
     .mem-badge {
-      font-size: 9.5px; font-weight: 700; padding: 2px 7.5px; border-radius: 999px;
+      font-size: 9.5px; font-weight: 700; padding: 2px 7.5px; border-radius: 999px; flex-shrink: 0;
       background: rgba(var(--dp-accent-rgb, 56, 189, 248), 0.14);
       border: 1px solid rgba(var(--dp-accent-rgb, 56, 189, 248), 0.36);
       color: var(--dp-accent); letter-spacing: 0.015em; white-space: nowrap; cursor: pointer;
@@ -166,7 +176,7 @@
 
     .assist-sub-row {
       display: flex; align-items: center; gap: 5px;
-      margin-top: 2px; min-width: 0;
+      flex: 1; min-width: 0;
     }
     .sub-dot {
       width: 6.5px; height: 6.5px; border-radius: 50%; flex-shrink: 0;
@@ -189,7 +199,7 @@
 
     .head-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .icon-btn {
-      height: 30px; min-width: 30px; padding: 0 8px; border-radius: 10px;
+      height: 28px; min-width: 28px; padding: 0 8px; border-radius: 9px;
       border: 1px solid var(--april-hairline);
       background: var(--april-card-bg);
       color: var(--dp-text);
@@ -470,27 +480,33 @@
 <body>
   <div class="assist-shell dp-panel" id="panel">
     <div class="assist-header">
-      <div class="assist-brand">
-        <div class="assist-orb" id="assistOrb">✨</div>
-        <div style="min-width:0;">
-          <div class="assist-title-row">
-            <span class="assist-title">April · KI-Assistent</span>
-            <span class="prov-badge local" id="provBadge">Lokal</span>
-            <span class="mem-badge" id="memBadge" title="Aprils Langzeit-Gedächtnis: noch keine Erinnerungen gespeichert">🧠 0</span>
-          </div>
-          <div class="assist-sub-row" id="modeSubtitleRow">
-            <span class="sub-dot"></span>
-            <span class="assist-sub" id="modeSubtitle">Sag „Hey April“ zum Öffnen</span>
+      <div class="assist-header-top">
+        <div class="assist-brand">
+          <div class="assist-orb" id="assistOrb">✨</div>
+          <div style="min-width:0; flex:1;">
+            <div class="assist-title-row">
+              <span class="assist-title">April · KI-Assistent</span>
+              <span class="prov-badge local" id="provBadge">Lokal</span>
+              <span class="mem-badge" id="memBadge" title="Aprils Langzeit-Gedächtnis: noch keine Erinnerungen gespeichert">🧠 0</span>
+            </div>
           </div>
         </div>
+        <div class="head-actions">
+          <button class="icon-btn" id="btnSettings" title="KI-Einstellungen & API-Key">⚙️</button>
+          <button class="icon-btn" id="btnClose" title="Fenster ausblenden (Esc) – Live-Call läuft weiter">✕</button>
+        </div>
       </div>
-      <div class="head-actions">
-        <button class="icon-btn call-live" id="btnLiveCall" title="Hands-Free Live-Voice-Call starten / beenden">📞 Call</button>
-        <button class="icon-btn active" id="btnVision" title="Bildschirm-Erkennung (KI sieht deinen Monitor bei jeder Frage)">👁️</button>
-        <button class="icon-btn active" id="btnTts" title="Antworten vorlesen an/aus">🔊</button>
-        <button class="icon-btn" id="btnClearChat" title="Chat-Verlauf leeren">🗑️</button>
-        <button class="icon-btn" id="btnSettings" title="KI-Einstellungen & API-Key">⚙️</button>
-        <button class="icon-btn" id="btnClose" title="Fenster ausblenden (Esc) – Live-Call läuft weiter">✕</button>
+      <div class="assist-header-bar">
+        <div class="assist-sub-row" id="modeSubtitleRow">
+          <span class="sub-dot"></span>
+          <span class="assist-sub" id="modeSubtitle">Sag „Hey April“ zum Öffnen</span>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn call-live" id="btnLiveCall" title="Hands-Free Live-Voice-Call starten / beenden">📞 Call</button>
+          <button class="icon-btn active" id="btnVision" title="Bildschirm-Erkennung (KI sieht deinen Monitor bei jeder Frage)">👁️</button>
+          <button class="icon-btn active" id="btnTts" title="Antworten vorlesen an/aus">🔊</button>
+          <button class="icon-btn" id="btnClearChat" title="Chat-Verlauf leeren">🗑️</button>
+        </div>
       </div>
     </div>
 

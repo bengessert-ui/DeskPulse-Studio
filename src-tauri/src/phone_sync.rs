@@ -50,9 +50,9 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.2.0";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.2.0";
-pub const MOBILE_APP_VERSION_CODE: u32 = 8;
+pub const DESKTOP_VERSION: &str = "3.2.1";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.2.1";
+pub const MOBILE_APP_VERSION_CODE: u32 = 9;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES: usize = 70 * 1024 * 1024; // ~50 MB raw + base64 overhead

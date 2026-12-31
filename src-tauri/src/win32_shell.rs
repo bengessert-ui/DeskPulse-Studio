@@ -554,6 +554,11 @@ pub fn restore_desktop_icon_positions(positions: &[(String, i32, i32)]) -> usize
                 continue;
             }
             lookup.insert(clean.clone(), (*x, *y));
+            if clean == "papierkorb" {
+                lookup.entry("recycle bin".to_string()).or_insert((*x, *y));
+            } else if clean == "recycle bin" {
+                lookup.entry("papierkorb".to_string()).or_insert((*x, *y));
+            }
             for ext in [".lnk", ".url", ".exe"] {
                 if let Some(stripped) = clean.strip_suffix(ext) {
                     lookup.entry(stripped.to_string()).or_insert((*x, *y));
@@ -3963,5 +3968,60 @@ pub fn capture_window_thumbnail_jpeg(hwnd: isize, max_w: u32, max_h: u32) -> Opt
     {
         let _ = (hwnd, max_w, max_h);
         None
+    }
+}
+
+/// Writes or removes the Windows Run autostart registry entry for DeskPulse Studio.
+/// Uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeskPulse Studio`.
+pub fn set_autostart_enabled(enabled: bool, exe_path: &str, start_in_tray: bool) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Registry::{
+            RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegSetValueExW, HKEY,
+            HKEY_CURRENT_USER, REG_SZ,
+        };
+        let to_w = |s: &str| -> Vec<u16> {
+            s.encode_utf16().chain(std::iter::once(0)).collect()
+        };
+        let subkey = to_w("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+        let value_name = to_w("DeskPulse Studio");
+        let mut hkey = HKEY::default();
+        let rc = RegCreateKeyW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), &mut hkey);
+        if rc.is_err() {
+            return false;
+        }
+        let ok = if enabled {
+            let trimmed = exe_path.trim().trim_matches('"');
+            if trimmed.is_empty() {
+                false
+            } else {
+                let cmd = if start_in_tray {
+                    format!("\"{trimmed}\" --autostart")
+                } else {
+                    format!("\"{trimmed}\"")
+                };
+                let wide = to_w(&cmd);
+                let byte_len = wide.len() * 2;
+                RegSetValueExW(
+                    hkey,
+                    PCWSTR(value_name.as_ptr()),
+                    0,
+                    REG_SZ,
+                    Some(std::slice::from_raw_parts(wide.as_ptr() as *const u8, byte_len)),
+                )
+                .is_ok()
+            }
+        } else {
+            // Deleting an already-absent value counts as success.
+            let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
+            true
+        };
+        let _ = RegCloseKey(hkey);
+        ok
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (enabled, exe_path, start_in_tray);
+        false
     }
 }

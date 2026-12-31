@@ -10,6 +10,7 @@ if (-not (Test-Path $PlatformJar)) { throw "android.jar not found at $PlatformJa
 if (-not (Test-Path "$BuildTools\aapt2.exe")) { throw "aapt2.exe not found in $BuildTools" }
 
 $BuildDir = "$Root\build"
+if (Test-Path $BuildDir) { Remove-Item $BuildDir -Recurse -Force }
 $ObjDir = "$BuildDir\obj"
 $GenDir = "$BuildDir\gen"
 $DexDir = "$BuildDir\dex"
@@ -34,8 +35,8 @@ $UnalignedApk = "$BuildDir\deskpulse-unaligned.apk"
   --java $GenDir `
   --min-sdk-version 24 `
   --target-sdk-version 34 `
-  --version-code 8 `
-  --version-name "3.2.0" `
+  --version-code 9 `
+  --version-name "3.2.1" `
   $ResZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 

@@ -905,7 +905,8 @@ pub fn default_config_json() -> Value {
             "directContextMenu": false,
             "showSystemStats": true,
             "launchAtStartup": false,
-            "startInTray": true
+            "startInTray": true,
+            "lastRestoredBackupId": ""
         }),
     );
 
@@ -2463,6 +2464,7 @@ impl AppStore {
                         dst.insert("startInTray".to_string(), prev_tray);
                         dst.insert("desktopContextMenu".to_string(), prev_ctx);
                         dst.insert("directContextMenu".to_string(), prev_direct);
+                        dst.insert("lastRestoredBackupId".to_string(), json!(id));
                         dst.insert("fencesVisible".to_string(), Value::Bool(true));
                         dst.insert("deskPulseActive".to_string(), Value::Bool(true));
                     }

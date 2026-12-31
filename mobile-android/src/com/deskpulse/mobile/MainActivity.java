@@ -74,8 +74,8 @@ public class MainActivity extends Activity {
     private static final String KEY_SAVED_PCS = "saved_pcs";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_VOL_ROCKER = "vol_rocker";
-    private static final String APP_VERSION_NAME = "3.2.0";
-    private static final int APP_VERSION_CODE = 8;
+    private static final String APP_VERSION_NAME = "3.2.1";
+    private static final int APP_VERSION_CODE = 9;
     private static final String OBSIDIAN_BG = "#060913";
     private static final int DISCOVERY_PORT = 47822;
     private static final int FILE_CHOOSER_REQ = 1001;
@@ -96,21 +96,15 @@ public class MainActivity extends Activity {
 
         Window w = getWindow();
         int obsidianColor = Color.parseColor(OBSIDIAN_BG);
-        w.setStatusBarColor(obsidianColor);
-        w.setNavigationBarColor(obsidianColor);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            w.setNavigationBarDividerColor(obsidianColor);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController ctrl = w.getInsetsController();
-            if (ctrl != null) {
-                ctrl.setSystemBarsAppearance(
-                    0,
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                );
+        try {
+            if (w != null) {
+                w.setStatusBarColor(obsidianColor);
+                w.setNavigationBarColor(obsidianColor);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    w.setNavigationBarDividerColor(obsidianColor);
+                }
             }
-        }
+        } catch (Throwable ignored) {}
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         keepAwake = prefs.getBoolean(KEY_KEEP_AWAKE, false);
@@ -120,6 +114,20 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(obsidianColor);
         setContentView(webView);
+
+        // Must run AFTER setContentView() so DecorView is installed (avoids NPE on Android 11-15!)
+        try {
+            if (w != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsController ctrl = w.getInsetsController();
+                if (ctrl != null) {
+                    ctrl.setSystemBarsAppearance(
+                        0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                    );
+                }
+            }
+        } catch (Throwable ignored) {}
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -1259,7 +1267,7 @@ public class MainActivity extends Activity {
                 if (vm != null) return vm.getDefaultVibrator();
             }
             return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return null;
         }
     }
@@ -1296,7 +1304,7 @@ public class MainActivity extends Activity {
             } else {
                 v.vibrate(dur);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     private class DeskPulseBridge {

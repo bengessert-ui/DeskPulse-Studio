@@ -1126,7 +1126,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v3.2.0 · Rust</span>
+            <span class="brand-tag">v3.2.1 · Rust</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -1196,12 +1196,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v3.2.0</span>
+              <span class="nav-pill nav-pill-emerald">v3.2.1</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v3.2.0</span>
+              <span class="nav-pill">v3.2.1</span>
             </button>
           </div>
 
@@ -2180,7 +2180,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v3.2.0 Rust Remote</span>
+              <span class="badge">v3.2.1 Rust Remote</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -2772,14 +2772,31 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.2.0 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.2.1 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.2.0</span>
+                  <span class="changelog-ver-badge emerald">v3.2.1</span>
+                  <strong>Aufgeräumter April-Header, neues Smartphone-Sync-Widget, echter PC-Autostart &amp; Backup-/Papierkorb-Fix</strong>
+                </div>
+                <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>✨ April KI-Header repariert:</strong> Zweizeilige, saubere Kopfzeile im April-Assistenten und responsives Wrapping im April-KI-Widget – keine überlappenden Badges oder Buttons mehr.</li>
+                <li><strong>📱 Smartphone-Sync-Widget überarbeitet:</strong> QR-Code wird automatisch ausgeblendet, sobald ein Handy verbunden ist (sonst kompakt per Button umschaltbar), klare Status-Karte &amp; kein Abschneiden/Scrollbar mehr.</li>
+                <li><strong>🚀 Echter Windows-Autostart repariert:</strong> DeskPulse schreibt den Eintrag jetzt zuverlässig in die Windows-Registry (<code>HKCU\...\Run</code>) und startet mit <code>--autostart</code> auf Wunsch sauber minimiert im System-Tray.</li>
+                <li><strong>♻️ Backup &amp; Papierkorb nach PC-Start stabil:</strong> Geladene Backups merken sich ihre ID (<code>lastRestoredBackupId</code>) und stellen Icon-Positionen inklusive <strong>Papierkorb</strong> nach dem Boot zuverlässig wieder her.</li>
+                <li><strong>📲 Android-App Start-Crash behoben (APK v3.2.1):</strong> <code>getInsetsController()</code> wird erst nach <code>setContentView()</code> aufgerufen (kein NPE mehr auf Android 11–15), Vibrator-Kompatibilität abgesichert und sauberer Clean-DEX-Build ohne veraltete <code>.class</code>-Reste.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.2.0</span>
                   <strong>18 Themes &amp; Globale Akzentfarben, Oberflächen-Stile, Windows-11-Fenster-Design, Voicemeeter-Pro-Audio &amp; 0-Double-Animationen</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
@@ -3096,7 +3113,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge" id="infoVersionBadge">v3.2.0 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.2.1 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>
