@@ -44,7 +44,15 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.2.1";
+const APP_VERSION: &str = "3.3.0";
+
+#[derive(Debug, Clone)]
+pub struct AprilTimer {
+    pub id: String,
+    pub label: String,
+    pub fire_at: Instant,
+    pub total_secs: u64,
+}
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -65,6 +73,7 @@ pub struct AppState {
     pub app_handle: Mutex<Option<AppHandle>>,
     pub hidden_paths: Mutex<HashSet<String>>,
     pub active_sleep_timer: Mutex<Option<u64>>,
+    pub timers: Mutex<Vec<AprilTimer>>,
     pub popup_last_shown: Mutex<HashMap<String, Instant>>,
     pub dock_repin_gen: AtomicU64,
     pub april_wake_gen: AtomicU64,
@@ -128,6 +137,186 @@ impl AppState {
             mem_percent: stats_val.get("memPercent").and_then(Value::as_f64),
         };
 
+        // Fast GPU info from cached pro telemetry
+        let pro_val = self.telemetry.get_pro_telemetry();
+        let gpu_info = pro_val.get("gpu").and_then(|g| {
+            if g.is_null() {
+                return None;
+            }
+            let name = g.get("name").and_then(Value::as_str).unwrap_or("GPU");
+            let load = g.get("load").and_then(Value::as_f64).unwrap_or(0.0);
+            let temp = g.get("tempC").and_then(Value::as_f64);
+            let vram_used = g.get("vramUsedGb").and_then(Value::as_f64);
+            let vram_total = g.get("vramTotalGb").and_then(Value::as_f64);
+            let mut parts = vec![name.to_string(), format!("{load:.0}%")];
+            if let Some(t) = temp {
+                parts.push(format!("{t:.0}°C"));
+            }
+            if let (Some(u), Some(tot)) = (vram_used, vram_total) {
+                if tot > 0.0 {
+                    parts.push(format!("{u:.1}/{tot:.0} GB VRAM"));
+                }
+            }
+            Some(parts.join(" · "))
+        });
+
+        // Fast running apps + active media derived in a single Win32 EnumWindows call
+        let raw_apps = win32_shell::get_running_apps();
+        let mut seen_apps = HashSet::new();
+        let mut running_apps = Vec::new();
+        let mut active_media: Option<String> = None;
+        for app_entry in &raw_apps {
+            let name = app_entry
+                .get("name")
+                .or_else(|| app_entry.get("processName"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let title = app_entry
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+
+            if active_media.is_none() && !title.is_empty() {
+                let name_lower = name.to_lowercase();
+                if name_lower.contains("spotify")
+                    && !title.eq_ignore_ascii_case("spotify")
+                    && !title.eq_ignore_ascii_case("spotify premium")
+                    && !title.eq_ignore_ascii_case("spotify free")
+                {
+                    active_media = Some(format!("Spotify: {title}"));
+                } else {
+                    for suffix in [
+                        " - YouTube Music",
+                        " - YouTube",
+                        " - Twitch",
+                        " - SoundCloud",
+                        " - VLC media player",
+                    ] {
+                        if let Some(idx) = title.find(suffix) {
+                            let clean_t = title[..idx].trim();
+                            if !clean_t.is_empty() {
+                                let src = suffix.trim_start_matches(" - ");
+                                active_media = Some(format!("{src}: {clean_t}"));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !name.is_empty() && running_apps.len() < 20 {
+                let key = name.to_lowercase();
+                if seen_apps.insert(key) {
+                    if !title.is_empty() && !title.eq_ignore_ascii_case(name) {
+                        let short_title: String = title.chars().take(40).collect();
+                        let suffix = if title.chars().count() > 40 { "…" } else { "" };
+                        running_apps.push(format!("{name} ({short_title}{suffix})"));
+                    } else {
+                        running_apps.push(name.to_string());
+                    }
+                }
+            }
+        }
+
+        // Audio mixer summary (master vol/mute + active sessions)
+        let audio_st = audio::get_audio_state();
+        let mixer = audio::get_audio_mixer_state();
+        let backend = mixer
+            .get("activeBackend")
+            .and_then(Value::as_str)
+            .unwrap_or("windows");
+        let mute_txt = if audio_st.muted { " [stumm]" } else { "" };
+        let session_labels: Vec<String> = mixer
+            .get("sessions")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .take(8)
+                    .filter_map(|s| {
+                        let n = s.get("name").and_then(Value::as_str).unwrap_or("").trim();
+                        if n.is_empty() {
+                            return None;
+                        }
+                        let vol = s.get("volume").and_then(Value::as_u64).unwrap_or(100);
+                        let m = if s.get("muted").and_then(Value::as_bool).unwrap_or(false) {
+                            ", stumm"
+                        } else {
+                            ""
+                        };
+                        Some(format!("{n} {vol}%{m}"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let audio_info = if session_labels.is_empty() {
+            Some(format!("Master: {}%{mute_txt} ({backend})", audio_st.volume))
+        } else {
+            Some(format!(
+                "Master: {}%{mute_txt} ({backend}) · Apps: {}",
+                audio_st.volume,
+                session_labels.join(", ")
+            ))
+        };
+
+        // Clipboard preview (from in-memory history cache, redacted for secrets / >160 chars)
+        let clipboard_preview = self
+            .clipboard_history
+            .lock()
+            .first()
+            .and_then(|e| e.get("text").and_then(Value::as_str))
+            .and_then(redact_clipboard_preview);
+
+        // Available backups
+        let available_backups: Vec<String> = self
+            .store
+            .list_backups()
+            .into_iter()
+            .take(15)
+            .filter_map(|b| b.get("name").and_then(Value::as_str).map(str::to_string))
+            .collect();
+
+        // Available widgets
+        let available_widgets: Vec<String> = widgets
+            .iter()
+            .filter_map(|w| {
+                let wtype = w.get("type").and_then(Value::as_str).unwrap_or("");
+                let title = w.get("title").and_then(Value::as_str).unwrap_or(wtype);
+                let enabled = w.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+                if title.is_empty() {
+                    None
+                } else {
+                    Some(format!(
+                        "{title} ({wtype}: {})",
+                        if enabled { "an" } else { "aus" }
+                    ))
+                }
+            })
+            .collect();
+
+        // Active timers
+        let now_inst = Instant::now();
+        let active_timers: Vec<String> = self
+            .timers
+            .lock()
+            .iter()
+            .filter(|t| t.fire_at > now_inst)
+            .map(|t| {
+                let rem = t.fire_at.saturating_duration_since(now_inst).as_secs();
+                format!("{} (noch {})", t.label, format_remaining_duration(rem))
+            })
+            .collect();
+
+        let personality = settings
+            .get("aiPersonality")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let web_search_enabled = settings.get("aiWebSearchEnabled").and_then(Value::as_bool);
+        let in_live_call = extra
+            .and_then(|e| e.get("inLiveCall"))
+            .and_then(Value::as_bool);
+
         let mut screen_b64 = extra
             .and_then(|e| e.get("screenImageBase64"))
             .and_then(Value::as_str)
@@ -180,6 +369,17 @@ impl AppState {
             screen_image_base64: screen_b64,
             history,
             memories: self.store.get_ai_memory_facts(),
+            running_apps,
+            active_media,
+            gpu_info,
+            audio_info,
+            clipboard_preview,
+            available_backups,
+            available_widgets,
+            active_timers,
+            personality,
+            web_search_enabled,
+            in_live_call,
         }
     }
 
@@ -934,6 +1134,16 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             let ctx = s.build_ai_context(Some(&extra));
             let resp = ai_tts::ask_assistant(&prompt, &ctx, &settings).await;
             let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
+            let app_opt = s.app_handle.lock().clone();
+            let mut executed_pills: Vec<String> = Vec::new();
+            for act_val in &actions_vals {
+                let exec_res = execute_april_backend_action(app_opt.as_ref(), &s, act_val).await;
+                if exec_res["ok"].as_bool().unwrap_or(false) {
+                    if let Some(pill) = exec_res["pill"].as_str().filter(|p| !p.trim().is_empty()) {
+                        executed_pills.push(pill.to_string());
+                    }
+                }
+            }
             s.persist_ai_exchange(
                 &prompt,
                 &resp.answer,
@@ -941,7 +1151,11 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
                 &resp.memories_saved,
                 "mobile",
             );
-            serde_json::to_value(resp).unwrap_or_else(|_| json!({ "ok": false }))
+            let mut out = serde_json::to_value(resp).unwrap_or_else(|_| json!({ "ok": false }));
+            if let Some(obj) = out.as_object_mut() {
+                obj.insert("executedPills".to_string(), json!(executed_pills));
+            }
+            out
         })
     }
 
@@ -2426,6 +2640,1066 @@ fn hide_april_wake_window(app: &AppHandle, state: &AppState, immediate: bool) {
             }
         }
     });
+}
+
+fn format_remaining_duration(secs: u64) -> String {
+    if secs >= 3600 {
+        let h = secs / 3600;
+        let m = (secs % 3600) / 60;
+        if m > 0 {
+            format!("{h} Std {m} Min")
+        } else {
+            format!("{h} Std")
+        }
+    } else if secs >= 60 {
+        let m = secs / 60;
+        let s = secs % 60;
+        if s > 0 {
+            format!("{m} Min {s} Sek")
+        } else {
+            format!("{m} Min")
+        }
+    } else {
+        format!("{secs} Sek")
+    }
+}
+
+fn redact_clipboard_preview(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_lowercase();
+    let looks_secret = lower.contains("aiza")
+        || lower.contains("sk-")
+        || lower.contains("ghp_")
+        || lower.contains("glpat-")
+        || lower.contains("xoxb-")
+        || lower.contains("xoxp-")
+        || lower.contains("bearer ")
+        || lower.contains("password")
+        || lower.contains("passwort")
+        || lower.contains("secret")
+        || lower.contains("api_key")
+        || lower.contains("apikey")
+        || lower.contains("token=")
+        || trimmed.starts_with("eyJ")
+        || (trimmed.len() >= 36
+            && !trimmed.contains(char::is_whitespace)
+            && trimmed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '=' | '+' | '/')));
+    if looks_secret {
+        return Some("[geschützt – sensibler Inhalt]".to_string());
+    }
+    let single_line = trimmed.replace(['\r', '\n'], " ");
+    let count = single_line.chars().count();
+    if count > 160 {
+        let cut: String = single_line.chars().take(160).collect();
+        Some(format!("{cut}…"))
+    } else {
+        Some(single_line)
+    }
+}
+
+fn show_april_wake_timer_popup(app: &AppHandle, st: &AppState, label: &str) {
+    let clean_label = if label.trim().is_empty() {
+        "Erinnerung"
+    } else {
+        label.trim()
+    };
+    let payload = json!({
+        "visible": true,
+        "mode": "done",
+        "text": format!("⏰ Timer abgelaufen: {clean_label}"),
+        "sub": "April Erinnerung · ✕ zum Schließen",
+        "announceText": format!("Dein Timer für {clean_label} ist abgelaufen!"),
+        "autoListen": false,
+        "persistent": true
+    });
+    let width = 560.0;
+    let height = 104.0;
+    let (x, y) = april_wake_coords(st, width, height);
+    let gen = st.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
+
+    let (win, newly_created) = if let Some(w) = app.get_webview_window("april-wake") {
+        (w, false)
+    } else {
+        match WebviewWindowBuilder::new(
+            app,
+            "april-wake",
+            WebviewUrl::App("april-wake.html".into()),
+        )
+        .title("Hey April")
+        .inner_size(width, height)
+        .position(x, y)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .shadow(false)
+        .focused(false)
+        .visible(false)
+        .build()
+        {
+            Ok(w) => (w, true),
+            Err(_) => return,
+        }
+    };
+
+    let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
+    let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    if let Some(hwnd) = get_hwnd(&win) {
+        win32_shell::set_window_topmost_noactivate(hwnd);
+    }
+    let _ = app.emit("april-wake:visibility", json!({ "open": true }));
+    let _ = app.emit_to("april-wake", "april-wake:state", payload.clone());
+
+    if newly_created {
+        let app_re = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            let still_latest = app_re
+                .try_state::<Arc<AppState>>()
+                .map(|s| s.april_wake_gen.load(Ordering::SeqCst) == gen)
+                .unwrap_or(false);
+            if still_latest {
+                let _ = app_re.emit_to("april-wake", "april-wake:state", payload);
+            }
+        });
+    }
+}
+
+fn create_april_timer(st: &AppState, total_secs: u64, label: &str) -> AprilTimer {
+    let clean_label = if label.trim().is_empty() {
+        "Timer".to_string()
+    } else {
+        label.trim().to_string()
+    };
+    let id = format!("timer-{}-{}", now_ms(), rand::random::<u16>());
+    let timer = AprilTimer {
+        id,
+        label: clean_label,
+        fire_at: Instant::now() + Duration::from_secs(total_secs.max(1)),
+        total_secs: total_secs.max(1),
+    };
+    st.timers.lock().push(timer.clone());
+    timer
+}
+
+fn resolve_accent_color(raw: &str) -> Option<String> {
+    let s = raw.trim().to_lowercase();
+    if s.starts_with('#')
+        && (s.len() == 4 || s.len() == 7)
+        && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+    {
+        return Some(s);
+    }
+    let hex = match s.as_str() {
+        "blau" | "blue" | "himmelblau" | "sky" => "#38bdf8",
+        "dunkelblau" | "royal" | "cobalt" => "#2563eb",
+        "rot" | "red" | "crimson" | "karmesin" => "#ef4444",
+        "grün" | "gruen" | "green" | "smaragd" | "emerald" => "#22c55e",
+        "mint" | "minze" => "#10b981",
+        "lila" | "violett" | "purple" | "violet" | "mauve" => "#a855f7",
+        "cyan" | "türkis" | "tuerkis" | "aqua" | "teal" => "#2dd4bf",
+        "orange" | "bernstein" | "amber" => "#f97316",
+        "gelb" | "yellow" | "gold" => "#eab308",
+        "pink" | "rosa" | "sakura" => "#f472b6",
+        "rose" | "koralle" | "coral" => "#fb7185",
+        "weiß" | "weiss" | "white" | "eis" => "#e2e8f0",
+        "indigo" => "#6366f1",
+        _ => return None,
+    };
+    Some(hex.to_string())
+}
+
+fn action_res(ok: bool, handled: bool, pill: impl Into<String>, extra_text: impl Into<String>, hangup: bool) -> Value {
+    json!({
+        "ok": ok,
+        "handled": handled,
+        "pill": pill.into(),
+        "extraText": extra_text.into(),
+        "hangup": hangup
+    })
+}
+
+fn str_field<'a>(action: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    for k in keys {
+        if let Some(s) = action.get(*k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()) {
+            return Some(s);
+        }
+    }
+    if let Some(val_obj) = action.get("value").and_then(Value::as_object) {
+        for k in keys {
+            if let Some(s) = val_obj.get(*k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()) {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+fn parse_bool_like(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::Number(n) => n.as_f64().map(|f| f != 0.0),
+        Value::String(s) => match s.trim().to_lowercase().as_str() {
+            "true" | "1" | "on" | "an" | "ein" | "yes" | "ja" | "enable" | "enabled" => Some(true),
+            "false" | "0" | "off" | "aus" | "no" | "nein" | "disable" | "disabled" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+async fn execute_april_backend_action(
+    app: Option<&AppHandle>,
+    st: &Arc<AppState>,
+    action: &Value,
+) -> Value {
+    let raw_type = action
+        .get("type")
+        .or_else(|| action.get("action"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if raw_type.is_empty() {
+        return action_res(false, false, "", "", false);
+    }
+    let act_type = raw_type.to_lowercase().replace('-', "_");
+    let app_handle_opt = app.cloned().or_else(|| st.app_handle.lock().clone());
+
+    match act_type.as_str() {
+        "end_call" | "hangup_call" | "hangup" => {
+            action_res(true, true, "Aufgelegt", "", true)
+        }
+
+        "set_timer" | "timer_set" | "timer" => {
+            let secs_opt = action
+                .get("seconds")
+                .or_else(|| action.get("secs"))
+                .or_else(|| action.get("value").and_then(|v| v.get("seconds").or_else(|| v.get("secs"))))
+                .and_then(Value::as_f64);
+            let mins_opt = action
+                .get("minutes")
+                .or_else(|| action.get("mins"))
+                .or_else(|| action.get("value").and_then(|v| v.get("minutes").or_else(|| v.get("mins"))))
+                .and_then(Value::as_f64);
+            let raw_num_secs = action.get("value").and_then(Value::as_f64);
+            let total_secs = if let Some(s) = secs_opt {
+                s.max(0.0).round() as u64 + mins_opt.unwrap_or(0.0).max(0.0).round() as u64 * 60
+            } else if let Some(m) = mins_opt {
+                (m.max(0.0) * 60.0).round() as u64
+            } else if let Some(n) = raw_num_secs {
+                n.max(0.0).round() as u64
+            } else {
+                0
+            };
+            if total_secs == 0 {
+                return action_res(false, true, "Timer ungültig", "Bitte Dauer in Minuten oder Sekunden angeben.", false);
+            }
+            let label = str_field(action, &["label", "name", "title"]).unwrap_or("Timer");
+            let timer = create_april_timer(st, total_secs, label);
+            let dur = format_remaining_duration(timer.total_secs);
+            action_res(
+                true,
+                true,
+                format!("Timer: {dur} ({})", timer.label),
+                format!("Timer \"{}\" gestartet für {dur}.", timer.label),
+                false,
+            )
+        }
+
+        "list_timers" | "timer_list" | "get_timers" => {
+            let now_inst = Instant::now();
+            let list: Vec<String> = st
+                .timers
+                .lock()
+                .iter()
+                .filter(|t| t.fire_at > now_inst)
+                .map(|t| {
+                    let rem = t.fire_at.saturating_duration_since(now_inst).as_secs();
+                    format!("• {} — noch {}", t.label, format_remaining_duration(rem))
+                })
+                .collect();
+            let extra = if list.is_empty() {
+                "Keine aktiven Timer.".to_string()
+            } else {
+                list.join("\n")
+            };
+            action_res(true, true, format!("{} Timer aktiv", list.len()), extra, false)
+        }
+
+        "cancel_timer" | "timer_cancel" | "stop_timer" | "delete_timer" => {
+            let target = str_field(action, &["id", "label", "name", "value"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let mut guard = st.timers.lock();
+            let before = guard.len();
+            if target == "all" || target == "alle" || target == "*" {
+                guard.clear();
+            } else if !target.is_empty() {
+                guard.retain(|t| {
+                    t.id.to_lowercase() != target && !t.label.to_lowercase().contains(&target)
+                });
+            }
+            let removed = before.saturating_sub(guard.len());
+            drop(guard);
+            if removed > 0 {
+                action_res(
+                    true,
+                    true,
+                    format!("{removed} Timer gestoppt"),
+                    format!("{removed} Timer wurde(n) abgebrochen."),
+                    false,
+                )
+            } else {
+                action_res(false, true, "Kein Timer gefunden", "Kein passender Timer aktiv.", false)
+            }
+        }
+
+        "copy_to_clipboard" | "copy_clipboard" | "clipboard_copy" => {
+            let text = str_field(action, &["text", "value"])
+                .or_else(|| action.get("value").and_then(Value::as_str))
+                .unwrap_or("")
+                .to_string();
+            if text.is_empty() {
+                return action_res(false, true, "Leer", "Kein Text zum Kopieren.", false);
+            }
+            let text_clone = text.clone();
+            let ok = tokio::task::spawn_blocking(move || {
+                arboard::Clipboard::new()
+                    .and_then(|mut cb| cb.set_text(text_clone))
+                    .is_ok()
+            })
+            .await
+            .unwrap_or(false);
+            if ok {
+                push_clipboard_entry(st, &text);
+            }
+            action_res(ok, true, if ok { "Kopiert" } else { "Kopieren fehlgeschlagen" }, "", false)
+        }
+
+        "voicemeeter_set" | "voicemeeter" => {
+            let kind = str_field(action, &["kind"]).unwrap_or("bus").to_string();
+            let index = action
+                .get("index")
+                .or_else(|| action.get("value").and_then(|v| v.get("index")))
+                .and_then(Value::as_u64)
+                .unwrap_or(0) as u32;
+            let param = str_field(action, &["param"]).unwrap_or("volumePct").to_string();
+            let val_node = action
+                .get("value")
+                .and_then(|v| v.get("value").or_else(|| if v.is_object() { None } else { Some(v) }))
+                .unwrap_or(&Value::Null);
+            let value = if let Some(b) = val_node.as_bool() {
+                if b { 1.0 } else { 0.0 }
+            } else {
+                val_node.as_f64().unwrap_or(0.0) as f32
+            };
+            let param_lbl = param.clone();
+            let kind_lbl = kind.clone();
+            let ok = tokio::task::spawn_blocking(move || {
+                voicemeeter::set_parameter(&kind, index, &param, value).is_ok()
+            })
+            .await
+            .unwrap_or(false);
+            action_res(
+                ok,
+                true,
+                if ok {
+                    format!("VM {kind_lbl}[{index}] {param_lbl}")
+                } else {
+                    "Voicemeeter Fehler".to_string()
+                },
+                "",
+                false,
+            )
+        }
+
+        "audio_set_routing" | "set_audio_routing" => {
+            let mut patch = serde_json::Map::new();
+            if let Some(m) = str_field(action, &["mode"]) {
+                let norm = match m.to_lowercase().as_str() {
+                    "windows" | "voicemeeter" | "auto" => m.to_lowercase(),
+                    _ => "auto".to_string(),
+                };
+                patch.insert("audioControlMode".to_string(), json!(norm));
+            }
+            let vm_bus = action
+                .get("vmBus")
+                .or_else(|| action.get("value").and_then(|v| v.get("vmBus")))
+                .and_then(Value::as_i64);
+            if let Some(b) = vm_bus {
+                patch.insert("audioVoicemeeterBus".to_string(), json!(b.clamp(-1, 7)));
+            }
+            if let Some(d) = str_field(action, &["masterDeviceId"]) {
+                patch.insert("audioMasterDeviceId".to_string(), json!(d));
+            }
+            if !patch.is_empty() {
+                st.store.update_settings(Value::Object(patch));
+            }
+            sync_audio_routing_config(st);
+            st.broadcast_state();
+            action_res(true, true, "Audio-Routing aktualisiert", "", false)
+        }
+
+        "set_app_volume" | "app_volume" | "mute_app" | "app_mute" | "unmute_app" => {
+            let app_query = str_field(action, &["app", "name", "id", "target"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            if app_query.is_empty() {
+                return action_res(false, true, "App fehlt", "", false);
+            }
+            let mixer = tokio::task::spawn_blocking(audio::get_audio_mixer_state)
+                .await
+                .unwrap_or_else(|_| json!({}));
+            let matched = mixer
+                .get("sessions")
+                .and_then(Value::as_array)
+                .and_then(|sessions| {
+                    sessions.iter().find(|s| {
+                        let name = s["name"].as_str().unwrap_or("").to_lowercase();
+                        let proc_n = s["processName"].as_str().unwrap_or("").to_lowercase();
+                        let exe = s["exePath"].as_str().unwrap_or("").to_lowercase();
+                        name == app_query
+                            || proc_n == app_query
+                            || name.contains(&app_query)
+                            || proc_n.contains(&app_query)
+                            || exe.contains(&app_query)
+                    })
+                })
+                .cloned();
+            let Some(sess) = matched else {
+                return action_res(
+                    false,
+                    true,
+                    format!("App nicht im Mixer: {app_query}"),
+                    "",
+                    false,
+                );
+            };
+            let pid = sess["pid"].as_u64().unwrap_or(0) as u32;
+            let disp_name = sess["name"].as_str().unwrap_or(&app_query).to_string();
+            if matches!(act_type.as_str(), "set_app_volume" | "app_volume") {
+                let vol = action
+                    .get("volume")
+                    .or_else(|| action.get("value").and_then(|v| v.get("volume").or_else(|| if v.is_number() { Some(v) } else { None })))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(50.0)
+                    .round()
+                    .clamp(0.0, 100.0) as u32;
+                let ok = tokio::task::spawn_blocking(move || audio::set_app_volume(pid, vol))
+                    .await
+                    .unwrap_or(false);
+                action_res(ok, true, format!("{disp_name}: {vol}%"), "", false)
+            } else {
+                let default_mute = act_type != "unmute_app";
+                let muted = action
+                    .get("muted")
+                    .or_else(|| action.get("value").and_then(|v| v.get("muted").or_else(|| if v.is_boolean() { Some(v) } else { None })))
+                    .and_then(parse_bool_like)
+                    .unwrap_or(default_mute);
+                let ok = tokio::task::spawn_blocking(move || audio::set_app_mute(pid, muted))
+                    .await
+                    .unwrap_or(false);
+                let lbl = if muted { "stumm" } else { "laut" };
+                action_res(ok, true, format!("{disp_name}: {lbl}"), "", false)
+            }
+        }
+
+        "apply_theme" | "set_theme" | "theme" => {
+            let query = str_field(action, &["themeId", "theme_id", "id", "name", "value"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let themes = store::themes_json();
+            let matched = themes.as_object().and_then(|map| {
+                if map.contains_key(&query) {
+                    return map.get(&query).cloned();
+                }
+                map.values().find(|t| {
+                    let id = t["id"].as_str().unwrap_or("").to_lowercase();
+                    let name = t["name"].as_str().unwrap_or("").to_lowercase();
+                    name == query || id.contains(&query) || name.contains(&query)
+                }).cloned()
+            });
+            let Some(theme) = matched else {
+                return action_res(false, true, "Theme nicht gefunden", "", false);
+            };
+            let tid = theme["id"].as_str().unwrap_or("");
+            let tname = theme["name"].as_str().unwrap_or(tid);
+            st.store.apply_theme(tid);
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            st.broadcast_state();
+            action_res(true, true, format!("Theme: {tname}"), "", false)
+        }
+
+        "set_accent_color" | "accent_color" | "set_accent" => {
+            let raw = str_field(action, &["color", "value"]).unwrap_or("");
+            let Some(hex) = resolve_accent_color(raw) else {
+                return action_res(false, true, "Unbekannte Farbe", "", false);
+            };
+            st.store.update_settings(json!({ "accentColor": hex }));
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            st.broadcast_state();
+            action_res(true, true, format!("Akzent: {hex}"), "", false)
+        }
+
+        "set_surface_style" | "surface_style" => {
+            let raw = str_field(action, &["style", "value"]).unwrap_or("").to_lowercase();
+            let style = match raw.as_str() {
+                "glass" | "glas" | "milchglas" => "glass",
+                "acrylic" | "acryl" => "acrylic",
+                "solid" | "matt" | "einfarbig" => "solid",
+                "neon" | "glow" => "neon",
+                "minimal" | "minimalistisch" | "clean" => "minimal",
+                "gradient" | "verlauf" => "gradient",
+                _ => return action_res(false, true, "Unbekannter Stil", "", false),
+            };
+            st.store.update_settings(json!({ "surfaceStyle": style }));
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            st.broadcast_state();
+            action_res(true, true, format!("Oberfläche: {style}"), "", false)
+        }
+
+        "set_win_style" | "win_style" => {
+            let mut patch = serde_json::Map::new();
+            if let Some(en) = action
+                .get("enabled")
+                .or_else(|| action.get("value").and_then(|v| v.get("enabled")))
+                .and_then(parse_bool_like)
+            {
+                patch.insert("winStyleEnabled".to_string(), json!(en));
+            }
+            if let Some(c) = str_field(action, &["corners"]) {
+                patch.insert("winStyleCorners".to_string(), json!(c));
+            }
+            if let Some(bm) = str_field(action, &["borderMode"]) {
+                patch.insert("winStyleBorderMode".to_string(), json!(bm));
+            }
+            if let Some(cm) = str_field(action, &["captionMode"]) {
+                patch.insert("winStyleCaptionMode".to_string(), json!(cm));
+            }
+            if let Some(bd) = str_field(action, &["backdrop"]) {
+                patch.insert("winStyleBackdrop".to_string(), json!(bd));
+            }
+            if patch.is_empty() {
+                let cur = st.store.get_state()["settings"]["winStyleEnabled"]
+                    .as_bool()
+                    .unwrap_or(false);
+                patch.insert("winStyleEnabled".to_string(), json!(!cur));
+            }
+            st.store.update_settings(Value::Object(patch));
+            sync_win_anim_config(st);
+            st.broadcast_state();
+            action_res(true, true, "Fenster-Stil aktualisiert", "", false)
+        }
+
+        "toggle_visualizer" | "audio_visualizer" | "set_visualizer" => {
+            let cur = st.store.get_state()["settings"]["audioVisualizerEnabled"]
+                .as_bool()
+                .unwrap_or(false);
+            let next = action
+                .get("enabled")
+                .or_else(|| action.get("value"))
+                .and_then(parse_bool_like)
+                .unwrap_or(!cur);
+            st.store.update_settings(json!({ "audioVisualizerEnabled": next }));
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            st.broadcast_state();
+            action_res(
+                true,
+                true,
+                format!("Visualizer: {}", if next { "an" } else { "aus" }),
+                "",
+                false,
+            )
+        }
+
+        "toggle_widget" | "set_widget" | "widget" => {
+            let raw_q = str_field(action, &["type", "id", "widget", "name", "value"])
+                .or_else(|| action.get("value").and_then(|v| v.get("type").or_else(|| v.get("id"))).and_then(Value::as_str))
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            // Avoid matching our own action type when caller passes {"type": "toggle_widget", "id": "notes"}
+            let query = if matches!(raw_q.as_str(), "toggle_widget" | "set_widget" | "widget") {
+                str_field(action, &["widget", "id", "name", "value"])
+                    .unwrap_or("")
+                    .trim()
+                    .to_lowercase()
+            } else {
+                raw_q
+            };
+            let alias = match query.as_str() {
+                "uhr" | "datum" | "clock" => "clock",
+                "system" | "sysmon" | "monitor" | "cpu" | "gpu" => "sysmon",
+                "musik" | "media" | "player" => "media",
+                "notizen" | "notes" | "todo" => "notes",
+                "wetter" | "weather" => "weather",
+                "kalender" | "calendar" => "calendar",
+                "pomodoro" | "fokus" | "timer" => "pomodoro",
+                "speicher" | "laufwerke" | "storage" | "festplatte" => "storage",
+                "aktionen" | "quickactions" => "quickactions",
+                "zwischenablage" | "clipboard" => "clipboard",
+                "ping" | "netzwerk" | "netping" => "netping",
+                "ki" | "ai" | "april" | "ai-assistant" => "ai-assistant",
+                "handy" | "phone" | "phone-sync" => "phone-sync",
+                "screenshot" | "clips" | "screenshot-hub" => "screenshot-hub",
+                other => other,
+            };
+            let widgets = st.store.get_state()["widgets"].as_array().cloned().unwrap_or_default();
+            let found = widgets.iter().find(|w| {
+                let wid = w["id"].as_str().unwrap_or("").to_lowercase();
+                let wtype = w["type"].as_str().unwrap_or("").to_lowercase();
+                let title = w["title"].as_str().unwrap_or("").to_lowercase();
+                wid == alias
+                    || wtype == alias
+                    || wid == format!("widget-{alias}")
+                    || (!alias.is_empty() && (title.contains(alias) || wtype.contains(alias)))
+            });
+            let Some(w) = found else {
+                return action_res(false, true, "Widget nicht gefunden", "", false);
+            };
+            let wid = w["id"].as_str().unwrap_or("").to_string();
+            let wtitle = w["title"].as_str().unwrap_or(&wid).to_string();
+            let explicit_enabled = action
+                .get("enabled")
+                .or_else(|| action.get("value").and_then(|v| v.get("enabled")))
+                .and_then(parse_bool_like);
+            let updated = st.store.toggle_widget(&wid, explicit_enabled);
+            let is_on = updated
+                .as_ref()
+                .and_then(|u| u.get("enabled").and_then(Value::as_bool))
+                .unwrap_or(false);
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            st.broadcast_state();
+            action_res(
+                true,
+                true,
+                format!("{wtitle}: {}", if is_on { "an" } else { "aus" }),
+                "",
+                false,
+            )
+        }
+
+        "restore_backup" | "load_backup" => {
+            let query = str_field(action, &["id", "name", "value"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let backups = st.store.list_backups();
+            let found = backups.iter().find(|b| {
+                let bid = b["id"].as_str().unwrap_or("").to_lowercase();
+                let bname = b["name"].as_str().unwrap_or("").to_lowercase();
+                bid == query || bname == query
+            }).or_else(|| {
+                if query.is_empty() {
+                    None
+                } else {
+                    backups.iter().find(|b| {
+                        let bname = b["name"].as_str().unwrap_or("").to_lowercase();
+                        bname.contains(&query)
+                    })
+                }
+            });
+            let Some(bk) = found else {
+                return action_res(false, true, "Backup nicht gefunden", "", false);
+            };
+            let bid = bk["id"].as_str().unwrap_or("").to_string();
+            let bname = bk["name"].as_str().unwrap_or(&bid).to_string();
+            let res = st.store.restore_backup(&bid);
+            sync_desktop_hidden_items(st);
+            if let Some(a) = app_handle_opt.as_ref() {
+                sync_all_windows(a, st);
+            }
+            sync_win_anim_config(st);
+            st.broadcast_state();
+            if res.is_ok() {
+                let store_arc = Arc::clone(&st.store);
+                let bid_clone = bid.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(280));
+                    let _ = ensure_backup_icon_positions(&store_arc, &bid_clone);
+                });
+                action_res(true, true, format!("Backup: {bname}"), "", false)
+            } else {
+                action_res(false, true, "Restore fehlgeschlagen", res.err().unwrap_or_default(), false)
+            }
+        }
+
+        "create_backup" | "save_backup" => {
+            let name = str_field(action, &["name", "value"])
+                .unwrap_or("April-Backup")
+                .to_string();
+            let items = tokio::task::spawn_blocking(win32_shell::capture_desktop_icon_positions)
+                .await
+                .unwrap_or_default();
+            let res = st.store.create_backup(&name, Value::Array(items));
+            st.broadcast_state();
+            match res {
+                Ok(_) => action_res(true, true, format!("Backup erstellt: {name}"), "", false),
+                Err(e) => action_res(false, true, "Backup fehlgeschlagen", e, false),
+            }
+        }
+
+        "run_macro" | "macro" => {
+            let id = str_field(action, &["macro", "id", "value", "name"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let ok = match id.as_str() {
+                "clip-save" | "clip_save" => tokio::task::spawn_blocking(|| {
+                    audio::handle_remote_keyboard(None, Some("alt+f10"))
+                })
+                .await
+                .unwrap_or(false),
+                "discord-mute" | "discord_mute" => tokio::task::spawn_blocking(|| {
+                    audio::handle_remote_keyboard(None, Some("ctrl+shift+m"))
+                })
+                .await
+                .unwrap_or(false),
+                "screenshot" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("screenshot"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "monitor-off" | "monitor_off" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("monitor-off"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "explorer" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("explorer"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "task-manager" | "task_manager" | "taskmgr" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("task-manager"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "clean-desktop" | "clean_desktop" => {
+                    let cur = st.store.get_state()["settings"]["fencesVisible"]
+                        .as_bool()
+                        .unwrap_or(true);
+                    st.store.update_settings(json!({ "fencesVisible": !cur }));
+                    if let Some(a) = app_handle_opt.as_ref() {
+                        sync_all_windows(a, st);
+                    }
+                    st.broadcast_state();
+                    true
+                }
+                "lock" | "sperren" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("lock"))
+                        .await
+                        .unwrap_or(false)
+                }
+                other if !other.is_empty() => {
+                    let other_s = other.to_string();
+                    tokio::task::spawn_blocking(move || {
+                        win32_shell::run_system_action(&other_s)
+                            || audio::handle_remote_keyboard(None, Some(&other_s))
+                    })
+                    .await
+                    .unwrap_or(false)
+                }
+                _ => false,
+            };
+            action_res(ok, true, if ok { format!("Makro: {id}") } else { "Makro fehlgeschlagen".to_string() }, "", false)
+        }
+
+        "press_hotkey" | "hotkey" | "shortcut" => {
+            let combo = str_field(action, &["combo", "key", "value"])
+                .unwrap_or("")
+                .to_string();
+            if combo.is_empty() {
+                return action_res(false, true, "Hotkey fehlt", "", false);
+            }
+            let combo_lbl = combo.clone();
+            let ok = tokio::task::spawn_blocking(move || {
+                audio::handle_remote_keyboard(None, Some(&combo))
+            })
+            .await
+            .unwrap_or(false);
+            action_res(ok, true, format!("Hotkey: {combo_lbl}"), "", false)
+        }
+
+        "type_text" | "type" | "write_text" => {
+            let text = str_field(action, &["text", "value"])
+                .unwrap_or("")
+                .to_string();
+            if text.is_empty() {
+                return action_res(false, true, "Text fehlt", "", false);
+            }
+            let ok = tokio::task::spawn_blocking(move || {
+                audio::handle_remote_keyboard(Some(&text), None)
+            })
+            .await
+            .unwrap_or(false);
+            action_res(ok, true, "Text eingegeben", "", false)
+        }
+
+        "add_note" | "note_add" | "append_note" | "save_note" => {
+            let line = str_field(action, &["text", "value", "note"]).unwrap_or("");
+            if line.is_empty() {
+                return action_res(false, true, "Notiz leer", "", false);
+            }
+            let ok = st.store.append_notes_widget_text(line);
+            if ok {
+                st.broadcast_state();
+            }
+            action_res(ok, true, if ok { "Notiz gespeichert" } else { "Notizen-Widget fehlt" }, "", false)
+        }
+
+        "forget_memory" | "delete_memory" | "remove_memory" => {
+            let kw = str_field(action, &["keyword", "value", "text", "query"]).unwrap_or("");
+            let removed = st.store.delete_ai_memory_matching(kw);
+            if removed > 0 {
+                st.emit_all(
+                    "ai:memories-updated",
+                    json!({ "memories": st.store.get_ai_memories() }),
+                );
+            }
+            action_res(
+                removed > 0,
+                true,
+                if removed > 0 {
+                    format!("{removed} Erinnerung(en) gelöscht")
+                } else {
+                    "Keine passende Erinnerung".to_string()
+                },
+                "",
+                false,
+            )
+        }
+
+        "find_files" | "search_files" | "file_search" => {
+            let q = str_field(action, &["query", "q", "value", "name"])
+                .unwrap_or("")
+                .to_string();
+            if q.is_empty() {
+                return action_res(false, true, "Suchbegriff fehlt", "", false);
+            }
+            let q_lbl = q.clone();
+            let hits = tokio::task::spawn_blocking(move || win32_shell::find_user_files(&q, 8))
+                .await
+                .unwrap_or_default();
+            if hits.is_empty() {
+                action_res(
+                    true,
+                    true,
+                    format!("0 Treffer: {q_lbl}"),
+                    format!("Keine Dateien für \"{q_lbl}\" gefunden."),
+                    false,
+                )
+            } else {
+                let lines: Vec<String> = hits
+                    .iter()
+                    .map(|h| {
+                        let icon = if h["isDir"].as_bool().unwrap_or(false) { "📁" } else { "📄" };
+                        let n = h["name"].as_str().unwrap_or("");
+                        let f = h["folder"].as_str().unwrap_or("");
+                        let p = h["path"].as_str().unwrap_or("");
+                        format!("{icon} {n} ({f}) — {p}")
+                    })
+                    .collect();
+                action_res(
+                    true,
+                    true,
+                    format!("{} Treffer: {q_lbl}", hits.len()),
+                    lines.join("\n"),
+                    false,
+                )
+            }
+        }
+
+        "window_action" | "window" => {
+            let op = str_field(action, &["op", "operation", "cmd"])
+                .unwrap_or("focus")
+                .to_lowercase()
+                .replace('-', "_");
+            let app_q = str_field(action, &["app", "name", "window", "target", "value"])
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let last_fg = st.last_external_fg_hwnd.load(Ordering::Relaxed);
+            let op_clone = op.clone();
+            let res = tokio::task::spawn_blocking(move || {
+                let target_hwnd: isize = if app_q.is_empty() {
+                    last_fg
+                } else {
+                    let apps = win32_shell::get_running_apps();
+                    apps.into_iter()
+                        .find(|a| {
+                            let n = a["name"].as_str().unwrap_or("").to_lowercase();
+                            let t = a["title"].as_str().unwrap_or("").to_lowercase();
+                            n == app_q || n.contains(&app_q) || t.contains(&app_q)
+                        })
+                        .and_then(|a| a["hwnd"].as_i64())
+                        .unwrap_or(0) as isize
+                };
+                if target_hwnd == 0 {
+                    return (false, "Fenster nicht gefunden".to_string());
+                }
+                let ok = match op_clone.as_str() {
+                    "focus" | "show" | "restore" => win32_shell::focus_window(target_hwnd),
+                    "minimize" | "min" | "minimieren" => win32_shell::minimize_window(target_hwnd),
+                    "maximize" | "max" | "maximieren" => win32_shell::maximize_window(target_hwnd),
+                    "close" | "schließen" | "schliessen" => win32_shell::close_window(target_hwnd),
+                    "snap_left" | "left" | "links" => win32_shell::snap_window_preset(target_hwnd, "left"),
+                    "snap_right" | "right" | "rechts" => win32_shell::snap_window_preset(target_hwnd, "right"),
+                    "snap_center" | "center" | "mitte" => win32_shell::snap_window_preset(target_hwnd, "center"),
+                    "snap_top" | "top" | "oben" => win32_shell::snap_window_preset(target_hwnd, "top"),
+                    "snap_bottom" | "bottom" | "unten" => win32_shell::snap_window_preset(target_hwnd, "bottom"),
+                    _ => false,
+                };
+                (ok, format!("Fenster: {op_clone}"))
+            })
+            .await
+            .unwrap_or((false, "Fenster-Aktion fehlgeschlagen".to_string()));
+            action_res(res.0, true, res.1, "", false)
+        }
+
+        "open_app" | "launch_app" | "start_app" => {
+            let query = str_field(action, &["app", "name", "path", "value", "target"])
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if query.is_empty() {
+                return action_res(false, true, "App-Name fehlt", "", false);
+            }
+            let q_lower = query.to_lowercase();
+            // 1. Direct alias lookup for common Windows apps
+            let alias_path: Option<&str> = match q_lower.as_str() {
+                "explorer" | "datei-explorer" | "dateiexplorer" => Some("explorer.exe"),
+                "cmd" | "eingabeaufforderung" => Some("cmd.exe"),
+                "powershell" => Some("powershell.exe"),
+                "terminal" | "wt" => Some("wt.exe"),
+                "rechner" | "calc" | "calculator" => Some("calc.exe"),
+                "editor" | "notepad" => Some("notepad.exe"),
+                "paint" | "mspaint" => Some("mspaint.exe"),
+                "einstellungen" | "settings" => Some("ms-settings:"),
+                "taskmanager" | "task-manager" | "taskmgr" => Some("taskmgr.exe"),
+                "snipping" | "snipping tool" => Some("ms-screenclip:"),
+                _ => None,
+            };
+            if let Some(target) = alias_path {
+                let t = target.to_string();
+                let ok = tokio::task::spawn_blocking(move || win32_shell::open_path_shell(&t))
+                    .await
+                    .unwrap_or(false);
+                return action_res(ok, true, format!("Geöffnet: {query}"), "", false);
+            }
+
+            // 2. Direct existing path or URL
+            if Path::new(&query).exists()
+                || q_lower.starts_with("http://")
+                || q_lower.starts_with("https://")
+            {
+                let q_clone = query.clone();
+                let ok = tokio::task::spawn_blocking(move || win32_shell::open_path_shell(&q_clone))
+                    .await
+                    .unwrap_or(false);
+                return action_res(ok, true, format!("Geöffnet: {query}"), "", false);
+            }
+
+            // 3. Fuzzy match Dock pins & Fence items
+            let state = st.store.get_state();
+            let mut found_path: Option<(String, String)> = None;
+            let check_item = |item: &Value| -> Option<(String, String)> {
+                let name = item["name"]
+                    .as_str()
+                    .or_else(|| item["title"].as_str())
+                    .unwrap_or("")
+                    .trim();
+                let path = item["path"]
+                    .as_str()
+                    .or_else(|| item["target"].as_str())
+                    .unwrap_or("")
+                    .trim();
+                if !path.is_empty() && name.to_lowercase().contains(&q_lower) {
+                    Some((name.to_string(), path.to_string()))
+                } else {
+                    None
+                }
+            };
+            for key in ["dockPins", "dockItems"] {
+                if found_path.is_some() {
+                    break;
+                }
+                if let Some(arr) = state[key].as_array() {
+                    for it in arr {
+                        if let Some(hit) = check_item(it) {
+                            found_path = Some(hit);
+                            break;
+                        }
+                    }
+                }
+            }
+            if found_path.is_none() {
+                if let Some(fences) = state["fences"].as_array() {
+                    'outer: for f in fences {
+                        if let Some(items) = f["items"].as_array() {
+                            for it in items {
+                                if let Some(hit) = check_item(it) {
+                                    found_path = Some(hit);
+                                    break 'outer;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Fallback: scan Start Menu apps
+            if found_path.is_none() {
+                let ql = q_lower.clone();
+                found_path = tokio::task::spawn_blocking(move || {
+                    let apps = win32_shell::scan_start_menu_apps();
+                    apps.into_iter().find_map(|a| {
+                        let name = a["name"].as_str().unwrap_or("").trim();
+                        let path = a["path"].as_str().unwrap_or("").trim();
+                        if !path.is_empty() && name.to_lowercase().contains(&ql) {
+                            Some((name.to_string(), path.to_string()))
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .await
+                .unwrap_or(None);
+            }
+
+            if let Some((disp, target_path)) = found_path {
+                let ok = tokio::task::spawn_blocking(move || win32_shell::open_path_shell(&target_path))
+                    .await
+                    .unwrap_or(false);
+                action_res(ok, true, format!("Gestartet: {disp}"), "", false)
+            } else {
+                action_res(false, true, format!("App nicht gefunden: {query}"), "", false)
+            }
+        }
+
+        _ => action_res(false, false, "", "", false),
+    }
 }
 
 fn open_studio_window(app: &AppHandle, tab: Option<&str>) {
@@ -4352,6 +5626,89 @@ async fn dp_invoke(
             Ok(json!({ "ok": true, "memories": [] }))
         }
 
+        "ai:exec-action" => {
+            let res = execute_april_backend_action(Some(&app), &st, &arg(0)).await;
+            Ok(res)
+        }
+
+        "ai:timer-set" => {
+            let payload = arg(0);
+            let secs_opt = payload
+                .get("seconds")
+                .or_else(|| payload.get("secs"))
+                .and_then(Value::as_f64);
+            let mins_opt = payload
+                .get("minutes")
+                .or_else(|| payload.get("mins"))
+                .and_then(Value::as_f64);
+            let total_secs = if let Some(s) = secs_opt {
+                s.max(0.0).round() as u64 + mins_opt.unwrap_or(0.0).max(0.0).round() as u64 * 60
+            } else if let Some(m) = mins_opt {
+                (m.max(0.0) * 60.0).round() as u64
+            } else {
+                0
+            };
+            if total_secs == 0 {
+                return Ok(json!({ "ok": false, "error": "Ungültige Dauer" }));
+            }
+            let label = payload
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("Timer");
+            let timer = create_april_timer(&st, total_secs, label);
+            let dur = format_remaining_duration(timer.total_secs);
+            Ok(json!({
+                "ok": true,
+                "id": timer.id,
+                "label": timer.label,
+                "remainingSecs": timer.total_secs,
+                "totalSecs": timer.total_secs,
+                "pill": format!("Timer: {dur} ({})", timer.label)
+            }))
+        }
+
+        "ai:timer-list" => {
+            let now_inst = Instant::now();
+            let list: Vec<Value> = st
+                .timers
+                .lock()
+                .iter()
+                .filter(|t| t.fire_at > now_inst)
+                .map(|t| {
+                    let rem = t.fire_at.saturating_duration_since(now_inst).as_secs();
+                    json!({
+                        "id": t.id,
+                        "label": t.label,
+                        "remainingSecs": rem,
+                        "totalSecs": t.total_secs
+                    })
+                })
+                .collect();
+            Ok(Value::Array(list))
+        }
+
+        "ai:timer-cancel" => {
+            let raw = arg(0);
+            let target = raw
+                .as_str()
+                .or_else(|| raw.get("id").and_then(Value::as_str))
+                .or_else(|| raw.get("label").and_then(Value::as_str))
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let mut guard = st.timers.lock();
+            let before = guard.len();
+            if target == "all" || target == "alle" || target == "*" {
+                guard.clear();
+            } else if !target.is_empty() {
+                guard.retain(|t| {
+                    t.id.to_lowercase() != target && !t.label.to_lowercase().contains(&target)
+                });
+            }
+            let cancelled = before.saturating_sub(guard.len());
+            Ok(json!({ "ok": cancelled > 0, "cancelled": cancelled }))
+        }
+
         "ai:set-call-state" => {
             let active = arg(0).as_bool().unwrap_or(false);
             st.ai_call_active.store(active, Ordering::Relaxed);
@@ -5508,6 +6865,7 @@ pub fn run() {
         app_handle: Mutex::new(None),
         hidden_paths: Mutex::new(HashSet::new()),
         active_sleep_timer: Mutex::new(None),
+        timers: Mutex::new(Vec::new()),
         popup_last_shown: Mutex::new(HashMap::new()),
         dock_repin_gen: AtomicU64::new(0),
         april_wake_gen: AtomicU64::new(0),
@@ -5772,6 +7130,34 @@ pub fn run() {
                             break;
                         }
                         tick += 1;
+
+                        // Native April timer engine check (every tick ~180ms)
+                        let fired_timers: Vec<AprilTimer> = {
+                            let now_inst = Instant::now();
+                            let mut guard = st_bg.timers.lock();
+                            let mut fired = Vec::new();
+                            let mut idx = 0;
+                            while idx < guard.len() {
+                                if now_inst >= guard[idx].fire_at {
+                                    fired.push(guard.remove(idx));
+                                } else {
+                                    idx += 1;
+                                }
+                            }
+                            fired
+                        };
+                        for timer in fired_timers {
+                            let msg = format!("Timer abgelaufen: {}", timer.label);
+                            let _ = handle_bg.emit(
+                                "ai:timer-fired",
+                                json!({
+                                    "id": timer.id,
+                                    "label": timer.label,
+                                    "message": msg
+                                }),
+                            );
+                            show_april_wake_timer_popup(&handle_bg, &st_bg, &timer.label);
+                        }
 
                         // Foreground window tracking (saves last non-DeskPulse HWND so Taskbar click reliably minimizes!)
                         let fg = win32_shell::get_foreground_hwnd();

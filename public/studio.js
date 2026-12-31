@@ -1515,6 +1515,9 @@ function syncV2ModulesUi(state) {
   setElChecked('chkAiEnabled', s.aiEnabled !== false);
   setElChecked('chkAiWakeWord', s.aiWakeWordEnabled !== false);
   setElVal('inpAiWakeWord', s.aiWakeWord || 'April');
+  setElVal('selAiPersonality', s.aiPersonality || 'freundlich');
+  setElChecked('chkAiWebSearch', s.aiWebSearchEnabled !== false);
+  setElChecked('chkAiVoiceHangup', s.aiVoiceHangupEnabled !== false);
   setElVal('selAiProvider', s.aiProvider || 'local');
   setElVal('inpAiKey', s.aiApiKey || '');
   renderAiKeyHelp(s.aiProvider || 'local');
@@ -2658,6 +2661,19 @@ function renderAiKeyHelp(provider) {
 }
 
 document.getElementById('chkAiEnabled')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ aiEnabled: e.target.checked }));
+document.getElementById('selAiPersonality')?.addEventListener('change', (e) => {
+  const val = e.target.value || 'freundlich';
+  window.deskpulse.updateSettings({ aiPersonality: val });
+  showToast(`🧠 Persönlichkeit: ${e.target.options[e.target.selectedIndex]?.text || val}`);
+});
+document.getElementById('chkAiWebSearch')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ aiWebSearchEnabled: e.target.checked });
+  showToast(e.target.checked ? '🌐 Live-Web-Wissen aktiviert' : 'Live-Web-Wissen deaktiviert');
+});
+document.getElementById('chkAiVoiceHangup')?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ aiVoiceHangupEnabled: e.target.checked });
+  showToast(e.target.checked ? '📵 Sprach-Auflegen aktiviert' : 'Sprach-Auflegen deaktiviert');
+});
 document.getElementById('chkAiWakeWord')?.addEventListener('change', (e) => {
   const w = (document.getElementById('inpAiWakeWord')?.value || appState?.settings?.aiWakeWord || 'April').trim() || 'April';
   window.deskpulse.updateSettings({ aiWakeWordEnabled: e.target.checked });
@@ -3364,6 +3380,167 @@ if (typeof window.deskpulse.onAiMemoriesUpdated === 'function') {
   });
 }
 
+// --- April Brain 2.0 — Active Timers ---
+let studioAiTimers = [];
+let studioAiTimerTick = null;
+
+function normalizeStudioAiTimers(payload) {
+  const raw = Array.isArray(payload)
+    ? payload
+    : (payload && Array.isArray(payload.timers) ? payload.timers
+      : (payload && Array.isArray(payload.items) ? payload.items : []));
+  return raw
+    .filter((t) => t && typeof t === 'object')
+    .map((t, idx) => {
+      const id = t.id != null ? String(t.id) : String(idx);
+      const label = String(t.label || t.name || t.title || 'Timer').trim() || 'Timer';
+      const now = Date.now();
+      let fireAtMs = null;
+      if (typeof t.fireAtMs === 'number' && Number.isFinite(t.fireAtMs)) fireAtMs = t.fireAtMs;
+      else if (typeof t.firesAt === 'number' && Number.isFinite(t.firesAt)) fireAtMs = t.firesAt < 1e12 ? t.firesAt * 1000 : t.firesAt;
+      else if (typeof t.endTs === 'number' && Number.isFinite(t.endTs)) fireAtMs = t.endTs < 1e12 ? t.endTs * 1000 : t.endTs;
+      else if (typeof t.expiresAt === 'string' && !Number.isNaN(Date.parse(t.expiresAt))) fireAtMs = Date.parse(t.expiresAt);
+      else if (typeof t.remainingSec === 'number' && Number.isFinite(t.remainingSec)) fireAtMs = now + Math.max(0, t.remainingSec) * 1000;
+      else if (typeof t.remainingSeconds === 'number' && Number.isFinite(t.remainingSeconds)) fireAtMs = now + Math.max(0, t.remainingSeconds) * 1000;
+      return { id, label, fireAtMs };
+    });
+}
+
+function formatTimerCountdown(msRemaining) {
+  const totalSec = Math.max(0, Math.ceil(msRemaining / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function syncStudioAiTimerTick() {
+  if (studioAiTimers.length > 0 && !studioAiTimerTick) {
+    studioAiTimerTick = setInterval(() => {
+      if (!studioAiTimers.length) {
+        clearInterval(studioAiTimerTick);
+        studioAiTimerTick = null;
+        return;
+      }
+      const listEl = document.getElementById('aiTimersList');
+      if (!listEl) return;
+      listEl.querySelectorAll('.ai-timer-countdown[data-fire-at]').forEach((badge) => {
+        const fireAt = Number(badge.dataset.fireAt);
+        if (!Number.isFinite(fireAt)) return;
+        badge.textContent = formatTimerCountdown(fireAt - Date.now());
+      });
+    }, 1000);
+  } else if (studioAiTimers.length === 0 && studioAiTimerTick) {
+    clearInterval(studioAiTimerTick);
+    studioAiTimerTick = null;
+  }
+}
+
+function renderAiTimersList() {
+  const wrap = document.getElementById('aiTimersList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!studioAiTimers.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ai-timers-empty';
+    empty.textContent = 'Keine aktiven Timer — sag April z. B. „Stell einen Timer auf 5 Minuten“ oder nutze die Schnell-Buttons oben.';
+    wrap.appendChild(empty);
+    syncStudioAiTimerTick();
+    return;
+  }
+  const now = Date.now();
+  for (const t of studioAiTimers) {
+    const row = document.createElement('div');
+    row.className = 'ai-timer-row';
+
+    const info = document.createElement('div');
+    info.className = 'ai-timer-info';
+    const lbl = document.createElement('span');
+    lbl.className = 'ai-timer-label';
+    lbl.textContent = `⏰ ${t.label}`;
+    const cd = document.createElement('span');
+    cd.className = 'ai-timer-countdown';
+    if (t.fireAtMs != null) {
+      cd.dataset.fireAt = String(t.fireAtMs);
+      cd.textContent = formatTimerCountdown(t.fireAtMs - now);
+    } else {
+      cd.textContent = 'Aktiv';
+    }
+    info.append(lbl, cd);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-danger';
+    cancelBtn.style.padding = '4px 10px';
+    cancelBtn.style.fontSize = '11.5px';
+    cancelBtn.textContent = 'Abbrechen';
+    cancelBtn.onclick = async () => {
+      if (typeof window.deskpulse.aiTimerCancel !== 'function') return;
+      cancelBtn.disabled = true;
+      try {
+        await window.deskpulse.aiTimerCancel(t.id);
+        studioAiTimers = studioAiTimers.filter((x) => x.id !== t.id);
+        renderAiTimersList();
+        showToast(`Timer „${t.label}“ abgebrochen`);
+        loadAiTimers();
+      } catch {
+        cancelBtn.disabled = false;
+        showToast('Timer konnte nicht abgebrochen werden');
+      }
+    };
+
+    row.append(info, cancelBtn);
+    wrap.appendChild(row);
+  }
+  syncStudioAiTimerTick();
+}
+
+async function loadAiTimers() {
+  try {
+    if (typeof window.deskpulse.aiTimerList === 'function') {
+      const res = await window.deskpulse.aiTimerList();
+      studioAiTimers = normalizeStudioAiTimers(res);
+    } else {
+      studioAiTimers = [];
+    }
+    renderAiTimersList();
+  } catch {
+    renderAiTimersList();
+  }
+}
+
+async function startQuickAiTimer(seconds, label) {
+  try {
+    if (typeof window.deskpulse.aiTimerSet === 'function') {
+      await window.deskpulse.aiTimerSet({ seconds, label });
+    } else if (typeof window.deskpulse.aiExecAction === 'function') {
+      await window.deskpulse.aiExecAction({ type: 'set_timer', value: { seconds, label } });
+    } else {
+      showToast('Timer-Funktion in dieser Engine noch nicht verbunden');
+      return;
+    }
+    showToast(`⏰ Timer gestartet: ${label}`);
+    await loadAiTimers();
+  } catch {
+    showToast('Timer konnte nicht gestartet werden');
+  }
+}
+
+document.getElementById('btnAiTimerTest1m')?.addEventListener('click', () => startQuickAiTimer(60, '1 Min Test'));
+document.getElementById('btnAiTimerTest5m')?.addEventListener('click', () => startQuickAiTimer(300, '5 Min Timer'));
+document.getElementById('btnAiTimerRefresh')?.addEventListener('click', () => loadAiTimers());
+
+if (typeof window.deskpulse.onAiTimerFired === 'function') {
+  window.deskpulse.onAiTimerFired((payload) => {
+    const lbl = (payload && (payload.label || payload.name || payload.title)) || 'Timer';
+    showToast(`⏰ ${lbl} ist abgelaufen!`);
+    loadAiTimers();
+  });
+}
+
 // --- Seamless In-App Auto-Updater (Desktop & Android) ---
 async function initUpdaterInfo() {
   if (!window.deskpulse.updaterGetVersion) return;
@@ -3455,6 +3632,7 @@ window.deskpulse.getState().then((st) => {
   initUpdaterInfo();
   loadAiTtsVoices();
   loadAiMemoryAndHistory();
+  loadAiTimers();
   loadAudioMixerState();
   if (st?.settings?.autoCheckUpdates !== false) {
     setTimeout(() => runUpdateCheck(false), 3500);

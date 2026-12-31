@@ -1140,9 +1140,26 @@
       border-color: rgba(129, 140, 248, 0.42);
       color: #c7d2fe;
     }
+    .ai-action-pill.amber {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fcd34d;
+    }
+    .ai-action-pill.rose {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fda4af;
+    }
+    .ai-msg.timer-alert {
+      border-color: rgba(251, 191, 36, 0.52);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), var(--dp-card));
+      box-shadow: var(--dp-specular), 0 0 16px rgba(245, 158, 11, 0.22);
+    }
     :root[data-theme-mode="light"] .ai-action-pill { color: #059669; background: rgba(16, 185, 129, 0.12); }
     :root[data-theme-mode="light"] .ai-action-pill.cyan { color: var(--dp-accent); background: rgba(var(--dp-accent-rgb, 56, 189, 248), 0.12); }
     :root[data-theme-mode="light"] .ai-action-pill.indigo { color: #4f46e5; background: rgba(129, 140, 248, 0.12); }
+    :root[data-theme-mode="light"] .ai-action-pill.amber { color: #b45309; background: rgba(245, 158, 11, 0.14); }
+    :root[data-theme-mode="light"] .ai-action-pill.rose { color: #be123c; background: rgba(244, 63, 94, 0.12); }
 
     .ai-memory-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
     .ai-memory-chip {
@@ -1672,6 +1689,8 @@
     let aiWidgetAnalyser = null;
     let aiWidgetRecorderCtrl = null;
     let aiCachedStartApps = null;
+    let aiStatusOverrideText = '';
+    let aiStatusOverrideTimer = null;
 
     // Phone Sync state
     let phoneSyncStatus = null;
@@ -3086,7 +3105,7 @@
           ? 'Ich höre zu…'
           : aiSpeaking
           ? 'Spricht · Neural TTS'
-          : 'Sag „Hey April“ zum Öffnen';
+          : aiStatusOverrideText || 'Sag „Hey April“ zum Öffnen';
       }
       if (voiceBtn) {
         voiceBtn.classList.toggle('listening', aiVoiceListening);
@@ -3542,10 +3561,135 @@
         const lower = raw.toLowerCase();
         const isUndo = lower.includes('undo') || lower.includes('rückgängig');
         const isVision = lower.includes('screen-vision') || lower.includes('vision');
-        const cls = isUndo ? 'ai-action-pill indigo' : isVision ? 'ai-action-pill cyan' : 'ai-action-pill';
-        const ico = isUndo ? '↩️' : isVision ? '👁' : '⚡';
-        return `<span class="${cls}">${ico} ${escapeHtml(raw)}</span>`;
+        const isTimer = lower.includes('timer') || raw.includes('⏰');
+        const isHangup = lower.includes('aufgelegt') || raw.includes('📵');
+        const cls = isHangup
+          ? 'ai-action-pill rose'
+          : isTimer
+          ? 'ai-action-pill amber'
+          : isUndo
+          ? 'ai-action-pill indigo'
+          : isVision
+          ? 'ai-action-pill cyan'
+          : 'ai-action-pill';
+        const ico = isHangup ? '' : isTimer ? '' : isUndo ? '↩️ ' : isVision ? '👁 ' : '⚡ ';
+        return `<span class="${cls}">${ico}${escapeHtml(raw)}</span>`;
       }).join('');
+    }
+
+    function setWidgetStatusOverride(text, durationMs = 4500) {
+      aiStatusOverrideText = String(text || '');
+      if (aiStatusOverrideTimer) {
+        clearTimeout(aiStatusOverrideTimer);
+        aiStatusOverrideTimer = null;
+      }
+      updateAiVoiceControls();
+      if (aiStatusOverrideText && durationMs > 0) {
+        aiStatusOverrideTimer = setTimeout(() => {
+          aiStatusOverrideText = '';
+          aiStatusOverrideTimer = null;
+          updateAiVoiceControls();
+        }, durationMs);
+      }
+    }
+
+    function isSpokenHangup(text) {
+      const raw = String(text || '').toLowerCase().trim();
+      if (!raw || raw.length > 90) return false;
+      const clean = raw
+        .replace(/[!?.,;:„“"'()[\]{}]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!clean) return false;
+
+      // Avoid false positives like "leg die datei auf", "leg den ordner auf den desktop", "musik auflegen"
+      const nonCallObjects = /\b(datei|ordner|dokument|bild|foto|video|musik|song|lied|track|platte|cd|fenster|app|programm|tab|seite|link|text|notiz|liste|ablage|desktop|tisch|bildschirm|monitor|spiel|aufgabe|termin|timer|wecker|hand|karten|hörer\s+nicht|fokus|lautstärke|volumen|ton|licht|fenster|shortcut|verknüpfung)\b/;
+      if (/\bleg(e|en)?\s+(die|den|das|ein|eine|meine|meinen|mein|diese|diesen|dieses|etwas|was|mal\s+(die|den|das|ein|eine))\b/.test(clean) && nonCallObjects.test(clean)) {
+        return false;
+      }
+      if (/\bauf\s+(den|dem|das|die)\s+(desktop|ordner|tisch|bildschirm|monitor|liste|ablage|platte)\b/.test(clean)) {
+        return false;
+      }
+      if (nonCallObjects.test(clean) && /\bauflegen\b/.test(clean)) {
+        return false;
+      }
+      if (/\b(wie|was|warum|wann|wo|kannst\s+du\s+mir\s+erklären)\b/.test(clean) && /\b(auflegen|leg\s+auf|hang\s*up)\b/.test(clean) && /\?/.test(raw)) {
+        return false;
+      }
+
+      // Direct German hangup commands
+      if (/\b(leg|lege|legen)\s+(bitte\s+|mal\s+|jetzt\s+|sofort\s+|einfach\s+|kurz\s+)?auf(\s+(april|bitte|jetzt|danke))?$/.test(clean)) return true;
+      if (/^(bitte\s+|okay\s+|ok\s+|alles\s+klar\s+|danke\s+|so\s+|na\s+gut\s+)?(april\s+)?(leg|lege)\s+(bitte\s+|mal\s+|jetzt\s+)?auf(\s+(april|bitte|danke|tschüss))?$/.test(clean)) return true;
+      if (/^(bitte\s+|okay\s+|ok\s+)?(auflegen|einfach\s+auflegen|bitte\s+auflegen|jetzt\s+auflegen)(\s+april)?$/.test(clean)) return true;
+      if (/\b(du\s+kannst|kannst\s+du|wir\s+können)\s+(jetzt\s+|bitte\s+|dann\s+)?auflegen\b/.test(clean)) return true;
+      if (/\b(call|anruf|telefonat|gespräch|sprachmodus|live\s*call|unterhaltung)\s+(bitte\s+|mal\s+|jetzt\s+)?(beenden|stoppen|abbrechen|schließen|aufhängen)\b/.test(clean)) return true;
+      if (/\b(beende|beenden|stoppe|stoppen|brich|schließ|schließe)\s+(bitte\s+|mal\s+|jetzt\s+)?(den\s+|das\s+|unseren\s+|unser\s+|diesen\s+)?(call|anruf|telefonat|gespräch|sprachmodus|live\s*call)\b/.test(clean)) return true;
+      if (/^(bis\s+später|bis\s+bald|bis\s+gleich|bis\s+dann|tschüss|tschüssi|tschau|ciao|bye|bye\s*bye|goodbye|auf\s+wiedersehen|machs\s+gut|gute\s+nacht|schlaf\s+gut)(\s+(april|ki|assistent|hey|und\s+danke|danke))?$/.test(clean)) return true;
+      if (/\b(tschüss|tschüssi|ciao|goodbye|auf\s+wiedersehen|bis\s+später|bis\s+bald)\s+april\b/.test(clean)) return true;
+      if (/^(danke\s+)?(das\s+war\s*s|das\s+war\s+alles|das\s+reicht(\s+für\s+heute)?|ich\s+bin\s+fertig|nichts\s+mehr)(\s+(danke|april|tschüss|ciao|auflegen|leg\s+auf))?$/.test(clean)) return true;
+
+      // Direct English hangup commands
+      if (/\b(hang\s*up|end\s+(the\s+|this\s+|our\s+)?call|disconnect\s+(the\s+)?call|stop\s+(the\s+)?call|close\s+(the\s+)?call|terminate\s+(the\s+)?call)\b/.test(clean)) return true;
+      if (/\b(bye\s+april|see\s+you(\s+later|\s+soon)?|talk\s+to\s+you\s+later|you\s+can\s+hang\s+up|that\s*s\s+all(\s+for\s+now|\s+thanks)?)\b/.test(clean)) return true;
+
+      return false;
+    }
+
+    function stopWidgetVoiceAndHangup(opts = {}) {
+      aiVoiceListening = false;
+      releaseWidgetMic();
+      stopAiSpeech();
+      try {
+        if (window.deskpulse && typeof window.deskpulse.aiSetCallState === 'function') {
+          window.deskpulse.aiSetCallState(false);
+        }
+      } catch {}
+      setWidgetStatusOverride('📵 Aufgelegt', 6000);
+      if (opts.appendBubble) {
+        const msgEl = appendWidgetMsg('bot', opts.text || 'Alles klar, ich habe aufgelegt. Sag einfach **„Hey April“**, wenn du mich wieder brauchst!', '📵 Aufgelegt', { noTools: true });
+        if (msgEl) renderWidgetActionPills(msgEl, ['📵 Aufgelegt']);
+      }
+      updateAiVoiceControls();
+    }
+
+    function playWidgetTimerChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [659.25, 880, 1046.5].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.11, ctx.currentTime + i * 0.14 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.3);
+        });
+        setTimeout(() => { try { ctx.close(); } catch {} }, 1200);
+      } catch {}
+    }
+
+    function appendWidgetTimerBubble(payload) {
+      if (!document.getElementById('aiStage')) return;
+      const p = (payload && typeof payload === 'object') ? payload : {};
+      const label = String(p.label || p.name || p.title || '').trim();
+      const customMsg = String(p.message || '').trim();
+      const bodyText = customMsg || (label ? `**${label}** ist abgelaufen!` : 'Dein Timer ist abgelaufen!');
+      const el = appendWidgetMsg('bot', `⏰ ${bodyText}`, '⏰ Timer abgelaufen');
+      if (el) {
+        el.classList.add('timer-alert');
+        renderWidgetActionPills(el, ['⏰ Timer abgelaufen']);
+      }
+      setWidgetStatusOverride('⏰ Timer abgelaufen!', 5500);
+      playWidgetTimerChime();
+      if (aiTtsEnabled && !aiSpeaking) {
+        speakAiAnswer(label ? `Timer ${label} ist abgelaufen!` : 'Dein Timer ist abgelaufen!');
+      }
     }
 
     async function resolveWidgetOpenApp(rawName) {
@@ -3791,6 +3935,29 @@
             }
             break;
           }
+          case 'end-call':
+          case 'hangup-call':
+            stopWidgetVoiceAndHangup();
+            return { pill: '📵 Aufgelegt', hungUp: true };
+          default: {
+            if (typeof dp.aiExecAction === 'function') {
+              const res = await dp.aiExecAction(action);
+              if (res && typeof res === 'object') {
+                const pill = res.pill || res.label || res.status || (res.ok && res.message ? String(res.message).slice(0, 54) : '');
+                const extraText = res.extraText || res.text || res.output || '';
+                if (pill || extraText) {
+                  return {
+                    pill: pill ? String(pill) : '',
+                    extraText: extraText ? String(extraText) : ''
+                  };
+                }
+                if (res.ok === true) return { pill: normType };
+              } else if (typeof res === 'string' && res.trim()) {
+                return { pill: res.trim() };
+              }
+            }
+            break;
+          }
         }
       } catch {}
       return null;
@@ -3803,6 +3970,7 @@
       const pills = [];
       const extraLines = [];
       let sortedCount = 0;
+      let hungUp = false;
       for (const act of list) {
         const out = await executeWidgetSingleAction(act);
         if (out && out.pill) {
@@ -3810,11 +3978,12 @@
           if (/sortiert/i.test(out.pill)) sortedCount += 1;
         }
         if (out && out.extraText) extraLines.push(out.extraText);
+        if (out && out.hungUp) hungUp = true;
       }
       if (sortedCount > 0) pills.push('Undo bereit');
       if (res && res.usedVision) pills.push('Screen-Vision genutzt');
       if (msgEl && pills.length) renderWidgetActionPills(msgEl, pills);
-      return extraLines.join('\n');
+      return { extraText: extraLines.join('\n'), hungUp };
     }
 
     function releaseWidgetMic() {
@@ -3939,9 +4108,18 @@
     async function askAiPrompt(promptText, opts = {}) {
       const q = String(promptText || '').trim();
       if (!q || aiLoading) return;
+      const hangupAllowed = !(currentState && currentState.settings && currentState.settings.aiVoiceHangupEnabled === false);
+      if (hangupAllowed && opts.fromVoice && isSpokenHangup(q)) {
+        appendWidgetMsg('user', q, 'Du · 🎙️');
+        stopWidgetVoiceAndHangup({ appendBubble: true });
+        const inp = document.getElementById('aiPrompt');
+        if (inp && inp.value.trim() === q) inp.value = '';
+        return;
+      }
       const useVis = Boolean(opts.forceVision || aiVisionEnabled);
       const historySnapshot = aiChatHistory.slice(-AI_MAX_HISTORY);
       aiLoading = true;
+      aiStatusOverrideText = '';
       stopAiSpeech();
       updateAiVoiceControls();
 
@@ -3952,11 +4130,13 @@
       let rawAnswer = 'Erledigt.';
       let savedMems = [];
       let succeeded = false;
+      let hungUp = false;
       try {
         const res = await window.deskpulse.aiAsk(q, {
           includeScreen: useVis,
           history: historySnapshot,
-          source: 'widget'
+          source: 'widget',
+          inLiveCall: false
         });
         const modeTag = res && res.mode === 'online'
           ? `✨ April (${res.provider}${res.usedVision ? ' · 👁️' : ''})`
@@ -3970,9 +4150,10 @@
           if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
         }
         succeeded = true;
-        const extra = await executeWidgetAiActions(res, thinking);
-        if (extra) {
-          answer = `${answer}\n${extra}`;
+        const actOut = await executeWidgetAiActions(res, thinking);
+        if (actOut && actOut.hungUp) hungUp = true;
+        if (actOut && actOut.extraText) {
+          answer = `${answer}\n${actOut.extraText}`;
           const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
           if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
         }
@@ -4015,7 +4196,7 @@
         aiPendingHistoryPayload = null;
         renderWidgetPersistedHistory(queued);
       }
-      if ((opts.speakResponse || aiTtsEnabled) && answer) {
+      if (!hungUp && (opts.speakResponse || aiTtsEnabled) && answer) {
         speakAiAnswer(answer);
       }
     }
@@ -4060,7 +4241,8 @@
               const res = await window.deskpulse.aiAskAudio(rec.base64, rec.mimeType, {
                 includeScreen: aiVisionEnabled,
                 history: aiChatHistory.slice(-12),
-                source: 'widget'
+                source: 'widget',
+                inLiveCall: false
               });
               if (res && res.silent) {
                 if (thinking) thinking.remove();
@@ -4069,46 +4251,53 @@
                 fallbackOffline = true;
               } else if (res && res.ok) {
                 const transcript = String(res.transcript || '').trim();
-                const rawAns = String(res.answer || 'Verstanden!').trim();
-                let answer = rawAns;
-                if (transcript && thinking && thinking.parentNode) {
-                  const stage = document.getElementById('aiStage');
-                  const userEl = document.createElement('div');
-                  userEl.className = 'ai-msg user';
-                  userEl.innerHTML = `<div class="ai-msg-head"><span class="ai-msg-meta">Du (🎙️)</span></div><div class="ai-answer-text">${formatAiText(transcript)}</div>`;
-                  stage.insertBefore(userEl, thinking);
+                const hangupAllowed = !(currentState && currentState.settings && currentState.settings.aiVoiceHangupEnabled === false);
+                if (hangupAllowed && transcript && isSpokenHangup(transcript)) {
+                  if (thinking) thinking.remove();
+                  appendWidgetMsg('user', transcript, 'Du · 🎙️');
+                  stopWidgetVoiceAndHangup({ appendBubble: true });
+                } else {
+                  const rawAns = String(res.answer || 'Verstanden!').trim();
+                  let answer = rawAns;
+                  if (transcript && thinking && thinking.parentNode) {
+                    const stage = document.getElementById('aiStage');
+                    const userEl = document.createElement('div');
+                    userEl.className = 'ai-msg user';
+                    userEl.innerHTML = `<div class="ai-msg-head"><span class="ai-msg-meta">Du (🎙️)</span></div><div class="ai-answer-text">${formatAiText(transcript)}</div>`;
+                    stage.insertBefore(userEl, thinking);
+                  }
+                  if (thinking) {
+                    const metaEl = thinking.querySelector('.ai-msg-meta');
+                    const bodyEl = thinking.querySelector('.ai-answer-text');
+                    if (metaEl) metaEl.textContent = `✨ April (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️' : ''} · 🎙️)`;
+                    if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+                  }
+                  const actOut = await executeWidgetAiActions(res, thinking);
+                  if (actOut && actOut.extraText) {
+                    answer = `${answer}\n${actOut.extraText}`;
+                    const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
+                    if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+                  }
+                  const savedMems = extractWidgetMemoriesSaved(res);
+                  if (savedMems.length) {
+                    renderWidgetMemoryChips(thinking, savedMems);
+                    loadWidgetAiMemories();
+                  }
+                  const pills = thinking && Array.isArray(thinking._actionPills) ? thinking._actionPills : [];
+                  if (pills.length || savedMems.length) {
+                    aiLocalTurnMeta.set(rawAns, { pills, memoriesSaved: savedMems });
+                    if (answer !== rawAns) aiLocalTurnMeta.set(answer, { pills, memoriesSaved: savedMems });
+                  }
+                  if (transcript) pushWidgetAiHistory('user', transcript);
+                  pushWidgetAiHistory('assistant', answer);
+                  aiPersistedMessages = [
+                    ...aiPersistedMessages,
+                    ...(transcript ? [{ id: `local-wau-${Date.now()}`, role: 'user', text: transcript, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: [] }] : []),
+                    { id: `local-waa-${Date.now()}`, role: 'assistant', text: rawAns, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: savedMems }
+                  ];
+                  aiLastHistorySig = buildWidgetHistorySig(aiPersistedMessages);
+                  if (!(actOut && actOut.hungUp) && aiTtsEnabled) speakAiAnswer(answer);
                 }
-                if (thinking) {
-                  const metaEl = thinking.querySelector('.ai-msg-meta');
-                  const bodyEl = thinking.querySelector('.ai-answer-text');
-                  if (metaEl) metaEl.textContent = `✨ April (${res.provider || 'gemini'}${res.usedVision ? ' · 👁️' : ''} · 🎙️)`;
-                  if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
-                }
-                const extra = await executeWidgetAiActions(res, thinking);
-                if (extra) {
-                  answer = `${answer}\n${extra}`;
-                  const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
-                  if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
-                }
-                const savedMems = extractWidgetMemoriesSaved(res);
-                if (savedMems.length) {
-                  renderWidgetMemoryChips(thinking, savedMems);
-                  loadWidgetAiMemories();
-                }
-                const pills = thinking && Array.isArray(thinking._actionPills) ? thinking._actionPills : [];
-                if (pills.length || savedMems.length) {
-                  aiLocalTurnMeta.set(rawAns, { pills, memoriesSaved: savedMems });
-                  if (answer !== rawAns) aiLocalTurnMeta.set(answer, { pills, memoriesSaved: savedMems });
-                }
-                if (transcript) pushWidgetAiHistory('user', transcript);
-                pushWidgetAiHistory('assistant', answer);
-                aiPersistedMessages = [
-                  ...aiPersistedMessages,
-                  ...(transcript ? [{ id: `local-wau-${Date.now()}`, role: 'user', text: transcript, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: [] }] : []),
-                  { id: `local-waa-${Date.now()}`, role: 'assistant', text: rawAns, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: savedMems }
-                ];
-                aiLastHistorySig = buildWidgetHistorySig(aiPersistedMessages);
-                if (aiTtsEnabled) speakAiAnswer(answer);
               } else {
                 const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
                 if (bodyEl) bodyEl.textContent = (res && res.error) ? `Fehler: ${res.error}` : 'Audio-Fehler.';
@@ -4146,7 +4335,7 @@
         updateAiVoiceControls();
         if (inp) inp.placeholder = 'Sprich mit April oder tippe…';
         if (res && res.ok && res.text && String(res.text).trim()) {
-          await askAiPrompt(String(res.text).trim(), { speakResponse: true });
+          await askAiPrompt(String(res.text).trim(), { speakResponse: true, fromVoice: true });
         } else {
           appendWidgetMsg('bot', (res && res.error) || 'Keine Sprache erkannt – sprich gern etwas lauter oder nutze 📞 Call.', '🎙️ Spracherkennung', { noTools: true });
         }
@@ -5126,6 +5315,12 @@
       window.deskpulse.onAiMemoriesUpdated((payload) => {
         if (!currentWidget || currentWidget.type !== 'ai-assistant') return;
         updateWidgetMemoryBadge(payload);
+      });
+    }
+    if (typeof window.deskpulse.onAiTimerFired === 'function') {
+      window.deskpulse.onAiTimerFired((payload) => {
+        if (!currentWidget || currentWidget.type !== 'ai-assistant') return;
+        appendWidgetTimerBubble(payload);
       });
     }
     window.deskpulse.onPanelOpen(() => {

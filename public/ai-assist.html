@@ -356,6 +356,11 @@
     :root[data-theme-mode="light"] .msg.bot {
       box-shadow: var(--april-specular), 0 4px 14px rgba(15, 23, 42, 0.06);
     }
+    .msg.bot.timer-alert {
+      border-color: color-mix(in srgb, #f59e0b 58%, var(--dp-border));
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), var(--april-card-bg));
+      box-shadow: var(--april-specular), 0 0 18px rgba(245, 158, 11, 0.22);
+    }
     .msg-meta { font-size: 10px; color: var(--dp-muted); margin-bottom: 4px; font-weight: 700; letter-spacing: 0.01em; }
     .msg-body code {
       font-family: Consolas, monospace; font-size: 11px; padding: 1px 5px; border-radius: 5px;
@@ -575,7 +580,61 @@
 
     const chatHistory = [];
     const MAX_HISTORY_TURNS = 14;
-    const HANGUP_PHRASE_RE = /^(?:(?:okay|ok|alles\s+klar|danke|bitte)[,\s]+)*(?:auflegen|leg\s+auf|call\s+beenden|anruf\s+beenden|gespräch\s+beenden|beenden|tschüss|tschüß|ciao|bye)[.!?]*$/i;
+    let voiceHangupEnabled = true;
+
+    const BACKEND_ACTIONS = new Set([
+      'set-timer', 'list-timers', 'cancel-timer', 'copy-to-clipboard',
+      'voicemeeter-set', 'audio-set-routing', 'set-app-volume', 'mute-app',
+      'set-accent-color', 'set-surface-style', 'set-win-style',
+      'toggle-visualizer', 'toggle-widget', 'restore-backup', 'create-backup',
+      'run-macro', 'press-hotkey', 'type-text', 'add-note', 'forget-memory',
+      'find-files', 'window-action', 'apply-theme', 'open-app'
+    ]);
+    const LOCAL_FALLBACK_ACTIONS = new Set(['window-action', 'apply-theme', 'open-app']);
+
+    function isSpokenHangup(rawText) {
+      if (!voiceHangupEnabled) return false;
+      const t = String(rawText || '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!t) return false;
+
+      const patterns = [
+        // "leg auf", "leg mal auf", "leg bitte auf", "leg jetzt mal kurz auf", etc.
+        /\bleg(?:\s+(?:mal|bitte|jetzt|kurz|einfach|doch|wieder|sofort|endlich|gleich|dann)){0,3}\s+auf\b/,
+        /\blegst\s+du(?:\s+(?:mal|bitte|jetzt|kurz))?\s+auf\b/,
+        // "auflegen", "bitte auflegen", "kannst du auflegen"
+        /\bauflegen\b/,
+        // "call beenden", "anruf beenden", "gespräch beenden", "beende den call/anruf/das gespräch"
+        /\b(?:call|live[\s-]*call|anruf|gespr(?:ä|ae)ch|telefonat|sprachchat|voice[\s-]*call|popup)\s+(?:bitte\s+|mal\s+|jetzt\s+)?(?:beend\w*|schlie(?:ß|ss)\w*|stopp\w*|abbrech\w*)/,
+        /\b(?:beende|beenden|stoppe|stoppen|schlie(?:ß|ss)e?|schlie(?:ß|ss)en)\s+(?:bitte\s+|mal\s+|jetzt\s+)?(?:den\s+|das\s+|die\s+|unser\w*\s+|dies\w*\s+)?(?:call|live[\s-]*call|anruf|gespr(?:ä|ae)ch|telefonat|sprachchat|voice[\s-]*call|popup)\b/,
+        // "hör auf zuzuhören", "hör bitte auf zuzuhören", "stop listening"
+        /\bh(?:ö|oe)r(?:\s+(?:bitte|mal|jetzt|einfach))?\s+auf\s+zuzuh(?:ö|oe)ren\b/,
+        /\b(?:nicht\s+mehr|aufh(?:ö|oe)ren\s+zu)\s+zuh(?:ö|oe)ren\b/,
+        /\bstop\s+listening\b/,
+        // "schließ dich", "schließe dich", "mach dich zu"
+        /\bschlie(?:ß|ss)e?\s+dich\b/,
+        /\bdich\s+(?:bitte\s+|mal\s+|jetzt\s+)?schlie(?:ß|ss)en\b/,
+        /\bmach\s+dich(?:\s+(?:bitte|mal|jetzt))?\s+zu\b/,
+        // English hang up / end call
+        /\bhang\s+up\b/,
+        /\bend\s+(?:the\s+|this\s+)?call\b/,
+        /\bclose\s+(?:yourself|the\s+popup|april)\b/,
+        // Farewell with "april" (either order, safe against non-ascii ß)
+        /\b(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\s+bye)?|goodbye|auf\s+wiedersehen|bis\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|mach'?s\s+gut|gute\s+nacht)(?:\s+.*)?\s+april\b/,
+        /\bapril\b.*\b(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\s+bye)?|goodbye|auf\s+wiedersehen|bis\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|mach'?s\s+gut|gute\s+nacht)(?:\s|$)/,
+        // Short direct "april aus/weg/beenden/..."
+        /^(?:hey\s+|hallo\s+|hi\s+)?april\s+(?:schlie(?:ß|ss)en|beenden|aus|weg|auflegen|tsch(?:ü|ue)(?:ss|ß)|ciao|bye)$/,
+        // Standalone short goodbye / hangup
+        /^(?:(?:okay|ok|alles\s+klar|danke|vielen\s+dank|gut|super|na\s+gut)\s+)*(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\s+bye)?|goodbye|bis\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|auf\s+wiedersehen|beenden|schlie(?:ß|ss)en|auflegen)$/,
+        // "ich kann gerade nicht" + "aufleg"/"beend"/"schließ"
+        /\bich\s+kann\s+(?:gerade|grad|jetzt|momentan)\s+nicht\b.*\b(?:aufleg\w*|beend\w*|schlie(?:ß|ss)\w*)/,
+        /\b(?:aufleg\w*|beend\w*)\b.*\bich\s+kann\s+(?:gerade|grad|jetzt|momentan)\s+nicht\b/
+      ];
+      return patterns.some((rx) => rx.test(t));
+    }
 
     let persistedMessages = [];
     let persistedMemories = [];
@@ -1219,6 +1278,7 @@
       modeSubtitle.textContent = liveCallActive ? 'Live-Call aktiv · Neural TTS' : 'Sag „Hey April“ zum Öffnen';
 
       currentTtsVoice = s.aiTtsVoice || 'auto';
+      voiceHangupEnabled = s.aiVoiceHangupEnabled !== false;
       const parsedRate = Number(s.aiTtsRate);
       currentTtsRate = Number.isFinite(parsedRate) ? Math.max(0.7, Math.min(1.5, parsedRate)) : 1.0;
       if (selAssistVoice && Array.from(selAssistVoice.options).some((o) => o.value === currentTtsVoice)) {
@@ -1251,12 +1311,18 @@
         container.appendChild(wrap);
       }
       wrap.innerHTML = pills.map((p) => {
-        const raw = String(p || '');
+        const raw = String(p || '').trim();
         const lower = raw.toLowerCase();
         const isUndo = lower.includes('undo') || lower.includes('rückgängig');
         const isVision = lower.includes('screen-vision') || lower.includes('vision');
+        const isHangup = lower.includes('aufgelegt') || lower.includes('call beendet');
+        const isTimer = lower.includes('timer') || raw.startsWith('⏰') || raw.startsWith('⏱');
         const cls = isUndo ? 'action-pill indigo' : isVision ? 'action-pill cyan' : 'action-pill';
-        const ico = isUndo ? '↩️' : isVision ? '👁' : '⚡';
+        const hasLeadingEmoji = /^[\p{Extended_Pictographic}\u2600-\u27BF]/u.test(raw);
+        if (hasLeadingEmoji) {
+          return `<span class="${cls}">${escapeHtml(raw)}</span>`;
+        }
+        const ico = isUndo ? '↩️' : isVision ? '👁' : isHangup ? '📵' : isTimer ? '⏰' : '⚡';
         return `<span class="${cls}">${ico} ${escapeHtml(raw)}</span>`;
       }).join('');
     }
@@ -1522,6 +1588,25 @@
       return false;
     }
 
+    async function runBackendAction(dp, action, normType) {
+      if (!dp || typeof dp.aiExecAction !== 'function') return null;
+      const res = await dp.aiExecAction(action);
+      if (!res || typeof res !== 'object') return null;
+      if (normType === 'forget-memory' || normType === 'add-memory') {
+        loadPersistedMemories();
+      }
+      if (res.ok === false) {
+        if (LOCAL_FALLBACK_ACTIONS.has(normType)) return null;
+        if (res.pill || res.error) return { pill: String(res.pill || res.error) };
+        return null;
+      }
+      const pill = String(res.pill || res.label || '').trim();
+      const extraText = String(res.extraText || res.extra_text || '').trim();
+      const hangup = Boolean(res.hangup || res.endCall || res.end_call);
+      if (!pill && !extraText && !hangup) return null;
+      return { pill, extraText, hangup };
+    }
+
     async function executeSingleAction(action) {
       if (!action || typeof action !== 'object' || !action.type) return null;
       const dp = window.deskpulse;
@@ -1529,6 +1614,14 @@
       const normType = String(action.type).trim().toLowerCase().replace(/_/g, '-');
       const val = action.value;
       try {
+        if (normType === 'end-call' || normType === 'hangup-call') {
+          return { pill: '📵 Aufgelegt', hangup: true };
+        }
+        if (BACKEND_ACTIONS.has(normType) && typeof dp.aiExecAction === 'function') {
+          const backendOutcome = await runBackendAction(dp, action, normType);
+          if (backendOutcome) return backendOutcome;
+          if (!LOCAL_FALLBACK_ACTIONS.has(normType)) return null;
+        }
         switch (normType) {
           case 'sort-desktop':
           case 'classify-desktop': {
@@ -1767,6 +1860,11 @@
             }
             break;
           }
+          default:
+            if (typeof dp.aiExecAction === 'function') {
+              return await runBackendAction(dp, action, normType);
+            }
+            break;
         }
       } catch {}
       return null;
@@ -1782,8 +1880,10 @@
       const pills = [];
       const extraLines = [];
       let sortedCount = 0;
+      let hangup = false;
       for (const act of list) {
         const outcome = await executeSingleAction(act);
+        if (outcome && outcome.hangup) hangup = true;
         if (outcome && outcome.pill) {
           pills.push(outcome.pill);
           if (/sortiert/i.test(outcome.pill)) sortedCount += 1;
@@ -1795,12 +1895,12 @@
       if (msgEl && pills.length) {
         renderActionPills(msgEl, pills);
       }
-      return extraLines.join('\n');
+      return { extraText: extraLines.join('\n'), hangup };
     }
 
     async function sendPrompt(rawText, forceVision = false) {
       const text = String(rawText !== undefined ? rawText : promptInput.value).trim();
-      if (!text || busy) return;
+      if (!text || busy) return { skipped: true };
       promptInput.value = '';
       busy = true;
       btnSend.disabled = true;
@@ -1814,9 +1914,11 @@
       let rawAnswer = 'Erledigt.';
       let savedMems = [];
       let succeeded = false;
+      let shouldHangup = false;
       try {
         const res = await window.deskpulse.aiAsk(text, {
           includeScreen: useVis,
+          inLiveCall: liveCallActive,
           history: historySnapshot,
           source: 'assist'
         });
@@ -1829,7 +1931,9 @@
         const bodyEl = thinking.querySelector('.msg-body');
         if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
         succeeded = true;
-        const extraInfo = await executeAiActions(res, thinking);
+        const actionRes = await executeAiActions(res, thinking);
+        shouldHangup = Boolean(actionRes && actionRes.hangup);
+        const extraInfo = (actionRes && actionRes.extraText) || '';
         if (extraInfo) {
           answer = `${answer}\n${extraInfo}`;
           if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
@@ -1872,11 +1976,16 @@
       }
 
       if (liveCallActive) {
-        setCallVisual('speaking', '🔊 April spricht…');
+        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht…');
         await speakAsync(answer);
+        if (shouldHangup) {
+          stopLiveCall();
+          return { hangup: true };
+        }
       } else if (ttsEnabled) {
         speakAsync(answer);
       }
+      return { ok: succeeded, hangup: shouldHangup };
     }
 
     async function handleGeminiAudioTurn(audioBase64, mimeType, useVis) {
@@ -1897,6 +2006,7 @@
       try {
         res = await window.deskpulse.aiAskAudio(audioBase64, mimeType, {
           includeScreen: useVis,
+          inLiveCall: liveCallActive,
           history: historySnapshot,
           source: 'assist'
         });
@@ -1943,14 +2053,19 @@
         chatLog.insertBefore(userEl, thinking);
       }
 
-      // Check for spoken hangup command during Live-Call
-      if (liveCallActive && transcript && HANGUP_PHRASE_RE.test(transcript)) {
+      // Check for natural spoken hangup command during Live-Call
+      const rawActions = Array.isArray(res.actions) ? res.actions : (res.action ? [res.action] : []);
+      const hasHangupAction = rawActions.some((a) => a && /^(end|hangup)[_-]call$/i.test(String(a.type || '').trim()));
+      if (liveCallActive && transcript && isSpokenHangup(transcript)) {
+        const byeText = (hasHangupAction && answer) ? answer : 'Alles klar, bis gleich!';
         thinking.querySelector('.msg-meta').textContent = '✨ April · Call beendet';
         const byeBody = thinking.querySelector('.msg-body');
-        if (byeBody) byeBody.textContent = 'Alles klar, bis gleich!';
+        if (byeBody) byeBody.textContent = byeText;
+        renderActionPills(thinking, ['📵 Aufgelegt']);
         chatLog.scrollTop = chatLog.scrollHeight;
+        setCallVisual('speaking', '📵 April verabschiedet sich…');
+        await speakAsync(byeText);
         stopLiveCall();
-        speakAsync('Alles klar, bis gleich!');
         return { hangup: true };
       }
 
@@ -1960,7 +2075,9 @@
       if (bodyEl) bodyEl.innerHTML = formatMarkdown(answer);
       chatLog.scrollTop = chatLog.scrollHeight;
 
-      const extraInfo = await executeAiActions(res, thinking);
+      const actionRes = await executeAiActions(res, thinking);
+      const shouldHangup = Boolean(actionRes && actionRes.hangup);
+      const extraInfo = (actionRes && actionRes.extraText) || '';
       const finalSpoken = extraInfo ? `${answer}\n${extraInfo}` : answer;
       if (extraInfo && bodyEl) bodyEl.innerHTML = formatMarkdown(finalSpoken);
 
@@ -1990,8 +2107,12 @@
       }
 
       if (liveCallActive) {
-        setCallVisual('speaking', '🔊 April spricht…');
+        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht…');
         await speakAsync(finalSpoken);
+        if (shouldHangup) {
+          stopLiveCall();
+          return { hangup: true };
+        }
         // Short acoustic cooldown so speaker echo tail doesn't immediately re-trigger VAD
         if (liveCallActive) {
           await new Promise((r) => setTimeout(r, 260));
@@ -1999,7 +2120,7 @@
       } else if (ttsEnabled) {
         speakAsync(finalSpoken);
       }
-      return { ok: true };
+      return { ok: true, hangup: shouldHangup };
     }
 
     async function runLiveCallLoop() {
@@ -2066,12 +2187,17 @@
 
           if (speechRes && speechRes.ok && speechRes.text && speechRes.text.trim()) {
             const spoken = speechRes.text.trim();
-            if (HANGUP_PHRASE_RE.test(spoken)) {
+            if (isSpokenHangup(spoken)) {
+              appendMsg('user', spoken, 'Du (🎙️)');
+              const byeEl = appendMsg('bot', 'Alles klar, bis gleich!', '✨ April · Call beendet');
+              renderActionPills(byeEl, ['📵 Aufgelegt']);
+              setCallVisual('speaking', '📵 April verabschiedet sich…');
+              await speakAsync('Alles klar, bis gleich!');
               stopLiveCall();
-              speakAsync('Alles klar, bis gleich!');
               break;
             }
-            await sendPrompt(spoken, visionEnabled);
+            const turnRes = await sendPrompt(spoken, visionEnabled);
+            if (turnRes && turnRes.hangup) break;
           } else {
             setCallVisual('listening', '🎙️ Warte auf deine Stimme…');
             await new Promise((r) => setTimeout(r, 400));
@@ -2265,6 +2391,24 @@
     if (typeof window.deskpulse.onAiMemoriesUpdated === 'function') {
       window.deskpulse.onAiMemoriesUpdated((payload) => {
         updateMemoryBadge(payload);
+      });
+    }
+    if (typeof window.deskpulse.onAiTimerFired === 'function') {
+      window.deskpulse.onAiTimerFired((payload) => {
+        const p = payload && typeof payload === 'object' ? payload : {};
+        const label = String(p.label || p.name || '').trim();
+        const msg = String(p.message || p.text || '').trim()
+          || (label ? `Dein Timer **„${label}“** ist abgelaufen!` : 'Dein Timer ist abgelaufen!');
+        const timeStr = formatHistoryTime(p.firedAt || p.ts || Date.now());
+        const meta = timeStr ? `⏰ Timer abgelaufen · ${timeStr}` : '⏰ Timer abgelaufen';
+        const el = appendMsg('bot', msg, meta);
+        if (el) {
+          el.classList.add('timer-alert');
+          renderActionPills(el, [label ? `⏰ ${label}` : '⏰ Timer']);
+        }
+        if (!liveCallActive && ttsEnabled) {
+          speakAsync(cleanSpeechPreview(msg));
+        }
       });
     }
     window.deskpulse.onPanelOpen(() => {

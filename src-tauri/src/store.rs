@@ -947,7 +947,10 @@ pub fn default_config_json() -> Value {
             "aiContextSuggestions": true,
             "aiScreenVisionDefault": true,
             "aiTtsVoice": "auto",
-            "aiTtsRate": 1.04
+            "aiTtsRate": 1.04,
+            "aiPersonality": "freundlich",
+            "aiWebSearchEnabled": true,
+            "aiVoiceHangupEnabled": true
         }),
     );
 
@@ -1973,6 +1976,48 @@ impl AppStore {
         defaults
     }
 
+    /// Appends a line to the `"notes"` widget's text field and saves atomically.
+    pub fn append_notes_widget_text(&self, line: &str) -> bool {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let updated = {
+            let mut guard = self.state.write();
+            let Some(widgets) = guard["widgets"].as_array_mut() else {
+                return false;
+            };
+            let Some(widget) = widgets.iter_mut().find(|w| {
+                w.get("type").and_then(Value::as_str) == Some("notes")
+                    || w.get("id").and_then(Value::as_str) == Some("widget-notes")
+            }) else {
+                return false;
+            };
+            if !widget.get("config").map(Value::is_object).unwrap_or(false) {
+                widget["config"] = json!({});
+            }
+            let existing = widget["config"]
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim_end()
+                .to_string();
+            let next = if existing.is_empty() {
+                trimmed.to_string()
+            } else {
+                format!("{existing}\n{trimmed}")
+            };
+            if let Some(cfg) = widget["config"].as_object_mut() {
+                cfg.insert("text".to_string(), Value::String(next));
+            }
+            true
+        };
+        if updated {
+            let _ = self.save();
+        }
+        updated
+    }
+
     // -------------------------------------------------------------------------
     // Dock CRUD
     // -------------------------------------------------------------------------
@@ -2867,6 +2912,31 @@ impl AppStore {
         };
         let _ = self.save_ai_memories();
         remaining
+    }
+
+    /// Removes all long-term memories matching `keyword` (case-insensitive substring) and returns count removed.
+    pub fn delete_ai_memory_matching(&self, keyword: &str) -> usize {
+        let needle = keyword.trim().to_lowercase();
+        if needle.is_empty() {
+            return 0;
+        }
+        let removed = {
+            let mut guard = self.ai_memories.write();
+            let before = guard.len();
+            guard.retain(|entry| {
+                let fact = entry
+                    .get("fact")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_lowercase();
+                !fact.contains(&needle)
+            });
+            before - guard.len()
+        };
+        if removed > 0 {
+            let _ = self.save_ai_memories();
+        }
+        removed
     }
 
     /// Explicitly clears all long-term memories and persists the empty array.

@@ -556,8 +556,66 @@
         idle: '✨',
       };
 
-      const CLOSE_PHRASE_RX = /^(?:tsch(?:ü|ue)ss|ciao|bye|auflegen|schlie(?:ß|ss)(?:en| dich)|beenden|popup schlie(?:ß|ss)en)(?:\s+april)?[.!?]*$/i;
-      const APRIL_CLOSE_RX = /^(?:hey\s+|hallo\s+)?april\s+(?:schlie(?:ß|ss)en|beenden|aus|weg|auflegen|tsch(?:ü|ue)ss|ciao)[.!?]*$/i;
+      let voiceHangupEnabled = true;
+
+      const BACKEND_ACTIONS = new Set([
+        'set-timer', 'list-timers', 'cancel-timer', 'copy-to-clipboard',
+        'voicemeeter-set', 'audio-set-routing', 'set-app-volume', 'mute-app',
+        'set-accent-color', 'set-surface-style', 'set-win-style',
+        'toggle-visualizer', 'toggle-widget', 'restore-backup', 'create-backup',
+        'run-macro', 'press-hotkey', 'type-text', 'add-note', 'forget-memory',
+        'find-files', 'window-action', 'apply-theme', 'open-app'
+      ]);
+      const LOCAL_FALLBACK_ACTIONS = new Set(['window-action', 'apply-theme', 'open-app']);
+
+      function isSpokenHangup(rawText) {
+        if (!voiceHangupEnabled) return false;
+        const t = String(rawText || '')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!t) return false;
+
+        const nameEsc = (typeof wakeWordName === 'string' && wakeWordName.trim()
+          ? wakeWordName.trim().toLowerCase()
+          : 'april').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const nameRx = nameEsc === 'april' ? 'april' : `(?:april|${nameEsc})`;
+
+        const patterns = [
+          // "leg auf", "leg mal auf", "leg bitte auf", "leg jetzt mal kurz auf", etc.
+          /\bleg(?:\s+(?:mal|bitte|jetzt|kurz|einfach|doch|wieder|sofort|endlich|gleich|dann)){0,3}\s+auf\b/,
+          /\blegst\s+du(?:\s+(?:mal|bitte|jetzt|kurz))?\s+auf\b/,
+          // "auflegen", "bitte auflegen", "kannst du auflegen"
+          /\bauflegen\b/,
+          // "call beenden", "anruf beenden", "gespräch beenden", "beende den call/anruf/das gespräch"
+          /\b(?:call|live[\s-]*call|anruf|gespr(?:ä|ae)ch|telefonat|sprachchat|voice[\s-]*call|popup)\s+(?:bitte\s+|mal\s+|jetzt\s+)?(?:beend\w*|schlie(?:ß|ss)\w*|stopp\w*|abbrech\w*)/,
+          /\b(?:beende|beenden|stoppe|stoppen|schlie(?:ß|ss)e?|schlie(?:ß|ss)en)\s+(?:bitte\s+|mal\s+|jetzt\s+)?(?:den\s+|das\s+|die\s+|unser\w*\s+|dies\w*\s+)?(?:call|live[\s-]*call|anruf|gespr(?:ä|ae)ch|telefonat|sprachchat|voice[\s-]*call|popup)\b/,
+          // "hör auf zuzuhören", "hör bitte auf zuzuhören", "stop listening"
+          /\bh(?:ö|oe)r(?:\s+(?:bitte|mal|jetzt|einfach))?\s+auf\s+zuzuh(?:ö|oe)ren\b/,
+          /\b(?:nicht\s+mehr|aufh(?:ö|oe)ren\s+zu)\s+zuh(?:ö|oe)ren\b/,
+          /\bstop\s+listening\b/,
+          // "schließ dich", "schließe dich", "mach dich zu"
+          /\bschlie(?:ß|ss)e?\s+dich\b/,
+          /\bdich\s+(?:bitte\s+|mal\s+|jetzt\s+)?schlie(?:ß|ss)en\b/,
+          /\bmach\s+dich(?:\s+(?:bitte|mal|jetzt))?\s+zu\b/,
+          // English hang up / end call
+          /\bhang\s+up\b/,
+          /\bend\s+(?:the\s+|this\s+)?call\b/,
+          new RegExp(`\\bclose\\s+(?:yourself|the\\s+popup|${nameRx})\\b`),
+          // Farewell with "april" (or custom wake word)
+          new RegExp(`\\b(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\\s+bye)?|goodbye|auf\\s+wiedersehen|bis\\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|mach'?s\\s+gut|gute\\s+nacht)(?:\\s+.*)?\\s+${nameRx}\\b`),
+          new RegExp(`\\b${nameRx}\\b.*\\b(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\\s+bye)?|goodbye|auf\\s+wiedersehen|bis\\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|mach'?s\\s+gut|gute\\s+nacht)(?:\\s|$)`),
+          // Short direct "april aus/weg/beenden/..."
+          new RegExp(`^(?:hey\\s+|hallo\\s+|hi\\s+)?${nameRx}\\s+(?:schlie(?:ß|ss)en|beenden|aus|weg|auflegen|tsch(?:ü|ue)(?:ss|ß)|ciao|bye)$`),
+          // Standalone short goodbye / hangup
+          /^(?:(?:okay|ok|alles\s+klar|danke|vielen\s+dank|gut|super|na\s+gut)\s+)*(?:tsch(?:ü|ue)(?:ss|ß)|ciao|bye(?:\s+bye)?|goodbye|bis\s+(?:sp(?:ä|ae)ter|gleich|bald|dann|morgen)|auf\s+wiedersehen|beenden|schlie(?:ß|ss)en|auflegen)$/,
+          // "ich kann gerade nicht" + "aufleg"/"beend"/"schließ"
+          /\bich\s+kann\s+(?:gerade|grad|jetzt|momentan)\s+nicht\b.*\b(?:aufleg\w*|beend\w*|schlie(?:ß|ss)\w*)/,
+          /\b(?:aufleg\w*|beend\w*)\b.*\bich\s+kann\s+(?:gerade|grad|jetzt|momentan)\s+nicht\b/
+        ];
+        return patterns.some((rx) => rx.test(t));
+      }
 
       // Standalone persistent voice loop state
       let popupVisible = false;
@@ -597,6 +655,7 @@
         if (s.aiWakeWord) {
           wakeWordName = String(s.aiWakeWord).trim().toLowerCase() || 'april';
         }
+        voiceHangupEnabled = s.aiVoiceHangupEnabled !== false;
         if (!state.themes) return;
         const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
         if (!theme) return;
@@ -835,13 +894,37 @@
         await dp.openPath(name);
       }
 
+      async function runBackendAction(dp, action, type) {
+        if (!dp || typeof dp.aiExecAction !== 'function') return null;
+        const res = await dp.aiExecAction(action);
+        if (!res || typeof res !== 'object') return null;
+        if (res.ok === false) {
+          if (LOCAL_FALLBACK_ACTIONS.has(type)) return null;
+          if (res.pill || res.error) return { pill: String(res.pill || res.error) };
+          return null;
+        }
+        const pill = String(res.pill || res.label || '').trim();
+        const extraText = String(res.extraText || res.extra_text || '').trim();
+        const hangup = Boolean(res.hangup || res.endCall || res.end_call);
+        if (!pill && !extraText && !hangup) return null;
+        return { pill, extraText, hangup };
+      }
+
       async function executeSingleAction(action) {
         if (!action || typeof action !== 'object' || !window.deskpulse) return null;
         const dp = window.deskpulse;
-        const type = String(action.type || action.kind || '').toLowerCase();
+        const type = String(action.type || action.kind || '').trim().toLowerCase().replace(/_/g, '-');
         const val = action.value !== undefined ? action.value : action.payload;
 
         try {
+          if (type === 'end-call' || type === 'hangup-call') {
+            return { pill: '📵 Aufgelegt', hangup: true };
+          }
+          if (BACKEND_ACTIONS.has(type) && typeof dp.aiExecAction === 'function') {
+            const backendOutcome = await runBackendAction(dp, action, type);
+            if (backendOutcome) return backendOutcome;
+            if (!LOCAL_FALLBACK_ACTIONS.has(type)) return null;
+          }
           switch (type) {
             case 'clean-desktop':
               if (dp.toggleFencesVisible) await dp.toggleFencesVisible();
@@ -1041,11 +1124,27 @@
               }
               break;
             }
+            default:
+              if (typeof dp.aiExecAction === 'function') {
+                return await runBackendAction(dp, action, type);
+              }
+              break;
           }
         } catch {}
         return null;
       }
 
+      async function sayGoodbyeAndHide(byeText) {
+        const msg = cleanDisplayText(byeText) || 'Alles klar, bis gleich!';
+        busy = true;
+        stopListening();
+        stopCurrentSpeech();
+        setMode('speaking', msg, '📵 Aufgelegt · Bis gleich!');
+        updateControlButtons();
+        await speakReply(msg);
+        if (!popupVisible) return;
+        invokeHide(false);
+      }
       function stopListening() {
         recRunning = false;
         if (recRestartTimer) { clearTimeout(recRestartTimer); recRestartTimer = null; }
@@ -1103,8 +1202,8 @@
             }
             if (finalText && finalText.length >= 2) {
               const cleaned = finalText.trim();
-              if (CLOSE_PHRASE_RX.test(cleaned) || APRIL_CLOSE_RX.test(cleaned)) {
-                invokeHide(false);
+              if (isSpokenHangup(cleaned)) {
+                sayGoodbyeAndHide('Alles klar, bis gleich!');
                 return;
               }
               // Strip leading wake word if repeated accidentally
@@ -1153,8 +1252,8 @@
         const text = String(rawText || '').trim();
         if (!text || busy || !popupVisible) return;
 
-        if (CLOSE_PHRASE_RX.test(text) || APRIL_CLOSE_RX.test(text)) {
-          invokeHide(false);
+        if (isSpokenHangup(text)) {
+          sayGoodbyeAndHide('Alles klar, bis gleich!');
           return;
         }
 
@@ -1172,9 +1271,11 @@
 
         let reply = 'Ich bin kurz nicht erreichbar gewesen.';
         let actionPills = [];
+        let shouldHangup = false;
         try {
           const res = await window.deskpulse.aiAsk(text, {
             includeScreen: visionEnabled,
+            inLiveCall: true,
             history: recentHistory.slice(-16),
           });
           reply = (res && res.answer) ? String(res.answer) : 'Erledigt.';
@@ -1183,6 +1284,7 @@
           else if (res && res.action) actions.push(res.action);
           for (const act of actions) {
             const out = await executeSingleAction(act);
+            if (out && out.hangup) shouldHangup = true;
             if (out && out.pill) actionPills.push(out.pill);
           }
           if (res && res.usedVision) actionPills.push('👁️ Vision');
@@ -1197,6 +1299,14 @@
         if (!popupVisible) return;
 
         const displayReply = cleanDisplayText(reply) || 'Erledigt.';
+        if (shouldHangup) {
+          setMode('speaking', displayReply, '📵 Aufgelegt · Bis gleich!');
+          updateControlButtons();
+          await speakReply(reply);
+          if (!popupVisible) return;
+          invokeHide(false);
+          return;
+        }
         const statusSub = actionPills.length
           ? `${actionPills.slice(0, 2).join(' · ')} · Sprich weiter oder ✕`
           : 'April spricht…';
@@ -1279,6 +1389,32 @@
         }
 
         updateControlButtons();
+
+        const announceText = typeof payload.announceText === 'string' ? payload.announceText.trim() : '';
+        if (announceText) {
+          const announceSub = (typeof payload.sub === 'string' && payload.sub.trim())
+            ? payload.sub.trim()
+            : '⏰ Erinnerung · 🎙️ zum Antworten oder ✕ zum Schließen';
+          const wantListenAfter = payload.autoListen === true;
+          stopListening();
+          stopCurrentSpeech();
+          const displayAnnounce = cleanDisplayText(announceText) || announceText;
+          setMode('speaking', displayAnnounce, announceSub);
+          updateControlButtons();
+          const announcePromise = speakReply(announceText);
+          const myAnnounceToken = speakToken;
+          announcePromise.then(() => {
+            if (!popupVisible || speaking || busy || speakToken !== myAnnounceToken) return;
+            if (wantListenAfter && !micMuted) {
+              setMode('listening', displayAnnounce, 'Ich höre weiter zu… · ✕ zum Schließen');
+              scheduleRestartListening(280);
+            } else {
+              setMode('done', displayAnnounce, announceSub);
+            }
+            updateControlButtons();
+          }).catch(() => {});
+          return;
+        }
 
         const cmd = typeof payload.command === 'string' ? payload.command.trim() : '';
         if (cmd) {

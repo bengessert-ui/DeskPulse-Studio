@@ -21,10 +21,10 @@ use uuid::Uuid;
 // Constants & Shared HTTP Client
 // ============================================================================
 
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3-flash-preview";
 pub const GEMINI_FALLBACK_MODELS: &[&str] = &[
-    "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
     "gemini-flash-lite-latest",
 ];
@@ -57,7 +57,7 @@ static HTTP_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
     reqwest::Client::builder()
         .use_rustls_tls()
         .pool_idle_timeout(Duration::from_secs(30))
-        .user_agent("DeskPulse-Studio/3.0")
+        .user_agent("DeskPulseStudio/3.3")
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 });
@@ -246,9 +246,31 @@ pub struct AiContext {
     pub history: Vec<ChatTurn>,
     #[serde(default)]
     pub memories: Vec<String>,
+    #[serde(default)]
+    pub running_apps: Vec<String>,
+    #[serde(default)]
+    pub active_media: Option<String>,
+    #[serde(default)]
+    pub gpu_info: Option<String>,
+    #[serde(default)]
+    pub audio_info: Option<String>,
+    #[serde(default)]
+    pub clipboard_preview: Option<String>,
+    #[serde(default)]
+    pub available_backups: Vec<String>,
+    #[serde(default)]
+    pub available_widgets: Vec<String>,
+    #[serde(default)]
+    pub active_timers: Vec<String>,
+    #[serde(default)]
+    pub personality: Option<String>,
+    #[serde(default)]
+    pub web_search_enabled: Option<bool>,
+    #[serde(default)]
+    pub in_live_call: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAction {
     #[serde(rename = "type")]
@@ -1291,6 +1313,390 @@ fn mk_action(action_type: &str, value: Option<Value>) -> AiAction {
     }
 }
 
+fn contains_phrase_word_boundary(haystack_lower: &str, phrase: &str) -> bool {
+    let mut start = 0;
+    while let Some(rel) = haystack_lower[start..].find(phrase) {
+        let abs = start + rel;
+        let end = abs + phrase.len();
+        let before_ok = abs == 0
+            || !haystack_lower[..abs]
+                .chars()
+                .next_back()
+                .map(|c| c.is_alphanumeric())
+                .unwrap_or(false);
+        let after_ok = end >= haystack_lower.len()
+            || !haystack_lower[end..]
+                .chars()
+                .next()
+                .map(|c| c.is_alphanumeric())
+                .unwrap_or(false);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = abs + phrase.chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+    }
+    false
+}
+
+/// Detects natural German and English hangup / end-call intents anywhere in a sentence.
+pub fn is_hangup_intent(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let trimmed = lower.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let words: Vec<&str> = trimmed
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() {
+        return false;
+    }
+
+    // 1. Direct hangup phrases anywhere in sentence
+    const DIRECT_PHRASES: &[&str] = &[
+        "auflegen",
+        "aufgelegt",
+        "legst du auf",
+        "legen wir auf",
+        "call beenden",
+        "beende den call",
+        "beende call",
+        "anruf beenden",
+        "beende den anruf",
+        "beende anruf",
+        "gespräch beenden",
+        "gespraech beenden",
+        "beende das gespräch",
+        "beende das gespraech",
+        "beende gespräch",
+        "telefonat beenden",
+        "hör auf zuzuhören",
+        "hoer auf zuzuhören",
+        "hör auf zuzuhoeren",
+        "hoer auf zuzuhoeren",
+        "hör auf zu hören",
+        "nicht mehr zuhören",
+        "nicht mehr zuhoeren",
+        "schließ dich",
+        "schliess dich",
+        "schließe dich",
+        "schliesse dich",
+        "popup schließen",
+        "popup schliessen",
+        "schließ das popup",
+        "schliess das popup",
+        "schließe das popup",
+        "schliesse das popup",
+        "mach dich aus",
+        "schalt dich aus",
+        "schalte dich aus",
+        "hang up",
+        "end call",
+        "end the call",
+        "stop listening",
+        "close popup",
+        "close the popup",
+        "tschüss april",
+        "tschuess april",
+        "tschüß april",
+        "tschau april",
+        "ciao april",
+        "bye april",
+        "goodbye april",
+        "good bye april",
+        "bis später april",
+        "bis spaeter april",
+        "bis bald april",
+        "bis dann april",
+        "machs gut april",
+        "mach's gut april",
+        "gute nacht april",
+    ];
+    if DIRECT_PHRASES
+        .iter()
+        .any(|p| contains_phrase_word_boundary(trimmed, p))
+    {
+        return true;
+    }
+
+    // 2. Flexible "leg [mal|bitte|doch|jetzt|kurz|...]{0,3} auf" (avoids "leg die datei auf den desktop")
+    const LEG_FILLERS: &[&str] = &[
+        "mal", "bitte", "doch", "jetzt", "kurz", "einfach", "endlich", "gleich", "schnell",
+        "wieder", "sofort", "direkt", "ruhig", "halt", "eigentlich", "nun", "eben", "schon",
+    ];
+    for i in 0..words.len() {
+        if matches!(words[i], "leg" | "lege") {
+            let mut j = i + 1;
+            let mut fillers = 0;
+            while j < words.len() && fillers < 3 && LEG_FILLERS.contains(&words[j]) {
+                j += 1;
+                fillers += 1;
+            }
+            if j < words.len() && words[j] == "auf" {
+                return true;
+            }
+        }
+    }
+
+    // 3. "mach aus" / "mache aus" ONLY when not referring to music/lights/gaming/wallpaper/visualizer/etc.
+    let has_mach_aus = contains_phrase_word_boundary(trimmed, "mach aus")
+        || contains_phrase_word_boundary(trimmed, "mache aus")
+        || contains_phrase_word_boundary(trimmed, "mach mal aus")
+        || contains_phrase_word_boundary(trimmed, "mach bitte aus");
+    if has_mach_aus {
+        const NON_CALL_TARGETS: &[&str] = &[
+            "musik", "music", "song", "lied", "ton", "sound", "audio", "licht", "light",
+            "lampe", "gaming", "spielmodus", "wallpaper", "hintergrund", "visualizer",
+            "widget", "kachel", "fence", "fernseher", "tv", "pc", "computer", "rechner",
+            "monitor", "bildschirm", "wlan", "wifi", "bluetooth", "mikro", "mikrofon", "mic",
+            "kamera", "cam", "benachrichtigung", "timer", "wecker", "spotify", "youtube",
+            "video", "stream", "radio", "lautsprecher", "bass", "effekt", "rgb", "led",
+        ];
+        if !NON_CALL_TARGETS.iter().any(|t| trimmed.contains(t)) {
+            return true;
+        }
+    }
+
+    // 4. Standalone farewells
+    matches!(
+        words.as_slice(),
+        ["tschüss"] | ["tschuess"] | ["tschüß"] | ["tschau"] | ["ciao"] | ["bye"]
+    )
+}
+
+fn ensure_hangup_action(user_text: &str, actions: &mut Vec<AiAction>) {
+    if is_hangup_intent(user_text)
+        && !actions
+            .iter()
+            .any(|a| matches!(a.action_type.as_str(), "end_call" | "hangup_call"))
+    {
+        actions.push(AiAction {
+            action_type: "end_call".into(),
+            value: None,
+            ..Default::default()
+        });
+    }
+}
+
+fn format_duration_de(seconds: u64) -> String {
+    let h = seconds / 3600;
+    let m = (seconds % 3600) / 60;
+    let s = seconds % 60;
+    let mut parts = Vec::new();
+    if h > 0 {
+        parts.push(format!("{} Std.", h));
+    }
+    if m > 0 {
+        parts.push(format!("{} Min.", m));
+    }
+    if s > 0 || parts.is_empty() {
+        parts.push(format!("{} Sek.", s));
+    }
+    parts.join(" ")
+}
+
+fn parse_timer_command(raw_trimmed: &str) -> Option<(u64, String)> {
+    let lower = raw_trimmed.to_lowercase();
+    let is_timer = lower.contains("timer")
+        || lower.contains("wecker")
+        || lower.contains("countdown")
+        || lower.contains("erinnere mich in ")
+        || lower.contains("erinner mich in ");
+    if !is_timer {
+        return None;
+    }
+
+    let tokens: Vec<&str> = raw_trimmed
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c: char| matches!(c, ',' | '.' | '!' | '?' | ':' | ';')))
+        .filter(|t| !t.is_empty())
+        .collect();
+
+    let mut total_secs: u64 = 0;
+    let mut used = vec![false; tokens.len()];
+    let mut i = 0;
+    while i < tokens.len() {
+        let tl = tokens[i].to_lowercase();
+        // Combined token like "5m", "30s", "1h", "10min", "45sek"
+        let digit_len = tl.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digit_len > 0 && digit_len < tl.len() {
+            if let Ok(num) = tl[..digit_len].parse::<u64>() {
+                let unit = &tl[digit_len..];
+                let mult = match unit {
+                    "s" | "sec" | "sek" | "sekunde" | "sekunden" => Some(1),
+                    "m" | "min" | "minute" | "minuten" => Some(60),
+                    "h" | "std" | "stunde" | "stunden" | "hr" | "hrs" => Some(3600),
+                    _ => None,
+                };
+                if let Some(factor) = mult {
+                    total_secs = total_secs.saturating_add(num.saturating_mul(factor));
+                    used[i] = true;
+                    i += 1;
+                    continue;
+                }
+            }
+        }
+        // Separate number + unit tokens like "5 minuten"
+        if let Ok(num) = tl.parse::<u64>() {
+            if i + 1 < tokens.len() {
+                let next_u = tokens[i + 1].to_lowercase();
+                let mult = match next_u.as_str() {
+                    "s" | "sec" | "sek" | "sekunde" | "sekunden" | "second" | "seconds" => Some(1),
+                    "m" | "min" | "minute" | "minuten" | "minutes" => Some(60),
+                    "h" | "std" | "stunde" | "stunden" | "hour" | "hours" => Some(3600),
+                    _ => None,
+                };
+                if let Some(factor) = mult {
+                    total_secs = total_secs.saturating_add(num.saturating_mul(factor));
+                    used[i] = true;
+                    used[i + 1] = true;
+                    i += 2;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+
+    if total_secs == 0 {
+        return None;
+    }
+
+    // Clamp to max 24h to stay sane
+    let total_secs = total_secs.clamp(1, 86_400);
+
+    const FILLER_WORDS: &[&str] = &[
+        "stell", "stelle", "setz", "setze", "starte", "mach", "mache", "leg", "einen", "ein",
+        "eine", "mir", "bitte", "mal", "timer", "wecker", "countdown", "erinnere", "erinner",
+        "mich", "auf", "in", "für", "fuer", "an", "um", "und", "mit", "namens", "label", "als",
+        "der", "die", "das", "den", "dem",
+    ];
+    let label_parts: Vec<&str> = tokens
+        .iter()
+        .enumerate()
+        .filter(|(idx, tok)| !used[*idx] && !FILLER_WORDS.contains(&tok.to_lowercase().as_str()))
+        .map(|(_, tok)| *tok)
+        .collect();
+    let label = if label_parts.is_empty() {
+        "Timer".to_string()
+    } else {
+        capitalize_first(&label_parts.join(" "))
+    };
+    Some((total_secs, label))
+}
+
+fn lookup_accent_color_hex(text_lower: &str) -> Option<(&'static str, &'static str)> {
+    const COLORS: &[(&str, &str, &str)] = &[
+        ("rot", "Rot", "#EF4444"),
+        ("red", "Rot", "#EF4444"),
+        ("blau", "Blau", "#3B82F6"),
+        ("blue", "Blau", "#3B82F6"),
+        ("grün", "Grün", "#10B981"),
+        ("gruen", "Grün", "#10B981"),
+        ("green", "Grün", "#10B981"),
+        ("lila", "Lila", "#8B5CF6"),
+        ("violett", "Violett", "#8B5CF6"),
+        ("purple", "Lila", "#8B5CF6"),
+        ("pink", "Pink", "#EC4899"),
+        ("rosa", "Rosa", "#EC4899"),
+        ("gold", "Gold", "#F59E0B"),
+        ("gelb", "Gold", "#F59E0B"),
+        ("yellow", "Gelb", "#F59E0B"),
+        ("cyan", "Cyan", "#06B6D4"),
+        ("orange", "Orange", "#F97316"),
+        ("türkis", "Türkis", "#14B8A6"),
+        ("tuerkis", "Türkis", "#14B8A6"),
+        ("teal", "Türkis", "#14B8A6"),
+        ("weiß", "Weiß", "#F8FAFC"),
+        ("weiss", "Weiß", "#F8FAFC"),
+        ("white", "Weiß", "#F8FAFC"),
+    ];
+    for &(kw, label, hex) in COLORS {
+        if contains_phrase_word_boundary(text_lower, kw) {
+            return Some((label, hex));
+        }
+    }
+    None
+}
+
+fn extract_hex_color(raw: &str) -> Option<String> {
+    for tok in raw.split_whitespace() {
+        let clean = tok.trim_matches(|c: char| !c.is_ascii_hexdigit() && c != '#');
+        if let Some(hex) = clean.strip_prefix('#') {
+            if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Some(format!("#{}", hex.to_uppercase()));
+            }
+        }
+    }
+    None
+}
+
+fn match_theme_id(lower: &str) -> Option<&'static str> {
+    if lower.contains("aurora") || lower.contains("borealis") || lower.contains("nordlicht") {
+        Some("aurora-borealis")
+    } else if lower.contains("tokyo") || lower.contains("sakura") || lower.contains("kirschblüte") || lower.contains("kirschbluete") {
+        Some("tokyo-sakura")
+    } else if lower.contains("crimson") || lower.contains("rog") {
+        Some("crimson-rog")
+    } else if lower.contains("gold-obsidian") || lower.contains("gold obsidian") || lower.contains("luxus") {
+        Some("gold-obsidian")
+    } else if lower.contains("catppuccin") || lower.contains("mocha") {
+        Some("catppuccin-mocha")
+    } else if lower.contains("ocean") || lower.contains("abyss") || lower.contains("ozean") {
+        Some("ocean-abyss")
+    } else if lower.contains("forest") || lower.contains("moss") || lower.contains("wald") {
+        Some("forest-moss")
+    } else if lower.contains("sunset") || lower.contains("vapor") || lower.contains("sonnenuntergang") {
+        Some("sunset-vapor")
+    } else if lower.contains("frost") || lower.contains("pearl") || lower.contains("perle") || lower.contains("eis") {
+        Some("frost-pearl")
+    } else if lower.contains("latte") || lower.contains("cream") || lower.contains("creme") || lower.contains("kaffee") {
+        Some("latte-cream")
+    } else if lower.contains("nordic") || lower.contains("light mode") || lower.contains("helles design") || lower.contains("helles theme") {
+        Some("nordic-light")
+    } else if lower.contains("obsidian") || lower.contains("oled") {
+        Some("obsidian-oled")
+    } else if lower.contains("cyberpunk") {
+        Some("cyberpunk-neon")
+    } else if lower.contains("midnight") || (lower.contains("neon") && !lower.contains("cyberpunk")) {
+        Some("midnight-neon")
+    } else if lower.contains("emerald") || lower.contains("carbon") {
+        Some("emerald-carbon")
+    } else if lower.contains("studio warm") || lower.contains("studio-warm") || lower.contains("warm") || lower.contains("amber") {
+        Some("studio-warm")
+    } else if lower.contains("minimal") || lower.contains("clean") {
+        Some("minimal-clean")
+    } else if lower.contains("glass") || lower.contains("frosted") || lower.contains("dark mode") || lower.contains("dunkles design") || lower.contains("dunkles theme") {
+        Some("glass-dark")
+    } else {
+        None
+    }
+}
+
+fn clean_app_name_for_action(raw: &str) -> String {
+    let mut s = raw
+        .trim()
+        .trim_end_matches(['?', '!', '.', ','])
+        .trim()
+        .to_string();
+    for prefix in ["die ", "den ", "das ", "bitte ", "mal "] {
+        if s.to_lowercase().starts_with(prefix) {
+            s = s[prefix.len()..].trim().to_string();
+        }
+    }
+    for suffix in [" bitte", " mal", " nach", " auf"] {
+        if s.to_lowercase().ends_with(suffix) {
+            let nl = s.len().saturating_sub(suffix.len());
+            if s.is_char_boundary(nl) {
+                s = s[..nl].trim().to_string();
+            }
+        }
+    }
+    s
+}
+
 fn extract_after_any(raw: &str, patterns: &[&str]) -> Option<String> {
     let lower = raw.to_lowercase();
     for pat in patterns {
@@ -1338,6 +1744,325 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
     let raw_trimmed = prompt.trim();
     let lower = raw_trimmed.to_lowercase();
     let lower = lower.trim();
+
+    // 0. Timers (list / cancel / set)
+    if (lower.contains("welche timer")
+        || lower.contains("meine timer")
+        || lower.contains("timer anzeigen")
+        || lower.contains("timer liste")
+        || lower.contains("laufende timer")
+        || lower.contains("aktuelle timer")
+        || lower.contains("list timers"))
+        && !lower.contains("stell")
+    {
+        let answer = if context.active_timers.is_empty() {
+            "Aktuell laufen keine Timer.".to_string()
+        } else {
+            format!("Aktive Timer: {}", context.active_timers.join(" · "))
+        };
+        return Some((answer, Some(mk_action("list_timers", None))));
+    }
+
+    if (lower.contains("timer") || lower.contains("wecker"))
+        && (lower.contains("abbrechen")
+            || lower.contains("abbruch")
+            || lower.contains("stopp")
+            || lower.contains("lösch")
+            || lower.contains("loesch")
+            || lower.contains("beend")
+            || lower.contains("cancel")
+            || lower.contains("clear"))
+    {
+        return Some((
+            "Alles klar, ich breche den Timer ab.".into(),
+            Some(mk_action("cancel_timer", None)),
+        ));
+    }
+
+    if let Some((seconds, label)) = parse_timer_command(raw_trimmed) {
+        let dur_label = format_duration_de(seconds);
+        let msg = if label == "Timer" {
+            format!("Timer auf **{}** gestellt! ⏱️", dur_label)
+        } else {
+            format!("Timer **„{}“** auf **{}** gestellt! ⏱️", label, dur_label)
+        };
+        return Some((
+            msg,
+            Some(mk_action(
+                "set_timer",
+                Some(json!({ "seconds": seconds, "label": label })),
+            )),
+        ));
+    }
+
+    // 0b. Macros (clip save, discord mute, monitor off)
+    if lower.contains("clip speichern")
+        || lower.contains("save clip")
+        || lower.contains("instant replay")
+        || lower.contains("clip aufnehmen")
+    {
+        return Some((
+            "Speichere den letzten Clip! 🎬".into(),
+            Some(mk_action("run_macro", Some(json!("clip-save")))),
+        ));
+    }
+    if lower.contains("discord muten")
+        || lower.contains("discord mute")
+        || lower.contains("discord stumm")
+    {
+        return Some((
+            "Discord-Mute umgeschaltet! 🎙️".into(),
+            Some(mk_action("run_macro", Some(json!("discord-mute")))),
+        ));
+    }
+    if lower.contains("monitor aus")
+        || lower.contains("bildschirm aus")
+        || lower.contains("bildschirme aus")
+        || lower.contains("display off")
+        || lower.contains("monitor off")
+    {
+        return Some((
+            "Ich schalte den Monitor aus. 🌑".into(),
+            Some(mk_action("run_macro", Some(json!("monitor-off")))),
+        ));
+    }
+
+    // 0c. Notes (add_note)
+    if let Some(note_text) = extract_after_any(
+        raw_trimmed,
+        &[
+            "notier dir: ",
+            "notier dir, ",
+            "notier dir ",
+            "notiere dir: ",
+            "notiere dir, ",
+            "notiere dir ",
+            "schreib auf: ",
+            "schreib auf, ",
+            "schreib auf ",
+            "schreibe auf ",
+            "neue notiz: ",
+            "neue notiz ",
+            "notiz anlegen: ",
+            "notiz anlegen ",
+            "füge notiz hinzu: ",
+            "fuege notiz hinzu: ",
+            "add note: ",
+            "add note ",
+        ],
+    ) {
+        if note_text.chars().count() >= 2 {
+            return Some((
+                format!("Notiz gespeichert: **„{}“** 📝", note_text),
+                Some(mk_action("add_note", Some(json!(note_text)))),
+            ));
+        }
+    }
+
+    // 0d. File search (find_files)
+    if let Some(query) = extract_after_any(
+        raw_trimmed,
+        &[
+            "finde die datei ",
+            "finde datei ",
+            "such die datei ",
+            "suche die datei ",
+            "such datei ",
+            "suche datei ",
+            "wo ist die datei ",
+            "wo liegt die datei ",
+            "find file ",
+            "search file ",
+        ],
+    ) {
+        if query.len() >= 2 {
+            return Some((
+                format!("Ich suche nach der Datei **{}**… 🔍", query),
+                Some(mk_action("find_files", Some(json!(query)))),
+            ));
+        }
+    }
+
+    // 0e. Forget memory
+    if !lower.contains("vergiss nicht") && !lower.contains("vergiss bitte nicht") && !lower.contains("vergiss niemals") {
+        if let Some(kw) = extract_after_any(
+            raw_trimmed,
+            &["vergiss bitte ", "vergiss ", "lösch aus dem gedächtnis ", "forget "],
+        ) {
+            if kw.len() >= 2 {
+                return Some((
+                    format!("Ich entferne **„{}“** aus meinem Gedächtnis.", kw),
+                    Some(mk_action("forget_memory", Some(json!(kw)))),
+                ));
+            }
+        }
+    }
+
+    // 0f. Clipboard copy
+    if let Some(copy_text) = extract_after_any(
+        raw_trimmed,
+        &[
+            "kopiere in die zwischenablage: ",
+            "kopier in die zwischenablage: ",
+            "kopiere ",
+            "kopier ",
+            "copy to clipboard ",
+        ],
+    ) {
+        let mut cleaned = copy_text;
+        for suf in [" in die zwischenablage", " in zwischenablage", " to clipboard"] {
+            if cleaned.to_lowercase().ends_with(suf) {
+                let nl = cleaned.len().saturating_sub(suf.len());
+                if cleaned.is_char_boundary(nl) {
+                    cleaned = cleaned[..nl].trim().to_string();
+                }
+            }
+        }
+        if !cleaned.is_empty() && (lower.contains("zwischenablage") || lower.contains("clipboard")) {
+            return Some((
+                format!("In die Zwischenablage kopiert: **{}** 📋", cleaned),
+                Some(mk_action("copy_to_clipboard", Some(json!(cleaned)))),
+            ));
+        }
+    }
+
+    // 0g. Voicemeeter quick controls
+    if lower.contains("voicemeeter") || lower.contains("bus 0") || lower.contains("strip 0") {
+        let kind = if lower.contains("strip") { "strip" } else { "bus" };
+        let index = extract_after_any(lower, &["strip ", "bus "])
+            .and_then(|s| s.split_whitespace().next().and_then(|t| t.parse::<i32>().ok()))
+            .filter(|n| (0..=7).contains(n))
+            .unwrap_or(0);
+        if lower.contains("a1") {
+            let val = !(lower.contains(" aus") || lower.contains(" off") || lower.contains("deaktiv"));
+            return Some((
+                format!("Voicemeeter {} {} A1 {}.", kind, index, if val { "AN" } else { "AUS" }),
+                Some(mk_action(
+                    "voicemeeter_set",
+                    Some(json!({ "kind": kind, "index": index, "param": "A1", "value": val })),
+                )),
+            ));
+        }
+        if lower.contains("b1") {
+            let val = !(lower.contains(" aus") || lower.contains(" off") || lower.contains("deaktiv"));
+            return Some((
+                format!("Voicemeeter {} {} B1 {}.", kind, index, if val { "AN" } else { "AUS" }),
+                Some(mk_action(
+                    "voicemeeter_set",
+                    Some(json!({ "kind": kind, "index": index, "param": "B1", "value": val })),
+                )),
+            ));
+        }
+        if lower.contains("mute") || lower.contains("stumm") {
+            let val = !lower.contains("entstumm") && !lower.contains("unmute");
+            return Some((
+                format!("Voicemeeter {} {} {}.", kind, index, if val { "gemutet" } else { "entstummt" }),
+                Some(mk_action(
+                    "voicemeeter_set",
+                    Some(json!({ "kind": kind, "index": index, "param": "Mute", "value": val })),
+                )),
+            ));
+        }
+        if let Some(pct) = extract_number_in_range(lower, 0, 100) {
+            if lower.contains('%') || lower.contains("lautstärke") || lower.contains("prozent") {
+                return Some((
+                    format!("Voicemeeter {} {} auf **{}%** gesetzt.", kind, index, pct),
+                    Some(mk_action(
+                        "voicemeeter_set",
+                        Some(json!({ "kind": kind, "index": index, "param": "volumePct", "value": pct })),
+                    )),
+                ));
+            }
+        }
+    }
+
+    // 0h. Per-app volume & mute (e.g. "spotify auf 40%", "mute spotify", "unmute chrome")
+    if let Some(app_raw) = extract_after_any(raw_trimmed, &["unmute ", "entstumme ", "entstumm "]) {
+        let app = clean_app_name_for_action(&app_raw);
+        if app.len() >= 2 && app.len() <= 32 {
+            return Some((
+                format!("Ich entstumme **{}**. 🔊", app),
+                Some(mk_action("mute_app", Some(json!({ "app": app, "muted": false })))),
+            ));
+        }
+    }
+    if let Some(app_raw) = extract_after_any(raw_trimmed, &["mute "]) {
+        let app = clean_app_name_for_action(&app_raw);
+        if app.len() >= 2 && app.len() <= 32 && !app.eq_ignore_ascii_case("discord") {
+            return Some((
+                format!("Ich schalte **{}** stumm. 🔇", app),
+                Some(mk_action("mute_app", Some(json!({ "app": app, "muted": true })))),
+            ));
+        }
+    }
+    for known_app in ["spotify", "discord", "chrome", "opera", "firefox", "edge", "brave", "steam", "vlc", "obs", "youtube", "teams"] {
+        if lower.contains(known_app) && !lower.contains("lautstärke") {
+            if (lower.contains("muten") || lower.contains("stummschalt") || lower.contains("stumm"))
+                && !lower.contains("entstumm")
+                && !lower.contains("unmute")
+                && known_app != "discord"
+            {
+                return Some((
+                    format!("Ich schalte **{}** stumm. 🔇", capitalize_first(known_app)),
+                    Some(mk_action("mute_app", Some(json!({ "app": known_app, "muted": true })))),
+                ));
+            }
+            if lower.contains("entstumm") || lower.contains("unmute") {
+                return Some((
+                    format!("Ich entstumme **{}**. 🔊", capitalize_first(known_app)),
+                    Some(mk_action("mute_app", Some(json!({ "app": known_app, "muted": false })))),
+                ));
+            }
+        }
+        if lower.contains(known_app)
+            && (lower.contains(" auf ") || lower.contains(" lautstärke"))
+            && !lower.contains("suche ")
+            && !lower.contains("such ")
+            && !lower.contains("spiel ")
+        {
+            if let Some(pct) = extract_number_in_range(lower, 0, 100) {
+                return Some((
+                    format!("Lautstärke von **{}** auf **{}%** gesetzt.", capitalize_first(known_app), pct),
+                    Some(mk_action("set_app_volume", Some(json!({ "app": known_app, "volume": pct })))),
+                ));
+            }
+        }
+    }
+
+    // 0i. Visualizer & Backups
+    if lower.contains("visualizer") {
+        let on = if lower.contains(" aus") || lower.contains("deaktiv") || lower.contains(" off") {
+            false
+        } else {
+            true
+        };
+        return Some((
+            format!("Audio-Visualizer **{}**.", if on { "aktiviert" } else { "deaktiviert" }),
+            Some(mk_action("toggle_visualizer", Some(json!(on)))),
+        ));
+    }
+    if lower.contains("backup") && (lower.contains("erstell") || lower.contains("anleg") || lower.contains("sicher") || lower.contains("create")) {
+        let name = extract_after_any(raw_trimmed, &["backup namens ", "backup erstellen ", "backup "])
+            .filter(|s| s.len() >= 2 && s.len() <= 40 && !matches!(s.to_lowercase().as_str(), "erstellen" | "anlegen"))
+            .unwrap_or_else(|| format!("April-Backup {}", Local::now().format("%d.%m %H:%M")));
+        return Some((
+            format!("Erstelle Backup **„{}“**! 💾", name),
+            Some(mk_action("create_backup", Some(json!(name)))),
+        ));
+    }
+    if lower.contains("backup") && (lower.contains("wiederherstell") || lower.contains("restore") || lower.contains("lad")) {
+        let target = extract_after_any(raw_trimmed, &["wiederherstellen ", "restore "])
+            .or_else(|| context.available_backups.first().cloned())
+            .unwrap_or_default();
+        return Some((
+            if target.is_empty() {
+                "Ich stelle das neueste Backup wieder her.".into()
+            } else {
+                format!("Stelle Backup **„{}“** wieder her!", target)
+            },
+            Some(mk_action("restore_backup", Some(json!(target)))),
+        ));
+    }
 
     // 1. Web / YouTube / Spotify / Wikipedia / Amazon Search
     if let Some(q) = extract_after_any(
@@ -1468,10 +2193,36 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         || lower.contains("now playing")
         || lower.contains("aktuelle musik")
     {
-        return Some((
-            "Ich prüfe kurz, was gerade auf deinem PC läuft…".into(),
-            Some(mk_action("media_info", None)),
-        ));
+        let answer = if let Some(media) = context.active_media.as_deref().filter(|s| !s.trim().is_empty()) {
+            format!("Gerade läuft: **{}** 🎵", media)
+        } else {
+            "Ich prüfe kurz, was gerade auf deinem PC läuft…".into()
+        };
+        return Some((answer, Some(mk_action("media_info", None))));
+    }
+
+    // 3b. Running apps live context query
+    if lower.contains("welche apps laufen")
+        || lower.contains("welche programme laufen")
+        || lower.contains("was ist offen")
+        || lower.contains("offene apps")
+        || lower.contains("offene programme")
+        || lower.contains("laufende apps")
+        || lower.contains("laufende programme")
+    {
+        let answer = if context.running_apps.is_empty() {
+            "Aktuell habe ich keine Liste der offenen Apps im Kontext.".into()
+        } else {
+            let list = context
+                .running_apps
+                .iter()
+                .take(15)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Gerade offen (**{}**): {}", context.running_apps.len(), list)
+        };
+        return Some((answer, None));
     }
 
     if lower.contains("nächstes lied")
@@ -1509,7 +2260,11 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
             || lower.contains("abspiel")
             || lower.contains("anhalten")
             || lower.contains("fortsetz")
-            || lower.contains("pausier"))
+            || lower.contains("pausier")
+            || lower.contains("ausschalt")
+            || lower.contains("anschalt")
+            || contains_phrase_word_boundary(&lower, "aus")
+            || contains_phrase_word_boundary(&lower, "an"))
         || matches!(lower.trim_end_matches(['!', '.']), "pause" | "play" | "play pause" | "musik pause" | "musik an" | "musik aus")
     {
         return Some((
@@ -1635,7 +2390,84 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         ));
     }
 
-    // 8. Window Actions (focus / minimize / close app)
+    // 8. Window Actions (focus / minimize / maximize / snap_left / snap_right / snap_center / close app)
+    if let Some(app_raw) = extract_after_any(raw_trimmed, &["maximiere ", "maximier ", "maximize "]) {
+        let app = clean_app_name_for_action(&app_raw);
+        if app.len() >= 2 && app.len() <= 40 {
+            return Some((
+                format!("Ich maximiere **{}**.", app),
+                Some(mk_action("window_action", Some(json!({ "op": "maximize", "app": app })))),
+            ));
+        }
+    }
+    if let Some(app_raw) = extract_after_any(raw_trimmed, &["zentriere ", "zentrier ", "center "]) {
+        let app = clean_app_name_for_action(&app_raw);
+        if app.len() >= 2 && app.len() <= 40 {
+            return Some((
+                format!("Ich zentriere **{}**.", app),
+                Some(mk_action("window_action", Some(json!({ "op": "snap_center", "app": app })))),
+            ));
+        }
+    }
+    if (lower.contains(" links") || lower.ends_with("links"))
+        && !lower.contains("hyperlink")
+        && (lower.starts_with("mach ")
+            || lower.starts_with("snap ")
+            || lower.starts_with("pack ")
+            || lower.starts_with("schieb ")
+            || lower.starts_with("fenster ")
+            || lower.contains(" nach links")
+            || lower.contains(" links hin"))
+    {
+        let cleaned = lower
+            .trim_start_matches("mach ")
+            .trim_start_matches("snap ")
+            .trim_start_matches("pack ")
+            .trim_start_matches("schieb ")
+            .trim_start_matches("schiebe ")
+            .replace("nach links", "")
+            .replace("links hin", "")
+            .replace("links", "");
+        let app = clean_app_name_for_action(&cleaned);
+        let app = if app.is_empty() || app == "fenster" { "active".to_string() } else { app };
+        return Some((
+            if app == "active" {
+                "Ich snappe das aktive Fenster nach **links**.".into()
+            } else {
+                format!("Ich snappe **{}** nach **links**.", capitalize_first(&app))
+            },
+            Some(mk_action("window_action", Some(json!({ "op": "snap_left", "app": app })))),
+        ));
+    }
+    if (lower.contains(" rechts") || lower.ends_with("rechts"))
+        && (lower.starts_with("mach ")
+            || lower.starts_with("snap ")
+            || lower.starts_with("pack ")
+            || lower.starts_with("schieb ")
+            || lower.starts_with("fenster ")
+            || lower.contains(" nach rechts")
+            || lower.contains(" rechts hin"))
+    {
+        let cleaned = lower
+            .trim_start_matches("mach ")
+            .trim_start_matches("snap ")
+            .trim_start_matches("pack ")
+            .trim_start_matches("schieb ")
+            .trim_start_matches("schiebe ")
+            .replace("nach rechts", "")
+            .replace("rechts hin", "")
+            .replace("rechts", "");
+        let app = clean_app_name_for_action(&cleaned);
+        let app = if app.is_empty() || app == "fenster" { "active".to_string() } else { app };
+        return Some((
+            if app == "active" {
+                "Ich snappe das aktive Fenster nach **rechts**.".into()
+            } else {
+                format!("Ich snappe **{}** nach **rechts**.", capitalize_first(&app))
+            },
+            Some(mk_action("window_action", Some(json!({ "op": "snap_right", "app": app })))),
+        ));
+    }
     if let Some(app) = extract_after_any(raw_trimmed, &["schließe ", "schliesse ", "beende ", "close "]) {
         if app.len() >= 2 && app.len() <= 40 {
             return Some((
@@ -1701,7 +2533,22 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         ));
     }
 
-    // 10. Themes
+    // 10. Accent Color & All 18 Themes
+    if lower.contains("akzent") || lower.contains("accent") || lower.contains("farbe auf ") {
+        if let Some(hex) = extract_hex_color(raw_trimmed) {
+            return Some((
+                format!("Akzentfarbe auf **{}** gesetzt! 🎨", hex),
+                Some(mk_action("set_accent_color", Some(json!(hex)))),
+            ));
+        }
+        if let Some((cname, hex)) = lookup_accent_color_hex(lower) {
+            return Some((
+                format!("Akzentfarbe auf **{}** ({}) gesetzt! 🎨", cname, hex),
+                Some(mk_action("set_accent_color", Some(json!(hex)))),
+            ));
+        }
+    }
+
     if lower.contains("theme")
         || lower.contains("design")
         || lower.contains("nordic")
@@ -1709,29 +2556,26 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         || lower.contains("cyberpunk")
         || lower.contains("midnight")
         || lower.contains("emerald")
+        || lower.contains("aurora")
+        || lower.contains("tokyo")
+        || lower.contains("sakura")
+        || lower.contains("crimson")
+        || lower.contains("catppuccin")
+        || lower.contains("mocha")
+        || lower.contains("ocean")
+        || lower.contains("abyss")
+        || lower.contains("forest")
+        || lower.contains("moss")
+        || lower.contains("sunset")
+        || lower.contains("vapor")
+        || lower.contains("frost")
+        || lower.contains("pearl")
+        || lower.contains("latte")
+        || lower.contains("cream")
         || lower.contains("dark mode")
         || lower.contains("light mode")
     {
-        let theme_id = if lower.contains("nordic") || lower.contains("light mode") || lower.contains("hell") {
-            Some("nordic-light")
-        } else if lower.contains("obsidian") || lower.contains("oled") {
-            Some("obsidian-oled")
-        } else if lower.contains("cyberpunk") || lower.contains("pink") {
-            Some("cyberpunk-neon")
-        } else if lower.contains("midnight") || lower.contains("neon") || lower.contains("violett") || lower.contains("lila") {
-            Some("midnight-neon")
-        } else if lower.contains("emerald") || lower.contains("grün") || lower.contains("carbon") {
-            Some("emerald-carbon")
-        } else if lower.contains("warm") || lower.contains("amber") || lower.contains("orange") {
-            Some("studio-warm")
-        } else if lower.contains("minimal") || lower.contains("clean") {
-            Some("minimal-clean")
-        } else if lower.contains("glass") || lower.contains("frosted") || lower.contains("dark mode") || lower.contains("dunkel") {
-            Some("glass-dark")
-        } else {
-            None
-        };
-        if let Some(tid) = theme_id {
+        if let Some(tid) = match_theme_id(lower) {
             return Some((
                 format!("Wechsle zum Theme **{}**! ✨", tid),
                 Some(AiAction {
@@ -1901,7 +2745,7 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         }
     }
 
-    // 12. System Status (CPU, GPU, RAM, Fences)
+    // 12. System Status (CPU, GPU, RAM, Audio, Media, Running Apps, Fences)
     if lower.contains("status")
         || lower.contains("übersicht")
         || lower.contains("wie viele kacheln")
@@ -1909,7 +2753,11 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
         || lower.contains("mein desktop")
         || lower.contains("cpu")
         || lower.contains("gpu")
+        || lower.contains("grafikkarte")
         || lower.contains("ram")
+        || lower.contains("audio-gerät")
+        || lower.contains("audiogerät")
+        || lower.contains("ausgabegerät")
         || lower.contains("auslastung")
         || lower.contains("wie läuft mein pc")
         || lower.contains("pc-status")
@@ -1919,6 +2767,21 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
             if let (Some(cpu), Some(mem)) = (st.cpu_percent, st.mem_percent) {
                 parts.push(format!("CPU: **{}%** · RAM: **{}%**", cpu.round(), mem.round()));
             }
+        }
+        if let Some(gpu) = context.gpu_info.as_deref().filter(|s| !s.trim().is_empty()) {
+            parts.push(format!("GPU: **{}**", gpu));
+        }
+        if let Some(aud) = context.audio_info.as_deref().filter(|s| !s.trim().is_empty()) {
+            parts.push(format!("Audio: **{}**", aud));
+        }
+        if let Some(med) = context.active_media.as_deref().filter(|s| !s.trim().is_empty()) {
+            parts.push(format!("Medien: **{}**", med));
+        }
+        if !context.running_apps.is_empty() {
+            parts.push(format!("Offene Apps: **{}**", context.running_apps.len()));
+        }
+        if !context.active_timers.is_empty() {
+            parts.push(format!("Timer: **{}**", context.active_timers.len()));
         }
         if let Some(t) = &context.theme_id {
             parts.push(format!("Theme: **{}**", t));
@@ -2149,6 +3012,15 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         }
     };
 
+    // 3-Layer Hangup check BEFORE greetings/smalltalk so "danke, leg auf" always ends the call
+    if is_hangup_intent(trimmed) {
+        return mk_local(
+            "Alles klar, ich lege auf – bis später! 👋".into(),
+            Some(mk_action("end_call", None)),
+            Vec::new(),
+        );
+    }
+
     // April personality: Greetings, Identity, Smalltalk
     if trimmed.is_empty()
         || matches!(
@@ -2326,6 +3198,430 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
 }
 
 // ============================================================================
+// 5b. FREE Native Rust Live Web-Intelligence (Open-Meteo, de.Wikipedia, DDG)
+// ============================================================================
+
+fn wmo_weather_code_de(code: i64) -> &'static str {
+    match code {
+        0 => "Klar / Sonnig",
+        1 => "Überwiegend klar",
+        2 => "Teilweise bewölkt",
+        3 => "Bedeckt",
+        45 | 48 => "Nebel",
+        51 | 53 | 55 => "Nieselregen",
+        56 | 57 => "Gefrierender Nieselregen",
+        61 => "Leichter Regen",
+        63 => "Mäßiger Regen",
+        65 => "Starker Regen",
+        66 | 67 => "Gefrierender Regen",
+        71 => "Leichter Schneefall",
+        73 => "Mäßiger Schneefall",
+        75 | 77 => "Starker Schneefall",
+        80..=82 => "Regenschauer",
+        85 | 86 => "Schneeschauer",
+        95 => "Gewitter",
+        96 | 99 => "Gewitter mit Hagel",
+        _ => "Wechselhaft",
+    }
+}
+
+fn is_weather_query(lower: &str) -> bool {
+    [
+        "wetter",
+        "wetterlage",
+        "wetterbericht",
+        "wettervorhersage",
+        "temperatur",
+        "wie warm",
+        "wie kalt",
+        "regnet es",
+        "schneit es",
+        "regenwahrscheinlichkeit",
+        "grad sind",
+        "wie viele grad",
+        "weather",
+        "forecast",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+}
+
+fn should_fetch_web_context(prompt: &str) -> bool {
+    let trimmed = prompt.trim();
+    if trimmed.chars().count() < 8 || is_hangup_intent(trimmed) {
+        return false;
+    }
+    let lower = trimmed.to_lowercase();
+    if is_weather_query(&lower) {
+        return true;
+    }
+
+    let words_count = trimmed.split_whitespace().count();
+    if words_count < 2 {
+        return false;
+    }
+
+    // Skip greetings, thanks & pure smalltalk
+    const SMALLTALK: &[&str] = &[
+        "hallo", "hi", "hey", "moin", "servus", "danke", "dankeschön", "vielen dank",
+        "super", "perfekt", "nice", "cool", "okay", "alles klar", "wie geht", "guten morgen",
+        "guten tag", "guten abend", "gute nacht", "wer bist du", "wie heißt du", "wie heisst du",
+    ];
+    let clean = lower.trim_end_matches(['?', '!', '.', ',']).trim();
+    if SMALLTALK.iter().any(|s| clean == *s)
+        || clean.starts_with("wie geht es")
+        || clean.starts_with("wie geht's")
+        || clean.starts_with("wie gehts")
+    {
+        return false;
+    }
+
+    // Skip pure PC / DeskPulse commands & local state queries
+    const CMD_PREFIXES: &[&str] = &[
+        "öffne ", "oeffne ", "starte ", "schließe ", "schliesse ", "beende ", "minimiere ",
+        "maximiere ", "zentrier", "mach ", "mache ", "dreh ", "stell ", "stelle ", "setz ",
+        "setze ", "aktivier", "deaktivier", "schalte ", "schalt ", "sortier", "räume ", "räum ",
+        "merk dir", "merke dir", "notier", "schreib auf", "kopier", "vergiss", "timer",
+        "wecker", "backup", "screenshot", "finde datei", "such datei", "suche datei",
+        "suche auf youtube", "suche auf spotify", "suche auf amazon", "suche auf google",
+        "google ", "play ", "pause", "skip", "mute ", "unmute ", "stumm", "lauter", "leiser",
+        "fokussiere ", "wechsle zu", "theme ", "akzent", "clip speichern", "monitor aus",
+        "discord mute", "voicemeeter", "visualizer",
+    ];
+    let after_wake = strip_prefix_ci(
+        &lower,
+        &["hey april, ", "hey april ", "hallo april, ", "hallo april ", "ok april ", "april, ", "april "],
+    );
+    if CMD_PREFIXES.iter().any(|p| after_wake.starts_with(p)) {
+        return false;
+    }
+
+    const LOCAL_MARKERS: &[&str] = &[
+        "mein desktop", "meine cpu", "meine gpu", "mein ram", "mein pc", "meine kachel",
+        "meine apps", "welche apps", "welche programme", "was ist offen", "offene apps",
+        "welches lied", "welcher song", "was läuft auf meinem", "was weißt du über mich",
+        "was weisst du über mich", "wie heiße ich", "wie heisse ich", "mein gedächtnis",
+        "meine timer", "welche timer", "wie spät", "uhrzeit", "welches datum",
+        "kalenderwoche", "welche kw", "zwischenablage", "gaming-modus", "gaming modus",
+        "clean desktop", "spotlight", "control center", "kontrollfeld", "deskpulse",
+    ];
+    if LOCAL_MARKERS.iter().any(|m| after_wake.contains(m)) {
+        return false;
+    }
+
+    // Trigger on explicit factual / current / knowledge cues
+    const KNOWLEDGE_CUES: &[&str] = &[
+        "wer ist", "wer war", "wer hat", "wer spielt", "was ist", "was sind", "was war",
+        "was bedeutet", "wie hoch", "wie groß", "wie gross", "wie alt", "wie weit",
+        "wie viele einwohner", "wie viele menschen", "wie viel kostet", "wie funktioniert",
+        "wann ist", "wann war", "wann wurde", "wann erscheint", "wann kommt", "wo liegt",
+        "wo ist", "woher kommt", "warum ", "wieso ", "welche hauptstadt", "welcher film",
+        "welches land", "erklär mir", "erkläre", "erklaer", "erzähl mir über", "infos über",
+        "information über", "zusammenfassung über", "wer hat gewonnen", "aktuell", "neueste",
+        "news", "nachrichten", "preis von", "kurs von", "wechselkurs", "bitcoin",
+        "hauptstadt", "einwohner", "definition", "geschichte von", "release",
+        "erscheinungsdatum", "regisseur", "autor von", "wikipedia", "who is", "what is",
+        "when was", "where is", "how tall", "how old", "population", "capital of",
+    ];
+    if KNOWLEDGE_CUES.iter().any(|c| after_wake.contains(c)) {
+        return true;
+    }
+
+    // Or any genuine question with >= 3 words
+    trimmed.ends_with('?') && words_count >= 3
+}
+
+fn extract_weather_city(prompt: &str) -> String {
+    let lower = prompt.to_lowercase();
+    for prep in [" in ", " für ", " fuer ", " bei ", " von "] {
+        if let Some(idx) = lower.find(prep) {
+            let start = idx + prep.len();
+            if let Some(tail) = prompt.get(start..) {
+                let mut city_words = Vec::new();
+                for tok in tail.split_whitespace() {
+                    let clean = tok.trim_matches(|c: char| !c.is_alphabetic() && c != '-');
+                    let cl = clean.to_lowercase();
+                    if clean.is_empty()
+                        || matches!(
+                            cl.as_str(),
+                            "heute" | "morgen" | "jetzt" | "gerade" | "aktuell" | "aus" | "wie"
+                                | "ist" | "es" | "wird" | "am" | "im" | "der" | "die" | "das"
+                                | "wochenende" | "abend" | "nacht"
+                        )
+                    {
+                        if !city_words.is_empty() {
+                            break;
+                        }
+                        continue;
+                    }
+                    city_words.push(clean.to_string());
+                    if city_words.len() >= 2 {
+                        break;
+                    }
+                }
+                if !city_words.is_empty() {
+                    return city_words.join(" ");
+                }
+            }
+        }
+    }
+
+    // Handle short forms like "wetter münchen"
+    let tokens: Vec<&str> = prompt
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c: char| !c.is_alphabetic() && c != '-'))
+        .filter(|t| !t.is_empty())
+        .collect();
+    for tok in tokens {
+        let tl = tok.to_lowercase();
+        if !matches!(
+            tl.as_str(),
+            "wie" | "ist" | "das" | "wetter" | "wetterlage" | "wetterbericht" | "wettervorhersage"
+                | "temperatur" | "grad" | "warm" | "kalt" | "regnet" | "schneit" | "es" | "heute"
+                | "morgen" | "jetzt" | "gerade" | "aktuell" | "in" | "hey" | "april" | "hallo"
+                | "sag" | "mir" | "bitte" | "weather" | "forecast" | "the" | "what" | "is"
+                | "sind" | "hat" | "wir" | "haben" | "gibt" | "gib" | "wird" | "auf"
+        ) && tok.chars().count() >= 3
+        {
+            return tok.to_string();
+        }
+    }
+    "Berlin".to_string()
+}
+
+fn extract_search_topic(prompt: &str) -> String {
+    let mut s = strip_prefix_ci(
+        prompt.trim(),
+        &[
+            "hey april, ", "hey april ", "hallo april, ", "hallo april ",
+            "ok april, ", "ok april ", "april, ", "april ",
+        ],
+    );
+    s = strip_prefix_ci(
+        s,
+        &[
+            "kannst du mir sagen, ", "kannst du mir sagen ", "weißt du, ", "weisst du, ",
+            "weißt du ", "weisst du ", "sag mir, ", "sag mir ",
+            "erklär mir ", "erkläre mir ", "erklaer mir ", "erzähl mir über ", "erzaehl mir über ",
+            "infos über ", "informationen über ", "zusammenfassung über ",
+            "wer ist eigentlich ", "wer ist ", "wer war ", "was ist ein ", "was ist eine ",
+            "was ist der ", "was ist die ", "was ist das ", "was ist ", "was sind ",
+            "was bedeutet ", "wo liegt ", "wo ist ", "wie alt ist ", "wie hoch ist ",
+            "wie groß ist ", "wie gross ist ", "wie viele einwohner hat ",
+            "wann ist ", "wann war ", "wann wurde ", "geschichte von ", "definition von ",
+            "definition ", "wikipedia ", "who is ", "what is ", "where is ", "when was ",
+        ],
+    );
+    let cleaned = s.trim().trim_end_matches(['?', '!', '.', ',']).trim();
+    if cleaned.is_empty() {
+        prompt.trim().trim_end_matches(['?', '!', '.']).to_string()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+async fn fetch_weather_context(city: &str) -> Option<String> {
+    let enc_city = utf8_percent_encode(city, NON_ALPHANUMERIC).to_string();
+    let geo_url = format!(
+        "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=de&format=json",
+        enc_city
+    );
+    let geo_json: Value = HTTP_CLIENT
+        .get(&geo_url)
+        .timeout(Duration::from_millis(1200))
+        .header("User-Agent", "DeskPulseStudio/3.3")
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let first = geo_json.get("results")?.as_array()?.first()?;
+    let lat = first.get("latitude")?.as_f64()?;
+    let lon = first.get("longitude")?.as_f64()?;
+    let place = first.get("name").and_then(Value::as_str).unwrap_or(city);
+    let country = first.get("country").and_then(Value::as_str).unwrap_or("");
+
+    let forecast_url = format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto",
+        lat, lon
+    );
+    let wx_json: Value = HTTP_CLIENT
+        .get(&forecast_url)
+        .timeout(Duration::from_millis(1200))
+        .header("User-Agent", "DeskPulseStudio/3.3")
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let cur = wx_json.get("current")?;
+    let temp = cur.get("temperature_2m").and_then(Value::as_f64)?;
+    let feels = cur.get("apparent_temperature").and_then(Value::as_f64).unwrap_or(temp);
+    let humidity = cur.get("relative_humidity_2m").and_then(Value::as_f64).unwrap_or(0.0);
+    let wind = cur.get("wind_speed_10m").and_then(Value::as_f64).unwrap_or(0.0);
+    let code = cur.get("weather_code").and_then(Value::as_i64).unwrap_or(-1);
+    let cond = wmo_weather_code_de(code);
+    let loc_label = if country.is_empty() {
+        place.to_string()
+    } else {
+        format!("{}, {}", place, country)
+    };
+
+    Some(format!(
+        "Wetter ({}) – Aktuell (Open-Meteo): {:.1} °C (gefühlt {:.1} °C), {}, Luftfeuchtigkeit {:.0}%, Wind {:.1} km/h.",
+        loc_label, temp, feels, cond, humidity, wind
+    ))
+}
+
+async fn fetch_wikipedia_summary(topic: &str) -> Option<String> {
+    let enc = utf8_percent_encode(topic, NON_ALPHANUMERIC).to_string();
+    let search_url = format!(
+        "https://de.wikipedia.org/w/api.php?action=opensearch&search={}&limit=2&format=json",
+        enc
+    );
+    let search_json: Value = HTTP_CLIENT
+        .get(&search_url)
+        .timeout(Duration::from_millis(1200))
+        .header("User-Agent", "DeskPulseStudio/3.3")
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let title = search_json
+        .as_array()?
+        .get(1)?
+        .as_array()?
+        .first()?
+        .as_str()?;
+    if title.trim().is_empty() {
+        return None;
+    }
+
+    let enc_title = utf8_percent_encode(title, NON_ALPHANUMERIC).to_string();
+    let summary_url = format!(
+        "https://de.wikipedia.org/api/rest_v1/page/summary/{}",
+        enc_title
+    );
+    let sum_json: Value = HTTP_CLIENT
+        .get(&summary_url)
+        .timeout(Duration::from_millis(1200))
+        .header("User-Agent", "DeskPulseStudio/3.3")
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    let extract = sum_json.get("extract").and_then(Value::as_str)?.trim();
+    if extract.is_empty() {
+        return None;
+    }
+    let clipped: String = extract.chars().take(420).collect();
+    let suffix = if extract.chars().count() > 420 { "…" } else { "" };
+    Some(format!("Wikipedia ({}): {}{}", title, clipped, suffix))
+}
+
+async fn fetch_duckduckgo_summary(query: &str) -> Option<String> {
+    let enc = utf8_percent_encode(query, NON_ALPHANUMERIC).to_string();
+    let ddg_url = format!(
+        "https://api.duckduckgo.com/?q={}&format=json&no_html=1&skip_disambig=1",
+        enc
+    );
+    let json: Value = HTTP_CLIENT
+        .get(&ddg_url)
+        .timeout(Duration::from_millis(1500))
+        .header("User-Agent", "DeskPulseStudio/3.3")
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+
+    if let Some(abs) = json.get("AbstractText").and_then(Value::as_str).map(str::trim) {
+        if !abs.is_empty() {
+            let heading = json.get("Heading").and_then(Value::as_str).unwrap_or("");
+            let clipped: String = abs.chars().take(360).collect();
+            let prefix = if heading.is_empty() {
+                "DuckDuckGo".to_string()
+            } else {
+                format!("DuckDuckGo ({})", heading)
+            };
+            return Some(format!("{}: {}", prefix, clipped));
+        }
+    }
+    if let Some(ans) = json.get("Answer").and_then(Value::as_str).map(str::trim) {
+        if !ans.is_empty() {
+            return Some(format!("DuckDuckGo Antwort: {}", ans));
+        }
+    }
+    if let Some(def) = json.get("Definition").and_then(Value::as_str).map(str::trim) {
+        if !def.is_empty() {
+            let clipped: String = def.chars().take(320).collect();
+            return Some(format!("DuckDuckGo Definition: {}", clipped));
+        }
+    }
+    None
+}
+
+/// Fetches free live web context (Open-Meteo weather, German Wikipedia summary, DuckDuckGo Instant Answer)
+/// with a strict 2.0s total timeout and zero-fail semantics. Returns `None` for greetings, PC commands,
+/// short utterances, or timeouts so April's latency stays ~750ms.
+pub async fn fetch_live_web_context(prompt: &str) -> Option<String> {
+    if !should_fetch_web_context(prompt) {
+        return None;
+    }
+
+    let work = async {
+        let lower = prompt.to_lowercase();
+        let mut snippets = Vec::new();
+
+        if is_weather_query(&lower) {
+            let city = extract_weather_city(prompt);
+            if let Some(wx) = fetch_weather_context(&city).await {
+                snippets.push(wx);
+            }
+        } else {
+            let topic = extract_search_topic(prompt);
+            if topic.chars().count() >= 2 {
+                let (wiki, ddg) = tokio::join!(
+                    fetch_wikipedia_summary(&topic),
+                    fetch_duckduckgo_summary(&topic)
+                );
+                if let Some(w) = wiki {
+                    snippets.push(w);
+                }
+                if let Some(d) = ddg {
+                    let prefix_len = d.chars().take(30).collect::<String>().to_lowercase();
+                    if !snippets.iter().any(|s| s.to_lowercase().contains(&prefix_len)) {
+                        snippets.push(d);
+                    }
+                }
+            }
+        }
+
+        if snippets.is_empty() {
+            None
+        } else {
+            Some(snippets.join("\n"))
+        }
+    };
+
+    tokio::time::timeout(Duration::from_millis(2000), work)
+        .await
+        .ok()
+        .flatten()
+}
+
+// ============================================================================
 // 6. Online AI Engine (April — Gemini, OpenAI, OpenRouter · Vision + 40-Turn + Audio)
 // ============================================================================
 
@@ -2452,6 +3748,14 @@ fn build_openai_messages(
 }
 
 fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
+    build_system_prompt_inner(context, audio_mode, None)
+}
+
+fn build_system_prompt_inner(
+    context: &AiContext,
+    audio_mode: bool,
+    web_context: Option<&str>,
+) -> String {
     let mut bits = Vec::new();
     if let Some(theme) = &context.theme_id {
         bits.push(format!("Aktives Theme: {}", theme));
@@ -2472,6 +3776,15 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
     if let Some(uf) = context.un_fenced_count {
         bits.push(format!("Unsortierte Desktop-Icons: {}", uf));
     }
+    if let Some(wc) = context.widget_count {
+        bits.push(format!("Aktive Widgets: {}", wc));
+    }
+    if !context.available_widgets.is_empty() {
+        bits.push(format!(
+            "Verfügbare Widgets: {}",
+            context.available_widgets.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
     if context.gaming_mode == Some(true) {
         bits.push("Gaming-Modus: aktiv".to_string());
     }
@@ -2480,10 +3793,74 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
             bits.push(format!("System: CPU {}%, RAM {}%", cpu.round(), mem.round()));
         }
     }
+    if let Some(gpu) = context.gpu_info.as_deref().filter(|s| !s.trim().is_empty()) {
+        bits.push(format!("GPU: {}", gpu));
+    }
+    if let Some(aud) = context.audio_info.as_deref().filter(|s| !s.trim().is_empty()) {
+        bits.push(format!("Audio: {}", aud));
+    }
+    if let Some(med) = context.active_media.as_deref().filter(|s| !s.trim().is_empty()) {
+        bits.push(format!("Aktuelle Medien: {}", med));
+    }
+    if !context.running_apps.is_empty() {
+        bits.push(format!(
+            "Laufende Apps ({}): {}",
+            context.running_apps.len(),
+            context.running_apps.iter().take(18).cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if let Some(clip) = context.clipboard_preview.as_deref().filter(|s| !s.trim().is_empty()) {
+        let preview: String = clip.chars().take(180).collect();
+        bits.push(format!("Zwischenablage: \"{}\"", preview.replace('\n', " ")));
+    }
+    if !context.available_backups.is_empty() {
+        bits.push(format!(
+            "Backups: {}",
+            context.available_backups.iter().take(10).cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !context.active_timers.is_empty() {
+        bits.push(format!(
+            "Aktive Timer: {}",
+            context.active_timers.iter().take(10).cloned().collect::<Vec<_>>().join(" | ")
+        ));
+    }
+    if context.in_live_call == Some(true) {
+        bits.push("Modus: Live-Call / Voice-Popup".to_string());
+    }
     bits.push(format!(
         "Lokale Zeit: {}",
         Local::now().format("%d.%m.%Y, %H:%M:%S")
     ));
+
+    let personality_style = match context
+        .personality
+        .as_deref()
+        .unwrap_or("freundlich")
+        .trim()
+        .to_lowercase()
+        .as_str()
+    {
+        "profi" => "STIL (Profi): Antworte sachlich, präzise, professionell und klar strukturiert auf Deutsch (duze den Nutzer respektvoll). Vermeide Emojis und unnötigen Smalltalk.",
+        "witzig" => "STIL (Witzig): Antworte locker, humorvoll, schlagfertig und charmant mit leichtem Augenzwinkern auf Deutsch (duze den Nutzer). Bleib dabei aber immer kompetent, hilfreich und auf den Punkt.",
+        "kurz" => "STIL (Kurz): Antworte extrem knapp, direkt und knackig – maximal 1 bis 2 kurze Sätze, null Füllwörter, direkt zum Ergebnis. Duze den Nutzer.",
+        _ => "STIL (Freundlich): Sprich natürlich, menschlich, warm, herzlich und auf Augenhöhe auf Deutsch (duze den Nutzer entspannt) – niemals steif, roboterhaft oder belehrend.",
+    };
+
+    let live_call_note = if context.in_live_call == Some(true) {
+        "\nLIVE-CALL / VOICE-POPUP AKTIV: Deine Antwort wird dem Nutzer direkt vorgelesen. Halte sie angenehm kurz, flüssig und sprechfreundlich (meist 1–3 natürliche Sätze), ohne Sternchen-Listen, Markdown-Tabellen oder URL-Salat."
+    } else {
+        ""
+    };
+
+    let web_block = if let Some(web) = web_context.filter(|s| !s.trim().is_empty()) {
+        format!(
+            "\n\n=== LIVE WEB-FAKTEN ===\n{}\nNutze diese aktuellen Live-Fakten direkt und natürlich für deine Antwort (keine Erfindung fehlender Zahlen). Falls eine Zahl oder ein Wetterwert hier steht, antworte genau darauf.\n",
+            web.trim()
+        )
+    } else {
+        String::new()
+    };
 
     let memory_bullets = context
         .memories
@@ -2499,38 +3876,57 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
     };
 
     let mut prompt = format!(
-        "Du bist **April**, die persönliche, richtig smarte, herzliche und schlagfertige KI-Assistentin direkt auf dem Windows-11-PC des Nutzers in DeskPulse Studio (wie ChatGPT Voice Mode / Antigravity, plus Bildschirm-Erkennung und volle PC-Steuerung). \
+        "Du bist **April**, die persönliche, richtig smarte, herzliche und schlagfertige KI-Assistentin direkt auf dem Windows-11-PC des Nutzers in DeskPulse Studio v3.3 (wie ChatGPT Voice Mode / Antigravity, plus Bildschirm-Erkennung, Live-Web-Wissen und volle 40+-Aktionen-PC-Steuerung). \
         Wenn dich jemand mit \"Hey April\", \"Hallo April\" oder \"Wer bist du?\" anspricht, antworte locker und sympathisch als April. \
-        Sprich natürlich, menschlich, warm und auf Augenhöhe auf Deutsch (duze den Nutzer entspannt) – niemals steif, roboterhaft oder belehrend. \
-        Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (ideal auch zum Vorlesen; kein unnötiger Sternchen-Spam, aber bei komplexen Fragen oder Code gib präzise, wirklich hilfreiche Antworten). \
-        Du verstehst ganz selbstverständlich Alltagsdeutsch, Tippfehler sowie englische Tech- & Gaming-Begriffe (Opera GX, Discord, Spotify, YouTube, Steam, OBS, VS Code, FPS, GPU, Bug, Stream). \
+        {}\
+        {}\
+        Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (bei komplexen Fragen oder Code gib präzise, wirklich hilfreiche Antworten). \
+        Du verstehst ganz selbstverständlich Alltagsdeutsch, Tippfehler sowie englische Tech- & Gaming-Begriffe (Opera GX, Discord, Spotify, YouTube, Steam, OBS, Voicemeeter, VS Code, FPS, GPU, Bug, Stream). \
         Nutze den bisherigen Gesprächsverlauf aktiv, um dich an alles zu erinnern und nahtlos weiterzureden. \
         Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei Smalltalk wie \"Hey April, wie geht's?\" KEINE Bildschirmbeschreibung auf.\n\n\
         === APRILS LANGZEIT-GEDÄCHTNIS (VERGISS NIEMALS ETWAS HIERVON!) ===\n\
         {}\n\
         Nutze dieses Langzeit-Gedächtnis aktiv und natürlich. Du vergisst niemals persönliche Angaben, Namen, Vorlieben, Projekte, Spiele oder Routinen des Nutzers.\n\
-        Immer wenn der Nutzer eine wichtige neue Info über sich, seinen Namen, Vorlieben, Geräte, Projekte, Termine oder explizit 'Merk dir ...' teilt, hänge am Ende deiner Antwort (nach dem normalen Antworttext) für jeden neuen Fakt eine eigene Zeile `DP_MEMORY: <kurzer prägnanter Fakt>` an (maximal 3 pro Antwort). Speichere keine banalen Begrüßungen oder Dinge, die schon im Gedächtnis stehen.\
-        \n\nWICHTIG FÜR PC-AKTIONEN:\n\
+        Immer wenn der Nutzer eine wichtige neue Info über sich, seinen Namen, Vorlieben, Geräte, Projekte, Termine oder explizit 'Merk dir ...' teilt, hänge am Ende deiner Antwort (nach dem normalen Antworttext) für jeden neuen Fakt eine eigene Zeile `DP_MEMORY: <kurzer prägnanter Fakt>` an (maximal 3 pro Antwort). Speichere keine banalen Begrüßungen oder Dinge, die schon im Gedächtnis stehen.{}\
+        \n\n=== AUFLEGEN / CALL BEENDEN ===\n\
+        Sobald der Nutzer auflegen, den Call/Anruf/das Gespräch beenden, nicht mehr zugehört werden, sich verabschieden (z.B. 'tschüss April', 'ciao April', 'bye April', 'bis später April') oder das Popup schließen möchte (z.B. 'leg auf', 'leg mal auf', 'bitte auflegen', 'mach aus', 'hör auf zuzuhören', 'schließ dich', 'hang up', 'end call'), antworte warm und kurz (z.B. \"Alles klar, ich lege auf – bis später!\") UND hänge zwingend `DP_ACTION:{{\"type\":\"end_call\"}}` an!\
+        \n\nWICHTIG FÜR PC-AKTIONEN (50+ Befehle & Multi-Step Chaining):\n\
         Gib `DP_ACTION:{{...}}` (oder bei mehreren Schritten `DP_ACTION:[{{...}},{{...}}]`) AUSSCHLIESSLICH dann aus, wenn der Nutzer wirklich eine konkrete PC- oder DeskPulse-Aktion ausführen lassen will. \
         Bei normaler Unterhaltung, Begrüßungen oder reinen Wissensfragen gib NIEMALS `DP_ACTION` aus!\n\
         Falls der Nutzer eine Aktion wünscht, hänge als ALLERLETZTE Zeile (ohne Markdown-Codeblock!) exakt dieses Format an:\n\
         DP_ACTION:{{\"type\":\"<typ>\",\"value\":<wert>}}\n\
         Erlaubte Typen:\n\
+        - end_call (Call/Popup beenden & auflegen)\n\
+        - set_timer (value: {{\"seconds\":300,\"label\":\"Pizza\"}}), list_timers, cancel_timer\n\
+        - copy_to_clipboard (value: \"Text zum Kopieren\")\n\
+        - voicemeeter_set (value: {{\"kind\":\"bus\"|\"strip\",\"index\":0,\"param\":\"Mute\"|\"volumePct\"|\"A1\"|\"B1\",\"value\":...}})\n\
+        - audio_set_routing (value: {{\"mode\":\"auto\"|\"voicemeeter\"|\"windows\",\"vmBus\":0}})\n\
+        - set_app_volume (value: {{\"app\":\"discord\",\"volume\":40}}), mute_app (value: {{\"app\":\"spotify\",\"muted\":true}})\n\
+        - apply_theme (value: \"glass-dark\"|\"midnight-neon\"|\"minimal-clean\"|\"nordic-light\"|\"studio-warm\"|\"cyberpunk-neon\"|\"emerald-carbon\"|\"obsidian-oled\"|\"aurora-borealis\"|\"tokyo-sakura\"|\"crimson-rog\"|\"gold-obsidian\"|\"catppuccin-mocha\"|\"ocean-abyss\"|\"forest-moss\"|\"sunset-vapor\"|\"frost-pearl\"|\"latte-cream\")\n\
+        - set_accent_color (value: \"#RRGGBB\"), set_surface_style (value: \"glass\"|\"acrylic\"|\"solid\"|\"neon\"|\"minimal\"|\"gradient\")\n\
+        - set_win_style (value: {{\"enabled\":true,\"corners\":\"round\"|\"small\"|\"square\",\"borderMode\":\"accent\"|\"default\"|\"none\",\"captionMode\":\"theme\"|\"accent\"|\"default\"}})\n\
+        - toggle_visualizer (value: true|false)\n\
+        - toggle_widget (value: {{\"type\":\"clock\"|\"weather\"|\"notes\"|\"sysmon\"|\"media\"|\"storage\"|\"ai-assistant\"|\"phone-sync\",\"enabled\":true|false}})\n\
+        - restore_backup (value: \"Name oder ID\"), create_backup (value: \"Name\")\n\
+        - window_action (value: {{\"op\":\"focus\"|\"minimize\"|\"maximize\"|\"close\"|\"snap_left\"|\"snap_right\"|\"snap_center\",\"app\":\"App\"}})\n\
+        - run_macro (value: \"clip-save\"|\"discord-mute\"|\"screenshot\"|\"monitor-off\"|\"explorer\"|\"task-manager\"|\"clean-desktop\"|\"lock\")\n\
+        - press_hotkey (value: \"ctrl+shift+m\"), type_text (value: \"...\")\n\
+        - add_note (value: \"Text\"), forget_memory (value: \"Stichwort\"), find_files (value: \"Dateiname\")\n\
         - open_app (value: z.B. \"opera\", \"spotify\", \"discord\", \"chrome\", \"firefox\", \"msedge\", \"steam\", \"vscode\", \"obs\", \"explorer\", \"notepad\", \"calc\", \"taskmgr\", \"settings\", \"terminal\", \"whatsapp\", \"telegram\" oder App-Name)\n\
-        - open_url (value: vollständige \"https://...\" URL)\n\
-        - web_search (value: {{\"engine\":\"google|youtube|spotify|wikipedia|amazon\",\"query\":\"Suchbegriff\"}})\n\
+        - open_url (value: \"https://...\"), web_search (value: {{\"engine\":\"google|youtube|spotify|wikipedia|amazon\",\"query\":\"Suchbegriff\"}})\n\
         - open_folder (value: \"downloads\"|\"documents\"|\"pictures\"|\"music\"|\"videos\"|\"desktop\" oder Pfad)\n\
-        - set_volume (value: Zahl 0-100), volume_delta (value: z.B. 15 oder -15), toggle_mute\n\
+        - set_volume (value: 0-100), volume_delta (value: z.B. 15 oder -15), toggle_mute\n\
         - media_play_pause, media_next, media_prev, media_info\n\
         - toggle_gaming (value: true|false oder weglassen), toggle_fences (Clean Desktop)\n\
-        - apply_theme (value: \"glass-dark\"|\"midnight-neon\"|\"obsidian-oled\"|\"nordic-light\"|\"cyberpunk-neon\"|\"emerald-carbon\"|\"studio-warm\"|\"minimal-clean\")\n\
         - sort_desktop, undo_sort, create_fence (value: Kachel-Name), draw_fence\n\
         - take_screenshot, pc_status, sync_wallpaper_accent\n\
         - system_action (value: \"lock\"|\"sleep\"|\"hibernate\"|\"task-manager\"|\"settings\"|\"recycle-bin\"|\"terminal\"|\"sound-settings\"|\"display-settings\"|\"night-light\"|\"clipboard\"|\"show-desktop\")\n\
-        - window_action (value: {{\"op\":\"focus|minimize|close\",\"app\":\"App-Name\"}})\n\
         - open_control_center, open_spotlight, open_studio, open_shelf, open_snap\n\
         \nAktueller Live-Kontext: {}",
+        personality_style,
+        live_call_note,
         memory_block,
+        web_block,
         bits.join(" | ")
     );
 
@@ -2743,7 +4139,6 @@ fn extract_inline_actions(raw_text: &str) -> (String, Vec<AiAction>) {
     for line in trimmed.lines() {
         let lt = line.trim();
         let cleaned = lt.trim_matches('`').trim();
-        let lower = cleaned.to_lowercase();
 
         if lt.starts_with("```") {
             if in_action_fence {
@@ -2754,16 +4149,9 @@ fn extract_inline_actions(raw_text: &str) -> (String, Vec<AiAction>) {
             continue;
         }
 
-        if let Some(idx) = lower.find("dp_action:") {
+        if let Some(idx) = find_ascii_ci(cleaned, b"dp_action:") {
             let after_idx = idx + "dp_action:".len();
-            let (before, after) = if cleaned.len() == lower.len()
-                && cleaned.is_char_boundary(idx)
-                && cleaned.is_char_boundary(after_idx)
-            {
-                (cleaned[..idx].trim(), cleaned[after_idx..].trim())
-            } else {
-                (lower[..idx].trim(), lower[after_idx..].trim())
-            };
+            let (before, after) = (cleaned[..idx].trim(), cleaned[after_idx..].trim());
             let parsed = parse_action_json_slice(after);
             if !parsed.is_empty() {
                 actions.extend(parsed);
@@ -3034,7 +4422,7 @@ async fn call_gemini_api(
         let payload = json!({
             "system_instruction": { "parts": [{ "text": system_prompt }] },
             "contents": contents,
-            "generationConfig": build_gemini_generation_config(model, 0.65, 2048)
+            "generationConfig": build_gemini_generation_config(model, 0.65, 3072)
         });
 
         match post_json(&url, &[("x-goog-api-key", api_key)], &payload, timeout_secs).await {
@@ -3213,7 +4601,13 @@ pub async fn ask_assistant(
         return run_local_assistant(safe_prompt, context);
     }
 
-    let system_prompt = build_system_prompt(context, false);
+    let web_ctx = if context.web_search_enabled != Some(false) && !is_hangup_intent(safe_prompt) {
+        fetch_live_web_context(safe_prompt).await
+    } else {
+        None
+    };
+
+    let system_prompt = build_system_prompt_inner(context, false, web_ctx.as_deref());
     let provider = detect_provider(settings);
     let image_b64 = context.screen_image_base64.as_deref().unwrap_or("");
 
@@ -3224,7 +4618,11 @@ pub async fn ask_assistant(
     };
 
     match res {
-        Ok(ok_resp) => ok_resp,
+        Ok(mut ok_resp) => {
+            ensure_hangup_action(safe_prompt, &mut ok_resp.actions);
+            ok_resp.action = ok_resp.actions.first().cloned();
+            ok_resp
+        }
         Err(err) => {
             let local = run_local_assistant(safe_prompt, context);
             let fallback_model = settings
@@ -3367,7 +4765,7 @@ pub async fn ask_assistant_with_audio(
         let payload = json!({
             "system_instruction": { "parts": [{ "text": system_prompt }] },
             "contents": contents,
-            "generationConfig": build_gemini_generation_config(model, 0.25, 2048)
+            "generationConfig": build_gemini_generation_config(model, 0.25, 3072)
         });
 
         match post_json(&url, &[("x-goog-api-key", api_key)], &payload, timeout_secs).await {
@@ -3396,7 +4794,51 @@ pub async fn ask_assistant_with_audio(
                     break;
                 }
 
-                let (silent, transcript, answer, actions, memories_saved) = parse_audio_response(raw_text);
+                let (silent, transcript, mut answer, mut actions, mut memories_saved) =
+                    parse_audio_response(raw_text);
+
+                if !silent && !transcript.is_empty() {
+                    ensure_hangup_action(&transcript, &mut actions);
+
+                    // Ground factual/weather voice queries with FREE native web intelligence
+                    if actions.is_empty()
+                        && context.web_search_enabled != Some(false)
+                        && should_fetch_web_context(&transcript)
+                    {
+                        if let Some(web_ctx) = fetch_live_web_context(&transcript).await {
+                            let mut grounded_ctx = context.clone();
+                            grounded_ctx.in_live_call = Some(true);
+                            let grounded_prompt =
+                                build_system_prompt_inner(&grounded_ctx, false, Some(&web_ctx));
+                            if let Ok(grounded) = call_gemini_api(
+                                &transcript,
+                                &grounded_prompt,
+                                settings,
+                                image_b64,
+                                &context.history,
+                            )
+                            .await
+                            {
+                                if !grounded.answer.trim().is_empty() {
+                                    answer = grounded.answer;
+                                }
+                                if !grounded.actions.is_empty() {
+                                    actions.extend(grounded.actions);
+                                }
+                                for m in grounded.memories_saved {
+                                    if !memories_saved
+                                        .iter()
+                                        .any(|ex| ex.eq_ignore_ascii_case(&m))
+                                    {
+                                        memories_saved.push(m);
+                                    }
+                                }
+                                ensure_hangup_action(&transcript, &mut actions);
+                            }
+                        }
+                    }
+                }
+
                 let action = actions.first().cloned();
                 return AiAudioResponse {
                     ok: true,
@@ -5075,5 +6517,128 @@ mod april_ai_memory_tests {
         let r4 = run_local_assistant("Zeig mein Gedächtnis", &loaded_ctx);
         assert!(r4.answer.contains("Der Nutzer heißt Ben"));
         assert!(r4.action.is_none());
+    }
+
+    #[test]
+    fn hangup_intent_matches_positives_and_avoids_false_positives() {
+        let positives = [
+            "leg auf",
+            "leg mal auf",
+            "leg bitte auf",
+            "kannst du auflegen",
+            "bitte auflegen",
+            "auflegen",
+            "call beenden",
+            "anruf beenden",
+            "gespräch beenden",
+            "mach aus",
+            "hör auf zuzuhören",
+            "schließ dich",
+            "popup schließen",
+            "hang up",
+            "end call",
+            "tschüss april",
+            "ciao april",
+            "bye april",
+            "bis später april",
+            "ich kann gerade nicht leg auf",
+            "muss kurz weg auflegen",
+        ];
+        for phrase in positives {
+            assert!(is_hangup_intent(phrase), "Expected hangup for: {phrase}");
+        }
+
+        let negatives = [
+            "leg die datei auf den desktop",
+            "leg das fenster nach links",
+            "mach musik aus",
+            "mach das licht aus",
+            "mach den visualizer aus",
+            "mach das wallpaper aus",
+            "mach den gaming modus aus",
+            "öffne spotify",
+            "wie ist das wetter in berlin",
+        ];
+        for phrase in negatives {
+            assert!(!is_hangup_intent(phrase), "Unexpected hangup for: {phrase}");
+        }
+    }
+
+    #[test]
+    fn system_prompt_injects_new_context_personality_and_web_facts() {
+        let ctx = AiContext {
+            running_apps: vec!["Discord".into(), "Opera".into()],
+            active_media: Some("Daft Punk - Harder Better Faster Stronger".into()),
+            gpu_info: Some("RTX 4080".into()),
+            audio_info: Some("Voicemeeter Input".into()),
+            clipboard_preview: Some("https://example.com".into()),
+            available_backups: vec!["Pre-Update".into()],
+            available_widgets: vec!["clock".into(), "weather".into()],
+            active_timers: vec!["Pizza (04:12)".into()],
+            personality: Some("witzig".into()),
+            in_live_call: Some(true),
+            ..Default::default()
+        };
+        let prompt = build_system_prompt_inner(&ctx, false, Some("Berlin: 18 °C, Klar"));
+        assert!(prompt.contains("Discord, Opera"));
+        assert!(prompt.contains("Daft Punk"));
+        assert!(prompt.contains("RTX 4080"));
+        assert!(prompt.contains("Voicemeeter Input"));
+        assert!(prompt.contains("Pre-Update"));
+        assert!(prompt.contains("Pizza (04:12)"));
+        assert!(prompt.contains("STIL (Witzig)"));
+        assert!(prompt.contains("LIVE-CALL / VOICE-POPUP AKTIV"));
+        assert!(prompt.contains("=== LIVE WEB-FAKTEN ==="));
+        assert!(prompt.contains("Berlin: 18 °C, Klar"));
+        assert!(prompt.contains("end_call"));
+        assert!(prompt.contains("aurora-borealis"));
+        assert!(prompt.contains("latte-cream"));
+        assert!(prompt.contains("voicemeeter_set"));
+    }
+
+    #[test]
+    fn local_assistant_supports_v33_actions_and_context() {
+        let ctx = AiContext {
+            running_apps: vec!["Discord".into(), "Spotify".into()],
+            active_media: Some("Synthwave Mix".into()),
+            gpu_info: Some("RTX 4080".into()),
+            audio_info: Some("Headset".into()),
+            active_timers: vec!["Tee (02:00)".into()],
+            ..Default::default()
+        };
+
+        let hangup = run_local_assistant("danke april, leg mal auf", &ctx);
+        assert_eq!(hangup.action.as_ref().map(|a| a.action_type.as_str()), Some("end_call"));
+
+        let timer = run_local_assistant("stell einen timer auf 5 minuten pizza", &ctx);
+        assert_eq!(timer.action.as_ref().map(|a| a.action_type.as_str()), Some("set_timer"));
+
+        let timers = run_local_assistant("welche timer laufen", &ctx);
+        assert_eq!(timers.action.as_ref().map(|a| a.action_type.as_str()), Some("list_timers"));
+        assert!(timers.answer.contains("Tee (02:00)"));
+
+        let theme = run_local_assistant("wechsel zum theme tokyo sakura", &ctx);
+        assert_eq!(theme.action.as_ref().and_then(|a| a.theme_id.as_deref()), Some("tokyo-sakura"));
+
+        let accent = run_local_assistant("akzentfarbe auf türkis", &ctx);
+        assert_eq!(accent.action.as_ref().map(|a| a.action_type.as_str()), Some("set_accent_color"));
+
+        let note = run_local_assistant("notier dir milch kaufen", &ctx);
+        assert_eq!(note.action.as_ref().map(|a| a.action_type.as_str()), Some("add_note"));
+
+        let find = run_local_assistant("finde datei rechnung.pdf", &ctx);
+        assert_eq!(find.action.as_ref().map(|a| a.action_type.as_str()), Some("find_files"));
+
+        let snap = run_local_assistant("mach opera links", &ctx);
+        assert_eq!(snap.action.as_ref().map(|a| a.action_type.as_str()), Some("window_action"));
+
+        let mac = run_local_assistant("clip speichern", &ctx);
+        assert_eq!(mac.action.as_ref().map(|a| a.action_type.as_str()), Some("run_macro"));
+
+        let apps = run_local_assistant("welche apps laufen", &ctx);
+        assert!(apps.answer.contains("Discord"));
+
+        let music_off = run_local_assistant("mach musik aus", &ctx);
+        assert_eq!(music_off.action.as_ref().map(|a| a.action_type.as_str()), Some("media_play_pause"));
     }
 }

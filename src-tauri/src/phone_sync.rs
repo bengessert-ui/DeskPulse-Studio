@@ -50,9 +50,9 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.2.1";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.2.1";
-pub const MOBILE_APP_VERSION_CODE: u32 = 9;
+pub const DESKTOP_VERSION: &str = "3.3.0";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.3.0";
+pub const MOBILE_APP_VERSION_CODE: u32 = 10;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES: usize = 70 * 1024 * 1024; // ~50 MB raw + base64 overhead
@@ -4298,7 +4298,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060913">
-<title>DeskPulse Mobile v3.2 – Koppeln</title>
+<title>DeskPulse Mobile v3.3 – Koppeln</title>
 <style>
   :root{{--bg:#060913;--card:rgba(15,23,42,.74);--border:rgba(255,255,255,.11);--accent:#38bdf8;--accent2:#818cf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
   *{{box-sizing:border-box}}
@@ -4319,7 +4319,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
   <div class="card">
     <div class="logo">DP</div>
     <h1>DeskPulse Mobile</h1>
-    <div class="ver">v3.2 Obsidian Deck</div>
+    <div class="ver">v3.3 Obsidian Deck</div>
     <p>Bitte gib den 6-stelligen Kopplungs-Code von <strong>{safe_pc}</strong> ein oder scanne den QR-Code in DeskPulse Studio.</p>
     {err_banner}
     <form method="GET" action="/">
@@ -4361,7 +4361,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 <meta name="theme-color" content="#060913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Mobile v3.2 – __DP_PC_NAME__</title>
+<title>DeskPulse Mobile v3.3 – __DP_PC_NAME__</title>
 <style>
   :root{
     --bg:#060913;--surface:rgba(15,23,42,.72);--surface-2:rgba(24,35,62,.68);
@@ -4398,6 +4398,36 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
   }
   .native-switch-btn:active{transform:scale(.96)}
+  .fold-all-btn{
+    display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;
+    border:1px solid var(--border);background:rgba(255,255,255,.06);color:var(--muted);
+    font-size:10.5px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
+  }
+  .fold-all-btn:active{transform:scale(.95);border-color:rgba(var(--accent-rgb),.45);color:var(--text)}
+  .top-update-banner{
+    display:none;align-items:center;justify-content:space-between;gap:10px;
+    margin:10px 14px 0;padding:10px 13px;border-radius:15px;
+    background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(56,189,248,.18));
+    border:1px solid rgba(74,222,128,.52);
+    box-shadow:0 10px 28px rgba(0,0,0,.42),0 0 18px rgba(74,222,128,.16),inset 0 1px 0 rgba(255,255,255,.14);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    position:sticky;top:64px;z-index:48;
+  }
+  .top-update-banner.show{display:flex}
+  .top-update-meta{min-width:0;flex:1}
+  .top-update-title{font-size:12.5px;font-weight:800;color:#d1fae5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top-update-sub{font-size:10.5px;color:#a7f3d0;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top-update-btn{
+    padding:7px 12px;border-radius:999px;border:0;cursor:pointer;flex-shrink:0;
+    background:linear-gradient(135deg,#22c55e,#10b981);color:#042f1e;
+    font-size:11.5px;font-weight:800;box-shadow:0 6px 16px rgba(34,197,94,.32);
+  }
+  .top-update-btn:active{transform:scale(.95)}
+  .perm-hint{
+    margin:4px 0 6px;padding:7px 10px;border-radius:11px;font-size:11px;line-height:1.38;
+    color:#fde68a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.34);display:none;
+  }
+  .perm-hint.show{display:block}
   .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(15,23,42,.72);border:1px solid var(--border);box-shadow:inset 0 1px 0 rgba(255,255,255,.07);flex-shrink:0}
   .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 9px var(--warn)}
   .conn-pill.ok .dot{background:var(--success);box-shadow:0 0 10px var(--success)}
@@ -4429,6 +4459,21 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     box-shadow:0 12px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.09);
   }
   .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .card.dp-collapsible{transition:padding .18s ease}
+  .dp-fold-head{cursor:pointer;user-select:none;-webkit-user-select:none}
+  .dp-fold-head:active{opacity:.86}
+  .dp-fold-chev{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:24px;height:24px;border-radius:8px;flex-shrink:0;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);
+    color:var(--muted);font-size:12px;line-height:1;
+    transition:transform .2s cubic-bezier(.22,1,.36,1),color .15s,border-color .15s;
+  }
+  .dp-fold-body{display:block}
+  .card.is-collapsed{padding-bottom:12px}
+  .card.is-collapsed .dp-fold-head{margin-bottom:0}
+  .card.is-collapsed .dp-fold-body{display:none}
+  .card.is-collapsed .dp-fold-chev{transform:rotate(-90deg);color:var(--accent);border-color:rgba(var(--accent-rgb),.36)}
   .card-title{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:7px;margin:0;letter-spacing:-.01em}
   .badge{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent);border:1px solid rgba(var(--accent-rgb),.28)}
   .badge.ok{background:rgba(74,222,128,.14);color:var(--success);border-color:rgba(74,222,128,.32)}
@@ -4718,6 +4763,26 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .ai-msg-meta{font-size:10px;font-weight:700;color:#a5b4fc;margin-bottom:4px;display:flex;align-items:center;gap:6px}
   .ai-msg.user .ai-msg-meta{color:#bae6fd;justify-content:flex-end}
   .ai-msg code{background:rgba(0,0,0,.38);padding:1px 5px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#7dd3fc}
+  .april-action-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .april-action-pill{
+    display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
+    font-size:11px;font-weight:750;letter-spacing:.01em;color:#e0f2fe;
+    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(99,102,241,.24));
+    border:1px solid rgba(56,189,248,.46);
+    box-shadow:0 0 14px rgba(56,189,248,.22),inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .april-action-pill.end-call{
+    color:#ffe4e6;
+    background:linear-gradient(135deg,rgba(244,63,94,.24),rgba(190,24,93,.22));
+    border-color:rgba(251,113,133,.52);
+    box-shadow:0 0 14px rgba(244,63,94,.24),inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  .april-action-pill.err{
+    color:#fecaca;
+    background:rgba(239,68,68,.16);
+    border-color:rgba(248,113,113,.45);
+    box-shadow:0 0 12px rgba(239,68,68,.18);
+  }
   .april-composer{
     display:flex;align-items:center;gap:7px;padding:6px;border-radius:16px;
     background:rgba(4,8,18,.68);border:1px solid rgba(255,255,255,.12);
@@ -4871,21 +4936,30 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.2</span></div>
+        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.3</span></div>
         <div class="brand-sub" id="pcNameLabel">__DP_PC_NAME__</div>
       </div>
     </div>
     <div class="topbar-right">
+      <button class="fold-all-btn" id="btnToggleAllFold" type="button" title="Alle Bereiche auf-/zuklappen">⇅ Alle auf/zu</button>
       <button class="native-switch-btn" id="btnSwitchPc" type="button">📱 PC</button>
       <div class="conn-pill" id="connPill"><span class="dot"></span><span id="connText">Verbindet…</span></div>
     </div>
   </header>
 
+  <div class="top-update-banner" id="topAutoUpdateBanner" role="status" aria-live="polite">
+    <div class="top-update-meta">
+      <div class="top-update-title" id="topAutoUpdateTitle">⬆️ Neues App-Update verfügbar</div>
+      <div class="top-update-sub" id="topAutoUpdateSub">Tippe für direktes In-App-Update</div>
+    </div>
+    <button class="top-update-btn" id="btnTopAutoUpdate" type="button">⬆️ Jetzt updaten</button>
+  </div>
+
   <main class="container">
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Mobile v3.2 (.apk)</div>
+          <div class="apk-banner-title">DeskPulse Mobile v3.3 (.apk)</div>
           <p class="apk-banner-sub">Voicemeeter-Mixer, Live-Accent-Sync, April KI, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
@@ -5090,12 +5164,12 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         </div>
 
         <div class="april-chips" id="aprilSmartChips">
-          <button class="april-chip" type="button" data-april-screen="1" data-april-chip="Schau dir meinen aktuellen PC-Bildschirm an und sag mir kurz, was du siehst.">👁 Bildschirm</button>
-          <button class="april-chip" type="button" data-april-chip="Räum meinen Desktop auf und sortiere meine Dateien sinnvoll in Kategorien.">🧹 Sortieren</button>
-          <button class="april-chip" type="button" data-april-chip="Was läuft gerade für Musik auf meinem PC?">🎵 Musik</button>
+          <button class="april-chip" type="button" data-april-screen="1" data-april-chip="Schau dir meinen aktuellen PC-Bildschirm an und sag mir kurz, was du siehst.">👁️ Bildschirm</button>
+          <button class="april-chip" type="button" data-april-chip="Stelle einen Timer auf 5 Minuten.">⏱️ Timer 5m</button>
           <button class="april-chip" type="button" data-april-chip="Gib mir einen schnellen Überblick über meinen aktuellen PC-Status (CPU, GPU, RAM).">📊 PC-Status</button>
-          <button class="april-chip" type="button" data-april-chip="Schalte den DeskPulse Gaming-Modus ein und mach den PC bereit fürs Zocken.">🎮 Gaming</button>
-          <button class="april-chip" type="button" data-april-chip="Mach bitte einen Screenshot von meinem PC-Bildschirm.">📸 Screenshot</button>
+          <button class="april-chip" type="button" data-april-chip="Was läuft gerade für Musik auf meinem PC?">🎵 Was läuft?</button>
+          <button class="april-chip" type="button" data-april-chip="Erstelle bitte einen Highlight-Clip von den letzten Sekunden.">🎬 Clip</button>
+          <button class="april-chip" type="button" data-april-chip="Räum meinen Desktop auf und sortiere meine Dateien sinnvoll in Kategorien.">🧹 Clean</button>
         </div>
 
         <div class="ai-log" id="aiLog">
@@ -5479,9 +5553,14 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.2.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.3.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
+          <div class="toggle-row">
+            <div><div style="font-size:13px;font-weight:700">⚡ Auto-Update (APK)</div><div class="muted" style="font-size:11px">Lädt neue App-Versionen automatisch</div></div>
+            <button class="chip active" id="btnToggleAutoUpdate" type="button">Aktiv</button>
+          </div>
+          <div class="perm-hint" id="androidInstallPermHint">⚠️ Berechtigung fehlt: Bitte „Aus dieser Quelle zulassen“ aktivieren, damit Auto-Updates installiert werden können.</div>
           <div class="toggle-row">
             <div><div style="font-size:13px;font-weight:700">🔊 Lautstärketasten → PC</div><div class="muted" style="font-size:11px">Handy-Tasten regeln PC-Master-Volume</div></div>
             <button class="chip" id="btnToggleVolRocker" type="button">Aus</button>
@@ -5723,33 +5802,88 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         } catch {}
       });
       let pendingApkUrl = '/download/deskpulse-mobile.apk';
+      const btnToggleAutoUpdate = document.getElementById('btnToggleAutoUpdate');
+      const androidInstallPermHint = document.getElementById('androidInstallPermHint');
+      const topUpdateBanner = document.getElementById('topAutoUpdateBanner');
+      const topUpdateTitle = document.getElementById('topAutoUpdateTitle');
+      const topUpdateSub = document.getElementById('topAutoUpdateSub');
+      const btnTopAutoUpdate = document.getElementById('btnTopAutoUpdate');
+
+      const isAutoUpdateEnabled = () => {
+        try { return localStorage.getItem('dp_auto_update_apk') !== '0'; } catch { return true; }
+      };
+      const syncAutoUpdateUi = () => {
+        const enabled = isAutoUpdateEnabled();
+        if (btnToggleAutoUpdate) {
+          btnToggleAutoUpdate.textContent = enabled ? 'Aktiv' : 'Aus';
+          btnToggleAutoUpdate.classList.toggle('active', enabled);
+        }
+        if (androidInstallPermHint) {
+          let canInstall = true;
+          try {
+            if (typeof window.DeskPulseAndroid.canInstallUpdates === 'function') {
+              canInstall = Boolean(window.DeskPulseAndroid.canInstallUpdates());
+            }
+          } catch {}
+          androidInstallPermHint.classList.toggle('show', !canInstall);
+        }
+      };
+      syncAutoUpdateUi();
+      if (btnToggleAutoUpdate) {
+        btnToggleAutoUpdate.addEventListener('click', () => {
+          const next = !isAutoUpdateEnabled();
+          try { localStorage.setItem('dp_auto_update_apk', next ? '1' : '0'); } catch {}
+          syncAutoUpdateUi();
+          showToast(next ? 'Auto-Update aktiviert' : 'Auto-Update pausiert');
+        });
+      }
+
+      const triggerApkInstall = () => {
+        try {
+          if (window.DeskPulseAndroid.installApkUpdate) window.DeskPulseAndroid.installApkUpdate(pendingApkUrl);
+        } catch { showToast('Bitte APK manuell laden', true); }
+      };
+
       async function checkAndroidAppUpdate(manual) {
+        syncAutoUpdateUi();
         try {
           const v = await api('/api/app-version');
           const curCode = (window.DeskPulseAndroid.getVersionCode && window.DeskPulseAndroid.getVersionCode()) || 0;
-          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '2.0.0';
+          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '3.3.0';
           const infoEl = document.getElementById('androidVerInfo');
           const ban = document.getElementById('androidUpdateBanner');
           if (infoEl) infoEl.textContent = 'Installiert: v' + curName + ' · PC-Server: v' + (v.versionName || curName);
-          if (v && v.versionCode > curCode) {
+          if (v && Number(v.versionCode) > Number(curCode)) {
             pendingApkUrl = v.apkUrl || '/download/deskpulse-mobile.apk';
             document.getElementById('androidUpdateTitle').textContent = '⬆️ Update v' + v.versionName + ' verfügbar';
             if (ban) ban.style.display = 'flex';
-            if (manual) showToast('Update v' + v.versionName + ' bereit zum Installieren!');
+            if (topUpdateTitle) topUpdateTitle.textContent = '⬆️ Update v' + v.versionName + ' verfügbar';
+            if (topUpdateSub) topUpdateSub.textContent = 'Installiert: v' + curName + ' → Neu: v' + v.versionName;
+            if (topUpdateBanner) topUpdateBanner.classList.add('show');
+
+            const vCodeStr = String(v.versionCode);
+            let alreadyAutoTried = false;
+            try { alreadyAutoTried = localStorage.getItem('dp_auto_updated_code') === vCodeStr; } catch {}
+            if (isAutoUpdateEnabled() && !alreadyAutoTried && !manual) {
+              try { localStorage.setItem('dp_auto_updated_code', vCodeStr); } catch {}
+              showToast('🔄 App-Update v' + v.versionName + ' wird automatisch geladen…');
+              triggerApkInstall();
+            } else if (manual) {
+              showToast('Update v' + v.versionName + ' bereit zum Installieren!');
+            }
           } else {
             if (ban) ban.style.display = 'none';
+            if (topUpdateBanner) topUpdateBanner.classList.remove('show');
             if (manual) showToast('✓ Android-App ist aktuell (v' + curName + ')');
           }
         } catch {
           if (manual) showToast('Update-Prüfung fehlgeschlagen', true);
         }
       }
+      window.__dpCheckAutoUpdate = () => checkAndroidAppUpdate(false);
       document.getElementById('btnCheckAndroidUpdate').addEventListener('click', () => checkAndroidAppUpdate(true));
-      document.getElementById('btnAndroidInstallUpdate').addEventListener('click', () => {
-        try {
-          if (window.DeskPulseAndroid.installApkUpdate) window.DeskPulseAndroid.installApkUpdate(pendingApkUrl);
-        } catch { showToast('Bitte APK manuell laden', true); }
-      });
+      document.getElementById('btnAndroidInstallUpdate').addEventListener('click', triggerApkInstall);
+      if (btnTopAutoUpdate) btnTopAutoUpdate.addEventListener('click', triggerApkInstall);
       setTimeout(() => checkAndroidAppUpdate(false), 1800);
     }
   } else {
@@ -5795,6 +5929,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + activeTab));
       if (activeTab === 'apps') { loadAppsAndWindows(); loadTasks(true); }
+      if (activeTab === 'april') { loadAprilHistory(); loadAprilMemories(); }
       if (activeTab === 'deck') pollTelemetry();
       if (activeTab === 'mouse') loadMonitors();
       if (activeTab === 'files') { ensureFsLoaded(); refreshClipboard(); refreshPcFiles(); }
@@ -7851,11 +7986,20 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   inputCamera.addEventListener('change', () => { handleFiles(inputCamera.files); inputCamera.value = ''; });
   document.getElementById('btnRefreshFiles').addEventListener('click', refreshPcFiles);
 
-  // ---- MOBILE AI & NOTIFY & STATUS ----
+  // ---- MOBILE AI (APRIL BRAIN 2.0) & NOTIFY & STATUS ----
   const aiLog = document.getElementById('aiLog');
   const aiPromptInput = document.getElementById('aiPromptInput');
   const btnAiScreenVision = document.getElementById('btnAiScreenVision');
+  const btnAiVoice = document.getElementById('btnAiVoice');
+  const aprilMemDrawer = document.getElementById('aprilMemDrawer');
+  const aprilMemList = document.getElementById('aprilMemList');
+  const aprilMemInput = document.getElementById('aprilMemInput');
+  const btnAprilMemToggle = document.getElementById('btnAprilMemToggle');
+  const aprilMemCountBadge = document.getElementById('aprilMemCountBadge');
   let aiIncludeScreen = true;
+  let aprilRecognition = null;
+  let aprilHistoryLoaded = false;
+
   if (btnAiScreenVision) {
     btnAiScreenVision.addEventListener('click', () => {
       aiIncludeScreen = !aiIncludeScreen;
@@ -7864,22 +8008,364 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       showToast(aiIncludeScreen ? 'KI sieht deinen PC-Bildschirm' : 'Bildschirm-Vision pausiert');
     });
   }
-  async function sendAiPrompt() {
-    const prompt = aiPromptInput.value.trim();
-    if (!prompt) return;
-    aiPromptInput.value = '';
-    const uDiv = document.createElement('div'); uDiv.className = 'ai-msg user'; uDiv.textContent = prompt;
-    aiLog.appendChild(uDiv); aiLog.scrollTop = aiLog.scrollHeight;
-    const waitDiv = document.createElement('div'); waitDiv.className = 'ai-msg bot'; waitDiv.textContent = aiIncludeScreen ? '👁️ Analysiere PC-Bildschirm & denke nach…' : '✨ Denke nach…';
-    aiLog.appendChild(waitDiv); aiLog.scrollTop = aiLog.scrollHeight;
+
+  function isSpokenHangup(text) {
+    const t = String(text || '').toLowerCase().replace(/[.!?,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return false;
+    if (/\b(?:auflegen|call\s+beenden|anruf\s+beenden|gespr(?:ä|ae)ch\s+beenden|hang\s*up|tsch(?:ü|ue)ss\s+april)\b/.test(t)) {
+      return true;
+    }
+    if (/\bleg\s+(?:(?:bitte|mal|schnell|jetzt|sofort|einfach)\s+)*(?:(?:den\s+anruf|das\s+telefon)\s+)?auf\b/.test(t)) {
+      return true;
+    }
+    if (/^(?:(?:hey|ok|okay|hi)\s+)?(?:april\s+)?mach\s+(?:(?:bitte|mal|einfach|jetzt|sofort|dich)\s+)*aus$/.test(t)) {
+      return true;
+    }
+    return false;
+  }
+
+  function stopMobileAprilSpeech(showHangupToast) {
+    if (aprilRecognition) {
+      const rec = aprilRecognition;
+      aprilRecognition = null;
+      try { rec.abort(); } catch { try { rec.stop(); } catch {} }
+    }
+    if (btnAiVoice) btnAiVoice.classList.remove('listening');
     try {
-      const res = await api('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, includeScreen: aiIncludeScreen }) });
-      waitDiv.textContent = (res && res.answer) || 'Fertig.';
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === 'function') {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+    if (showHangupToast) {
+      vibrate(18);
+      showToast('📵 Aufgelegt');
+    }
+  }
+
+  function formatAprilActionPill(item) {
+    if (!item) return null;
+    if (typeof item === 'string') {
+      const label = item.trim();
+      if (!label) return null;
+      const isEnd = /end_call|aufgelegt|auflegen/i.test(label);
+      return { label, endCall: isEnd, isErr: false };
+    }
+    if (typeof item !== 'object') return null;
+    const rawLabel = (item.label || item.text || item.title || '').toString().trim();
+    const t = String(item.type || item.action || item.name || '').trim().toLowerCase();
+    const val = item.value !== undefined && item.value !== null ? String(item.value).trim() : '';
+    const isErr = item.ok === false;
+    if (t === 'end_call') {
+      return { label: rawLabel || '📵 Aufgelegt', endCall: true, isErr };
+    }
+    if (rawLabel) {
+      return { label: rawLabel, endCall: /end_call|aufgelegt/i.test(t), isErr };
+    }
+    if (!t) return null;
+    const map = {
+      set_timer: '⏱️ Timer' + (val ? ' ' + val : ''),
+      timer: '⏱️ Timer' + (val ? ' ' + val : ''),
+      cancel_timer: '⏱️ Timer aus',
+      set_volume: '🔊 Lautstärke' + (val ? ' ' + val + '%' : ''),
+      volume: '🔊 Lautstärke' + (val ? ' ' + val + '%' : ''),
+      mute: '🔇 Stumm',
+      unmute: '🔊 Ton an',
+      media_play_pause: '⏯️ Medien',
+      media_next: '⏭️ Nächster Titel',
+      media_prev: '⏮️ Vorheriger Titel',
+      media: '🎵 Medien' + (val ? ': ' + val : ''),
+      screenshot: '📸 Screenshot',
+      clip: '🎬 Clip erstellt',
+      create_clip: '🎬 Clip erstellt',
+      save_clip: '🎬 Clip gespeichert',
+      clean_desktop: '🧹 Desktop Clean',
+      sort_desktop: '🧹 Desktop sortiert',
+      desktop_clean: '🧹 Desktop Clean',
+      gaming_mode: '🎮 Gaming-Modus',
+      set_theme: '🎨 Theme' + (val ? ': ' + val : ''),
+      theme: '🎨 Theme' + (val ? ': ' + val : ''),
+      launch_app: '🚀 App' + (val ? ': ' + val : ''),
+      open_app: '🚀 App' + (val ? ': ' + val : ''),
+      open_url: '🌐 Link geöffnet',
+      pc_status: '📊 PC-Status',
+      status: '📊 PC-Status',
+      lock: '🔒 PC gesperrt',
+      sleep: '💤 Energiesparmodus',
+      shutdown: '⏻ Herunterfahren',
+      remember: '🧠 Gemerkt',
+      save_memory: '🧠 Gemerkt',
+      set_brightness: '☀️ Helligkeit' + (val ? ' ' + val + '%' : ''),
+    };
+    const label = map[t] || ('⚡ ' + t.replace(/_/g, ' ') + (val ? ': ' + val : ''));
+    return { label, endCall: false, isErr };
+  }
+
+  function extractAprilPills(res) {
+    if (!res || typeof res !== 'object') return [];
+    let raw = [];
+    if (Array.isArray(res.executedPills) && res.executedPills.length > 0) {
+      raw = res.executedPills;
+    } else if (Array.isArray(res.actions) && res.actions.length > 0) {
+      raw = res.actions;
+    } else if (res.action) {
+      raw = [res.action];
+    }
+    return raw.map(formatAprilActionPill).filter(Boolean);
+  }
+
+  function responseHasEndCall(res) {
+    if (!res || typeof res !== 'object') return false;
+    if (res.endCall === true) return true;
+    if (res.action && String(res.action.type || res.action.action || '').toLowerCase() === 'end_call') return true;
+    if (Array.isArray(res.actions) && res.actions.some(a => a && String(a.type || a.action || '').toLowerCase() === 'end_call')) return true;
+    if (Array.isArray(res.executedPills) && res.executedPills.some(p => {
+      if (typeof p === 'string') return /\bend_call\b/i.test(p);
+      return p && String(p.type || p.action || '').toLowerCase() === 'end_call';
+    })) return true;
+    return false;
+  }
+
+  function createAprilBotBubble(answerText, pills) {
+    const div = document.createElement('div');
+    div.className = 'ai-msg bot';
+    const meta = document.createElement('div');
+    meta.className = 'ai-msg-meta';
+    meta.textContent = '✨ April';
+    div.appendChild(meta);
+    const body = document.createElement('div');
+    body.textContent = answerText || 'Fertig.';
+    div.appendChild(body);
+    if (Array.isArray(pills) && pills.length > 0) {
+      const wrap = document.createElement('div');
+      wrap.className = 'april-action-pills';
+      pills.forEach(p => {
+        const pill = document.createElement('span');
+        pill.className = 'april-action-pill' + (p.endCall ? ' end-call' : '') + (p.isErr ? ' err' : '');
+        pill.textContent = p.label;
+        wrap.appendChild(pill);
+      });
+      div.appendChild(wrap);
+    }
+    return div;
+  }
+
+  function createAprilUserBubble(text) {
+    const div = document.createElement('div');
+    div.className = 'ai-msg user';
+    const meta = document.createElement('div');
+    meta.className = 'ai-msg-meta';
+    meta.textContent = 'Du';
+    div.appendChild(meta);
+    const body = document.createElement('div');
+    body.textContent = text;
+    div.appendChild(body);
+    return div;
+  }
+
+  function renderAprilMemories(list) {
+    const items = Array.isArray(list) ? list : [];
+    const n = items.length;
+    if (btnAprilMemToggle) btnAprilMemToggle.textContent = '🧠 ' + n + (n === 1 ? ' Erinnerung' : ' Erinnerungen');
+    if (aprilMemCountBadge) aprilMemCountBadge.textContent = String(n);
+    if (!aprilMemList) return;
+    aprilMemList.innerHTML = '';
+    if (!n) {
+      aprilMemList.innerHTML = '<div class="muted" style="text-align:center;padding:8px 0">Noch keine Erinnerungen gespeichert.</div>';
+      return;
+    }
+    items.forEach(m => {
+      const txt = typeof m === 'string' ? m : (m && (m.fact || m.text || m.memory) || '');
+      if (!txt) return;
+      const row = document.createElement('div');
+      row.className = 'april-mem-item';
+      row.textContent = '• ' + txt;
+      aprilMemList.appendChild(row);
+    });
+  }
+
+  async function loadAprilMemories() {
+    try {
+      const res = await api('/api/ai/memories');
+      const items = Array.isArray(res) ? res : (res && Array.isArray(res.memories) ? res.memories : []);
+      renderAprilMemories(items);
+    } catch {}
+  }
+
+  async function loadAprilHistory() {
+    if (!aiLog) return;
+    try {
+      const res = await api('/api/ai/history');
+      const items = Array.isArray(res) ? res : (res && Array.isArray(res.history) ? res.history : []);
+      aiLog.innerHTML = '';
+      if (!items.length) {
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.3. Tippe auf einen Schnell-Chip oder sprich einfach mit mir.', []));
+      } else {
+        items.slice(-40).forEach(msg => {
+          if (!msg) return;
+          const role = String(msg.role || '').toLowerCase();
+          const txt = String(msg.text || msg.content || msg.answer || '');
+          if (role === 'user') {
+            if (txt) aiLog.appendChild(createAprilUserBubble(txt));
+          } else {
+            const pills = extractAprilPills({
+              executedPills: msg.executedPills,
+              actions: msg.actions,
+              action: msg.action,
+            });
+            aiLog.appendChild(createAprilBotBubble(txt || 'Ausgeführt.', pills));
+          }
+        });
+      }
+      aiLog.scrollTop = aiLog.scrollHeight;
+      aprilHistoryLoaded = true;
+    } catch {
+      if (!aprilHistoryLoaded) {
+        aiLog.innerHTML = '';
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.3. Wie kann ich dir auf dem PC helfen?', []));
+      }
+    }
+  }
+
+  if (btnAprilMemToggle && aprilMemDrawer) {
+    btnAprilMemToggle.addEventListener('click', () => {
+      aprilMemDrawer.classList.toggle('open');
+      if (aprilMemDrawer.classList.contains('open')) loadAprilMemories();
+    });
+  }
+  const btnAprilRefresh = document.getElementById('btnAprilRefresh');
+  if (btnAprilRefresh) {
+    btnAprilRefresh.addEventListener('click', () => {
+      loadAprilHistory();
+      loadAprilMemories();
+      showToast('April synchronisiert');
+    });
+  }
+  const btnAprilMemAdd = document.getElementById('btnAprilMemAdd');
+  async function addAprilMemoryFromInput() {
+    if (!aprilMemInput) return;
+    const fact = aprilMemInput.value.trim();
+    if (!fact) return;
+    aprilMemInput.value = '';
+    try {
+      const res = await api('/api/ai/memory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fact }),
+      });
+      if (res && Array.isArray(res.memories)) renderAprilMemories(res.memories);
+      else loadAprilMemories();
+      showToast('🧠 Erinnerung gespeichert');
+    } catch (e) { showToast(e.message, true); }
+  }
+  if (btnAprilMemAdd) btnAprilMemAdd.addEventListener('click', addAprilMemoryFromInput);
+  if (aprilMemInput) aprilMemInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addAprilMemoryFromInput(); } });
+
+  async function sendAiPrompt(overridePrompt, overrideScreen) {
+    const prompt = (typeof overridePrompt === 'string' ? overridePrompt : aiPromptInput.value).trim();
+    if (!prompt) return;
+    if (typeof overridePrompt !== 'string') aiPromptInput.value = '';
+    const useScreen = typeof overrideScreen === 'boolean' ? overrideScreen : aiIncludeScreen;
+
+    if (isSpokenHangup(prompt)) {
+      stopMobileAprilSpeech(true);
+      aiLog.appendChild(createAprilUserBubble(prompt));
+      aiLog.appendChild(createAprilBotBubble('Alles klar, bis später!', [{ label: '📵 Aufgelegt', endCall: true, isErr: false }]));
+      aiLog.scrollTop = aiLog.scrollHeight;
+      return;
+    }
+
+    aiLog.appendChild(createAprilUserBubble(prompt));
+    aiLog.scrollTop = aiLog.scrollHeight;
+    const waitDiv = document.createElement('div');
+    waitDiv.className = 'ai-msg bot';
+    waitDiv.textContent = useScreen ? '👁️ Analysiere PC-Bildschirm & denke nach…' : '✨ Denke nach…';
+    aiLog.appendChild(waitDiv);
+    aiLog.scrollTop = aiLog.scrollHeight;
+    try {
+      const res = await api('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, includeScreen: useScreen }),
+      });
+      const pills = extractAprilPills(res);
+      const isEndCall = responseHasEndCall(res);
+      if (isEndCall) {
+        stopMobileAprilSpeech(true);
+        if (!pills.some(p => p.endCall)) pills.push({ label: '📵 Aufgelegt', endCall: true, isErr: false });
+      }
+      const botBubble = createAprilBotBubble((res && res.answer) || 'Fertig.', pills);
+      waitDiv.replaceWith(botBubble);
+      if (res && Array.isArray(res.memoriesSaved) && res.memoriesSaved.length > 0) {
+        loadAprilMemories();
+      }
       aiLog.scrollTop = aiLog.scrollHeight;
     } catch (e) { waitDiv.remove(); showToast(e.message, true); }
   }
-  document.getElementById('btnAiSend').addEventListener('click', sendAiPrompt);
+
+  document.getElementById('btnAiSend').addEventListener('click', () => sendAiPrompt());
   aiPromptInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendAiPrompt(); } });
+
+  const aprilSmartChips = document.getElementById('aprilSmartChips');
+  if (aprilSmartChips) {
+    aprilSmartChips.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-april-chip]');
+      if (!chip) return;
+      vibrate(10);
+      const prompt = chip.getAttribute('data-april-chip') || '';
+      const forceScreen = chip.getAttribute('data-april-screen') === '1';
+      sendAiPrompt(prompt, forceScreen ? true : aiIncludeScreen);
+    });
+  }
+
+  if (btnAiVoice) {
+    btnAiVoice.addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showToast('Spracheingabe wird hier nicht unterstützt', true);
+        return;
+      }
+      if (aprilRecognition) {
+        stopMobileAprilSpeech(false);
+        return;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = 'de-DE';
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        aprilRecognition = rec;
+        btnAiVoice.classList.add('listening');
+        vibrate(12);
+        rec.onresult = (ev) => {
+          const transcript = (ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || '').trim();
+          aprilRecognition = null;
+          btnAiVoice.classList.remove('listening');
+          if (!transcript) return;
+          if (isSpokenHangup(transcript)) {
+            stopMobileAprilSpeech(true);
+            aiLog.appendChild(createAprilUserBubble(transcript));
+            aiLog.appendChild(createAprilBotBubble('Alles klar, bis später!', [{ label: '📵 Aufgelegt', endCall: true, isErr: false }]));
+            aiLog.scrollTop = aiLog.scrollHeight;
+            return;
+          }
+          sendAiPrompt(transcript);
+        };
+        rec.onerror = () => {
+          aprilRecognition = null;
+          btnAiVoice.classList.remove('listening');
+        };
+        rec.onend = () => {
+          if (aprilRecognition === rec) aprilRecognition = null;
+          btnAiVoice.classList.remove('listening');
+        };
+        rec.start();
+      } catch {
+        aprilRecognition = null;
+        btnAiVoice.classList.remove('listening');
+        showToast('Mikrofon konnte nicht gestartet werden', true);
+      }
+    });
+  }
 
   function getBatterySnapshot() {
     if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.getBatteryInfo === 'function') {
@@ -8033,6 +8519,99 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     if (rdImg) rdImg.src = BLANK_IMG;
   });
 
+  function initCollapsibleCards() {
+    const FOLD_STORE_KEY = 'dp_fold_cards_v1';
+    let savedCollapsed = {};
+    try {
+      const raw = localStorage.getItem(FOLD_STORE_KEY);
+      if (raw) savedCollapsed = JSON.parse(raw) || {};
+    } catch { savedCollapsed = {}; }
+    const persist = () => {
+      try { localStorage.setItem(FOLD_STORE_KEY, JSON.stringify(savedCollapsed)); } catch {}
+    };
+    const tapHaptic = () => {
+      try {
+        if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.haptic === 'function') {
+          window.DeskPulseAndroid.haptic(8);
+        }
+      } catch {}
+    };
+
+    const cards = Array.from(document.querySelectorAll('.tab-panel .card'));
+    cards.forEach((card, idx) => {
+      if (card.classList.contains('no-fold') || card.classList.contains('dp-collapsible')) return;
+      if (card.closest('#tab-april') || card.id === 'aiMobileCard') return;
+      const head = card.querySelector(':scope > .card-head');
+      if (!head) return;
+
+      const titleEl = head.querySelector('.card-title, h2, h3');
+      const rawKey = (card.id || (titleEl ? titleEl.textContent : '') || ('card-' + idx))
+        .toString()
+        .toLowerCase()
+        .replace(/[^a-z0-9äöüß]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+      const panelId = (card.closest('.tab-panel') && card.closest('.tab-panel').id) || 'tab';
+      const foldKey = panelId + ':' + (rawKey || ('idx-' + idx));
+      card.dataset.foldKey = foldKey;
+
+      const body = document.createElement('div');
+      body.className = 'dp-fold-body';
+      let sibling = head.nextSibling;
+      while (sibling) {
+        const next = sibling.nextSibling;
+        body.appendChild(sibling);
+        sibling = next;
+      }
+      card.appendChild(body);
+
+      const chev = document.createElement('span');
+      chev.className = 'dp-fold-chev';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.textContent = '▾';
+      head.appendChild(chev);
+
+      head.classList.add('dp-fold-head');
+      card.classList.add('dp-collapsible');
+      if (savedCollapsed[foldKey]) card.classList.add('is-collapsed');
+
+      head.addEventListener('click', (e) => {
+        if (e.target && e.target.closest('button, a, input, select, textarea, label, .chip, .btn')) return;
+        const willCollapse = !card.classList.contains('is-collapsed');
+        card.classList.toggle('is-collapsed', willCollapse);
+        if (willCollapse) savedCollapsed[foldKey] = true;
+        else delete savedCollapsed[foldKey];
+        persist();
+        tapHaptic();
+      });
+    });
+
+    const btnAllFold = document.getElementById('btnToggleAllFold');
+    if (btnAllFold) {
+      btnAllFold.addEventListener('click', () => {
+        const activePanel = document.querySelector('.tab-panel.active');
+        if (!activePanel) return;
+        const panelCards = Array.from(activePanel.querySelectorAll('.card.dp-collapsible'));
+        if (!panelCards.length) return showToast('Keine klappbaren Bereiche auf diesem Tab');
+        const anyCollapsed = panelCards.some(c => c.classList.contains('is-collapsed'));
+        panelCards.forEach(c => {
+          const k = c.dataset.foldKey;
+          if (anyCollapsed) {
+            c.classList.remove('is-collapsed');
+            if (k) delete savedCollapsed[k];
+          } else {
+            c.classList.add('is-collapsed');
+            if (k) savedCollapsed[k] = true;
+          }
+        });
+        persist();
+        tapHaptic();
+        showToast(anyCollapsed ? 'Alle Bereiche geöffnet' : 'Alle Bereiche zugeklappt');
+      });
+    }
+  }
+
+  initCollapsibleCards();
   connectSse();
   syncDesignTokens();
   pollTelemetry();

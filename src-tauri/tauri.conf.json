@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DeskPulse Studio",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "identifier": "com.deskpulse.studio",
   "build": {
     "frontendDist": "../public"
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "studio",
-        "title": "DeskPulse Studio v3.2 (Rust)",
+        "title": "DeskPulse Studio v3.3 (Rust)",
         "url": "studio.html",
         "width": 1220,
         "height": 790,

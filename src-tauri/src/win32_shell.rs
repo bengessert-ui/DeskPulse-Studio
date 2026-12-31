@@ -74,7 +74,7 @@ use windows::{
                 GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_BOTTOM, HWND_BROADCAST, HWND_NOTOPMOST,
                 HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
                 SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
-                SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE,
+                SWP_SHOWWINDOW, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE,
                 SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, WM_CLOSE, WM_SYSCOMMAND, WS_BORDER, WS_CAPTION,
                 WS_CHILD,
                 WS_CLIPSIBLINGS, WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
@@ -2146,6 +2146,26 @@ pub fn minimize_window(hwnd: isize) -> bool {
     }
 }
 
+/// Maximizes a target window (`ShowWindow(SW_MAXIMIZE)`).
+pub fn maximize_window(hwnd: isize) -> bool {
+    if hwnd == 0 {
+        return false;
+    }
+    #[cfg(windows)]
+    unsafe {
+        let h = HWND(hwnd as *mut c_void);
+        if !IsWindow(h).as_bool() {
+            return false;
+        }
+        let _ = ShowWindow(h, SW_MAXIMIZE);
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Sends `WM_CLOSE` to a target window cleanly.
 pub fn close_window(hwnd: isize) -> bool {
     if hwnd == 0 {
@@ -2338,6 +2358,72 @@ pub fn snap_window(hwnd: isize, x: i32, y: i32, w: i32, h_px: i32) -> bool {
         let _ = (x, y, w, h_px);
         false
     }
+}
+
+/// Snaps a window to a monitor work-area preset: `"left"`, `"right"`, `"center"`, `"top"`, `"bottom"`.
+pub fn snap_window_preset(hwnd: isize, preset: &str) -> bool {
+    ensure_dpi_aware();
+    if hwnd == 0 {
+        return false;
+    }
+    let work = {
+        #[cfg(windows)]
+        unsafe {
+            let h = HWND(hwnd as *mut c_void);
+            if !IsWindow(h).as_bool() {
+                return false;
+            }
+            let hmon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO::default();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(hmon, &mut info).as_bool() {
+                let wk = info.rcWork;
+                Some((wk.left, wk.top, wk.right - wk.left, wk.bottom - wk.top))
+            } else {
+                None
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            None::<(i32, i32, i32, i32)>
+        }
+    }
+    .or_else(|| {
+        let mons = get_monitors();
+        mons.iter()
+            .find(|m| m.is_primary)
+            .or_else(|| mons.first())
+            .map(|m| (m.work_x, m.work_y, m.work_width, m.work_height))
+    });
+
+    let Some((wx, wy, ww, wh)) = work else {
+        return false;
+    };
+    if ww < 160 || wh < 120 {
+        return false;
+    }
+
+    let key = preset.trim().to_lowercase();
+    let (x, y, w, h_px) = match key.as_str() {
+        "left" | "snap_left" | "snap-left" => (wx, wy, ww / 2, wh),
+        "right" | "snap_right" | "snap-right" => {
+            let half = ww / 2;
+            (wx + half, wy, ww - half, wh)
+        }
+        "top" | "snap_top" | "snap-top" => (wx, wy, ww, wh / 2),
+        "bottom" | "snap_bottom" | "snap-bottom" => {
+            let half = wh / 2;
+            (wx, wy + half, ww, wh - half)
+        }
+        "center" | "snap_center" | "snap-center" => {
+            let cw = ((ww as f64) * 0.70).round() as i32;
+            let ch = ((wh as f64) * 0.78).round() as i32;
+            (wx + (ww - cw) / 2, wy + (wh - ch) / 2, cw, ch)
+        }
+        _ => return false,
+    };
+
+    snap_window(hwnd, x, y, w, h_px)
 }
 
 /// Detects whether a genuine third-party application is running fullscreen on the primary monitor
@@ -3027,6 +3113,150 @@ pub fn get_quick_user_folders() -> Vec<Value> {
         json!({ "name": "Videos", "path": videos.to_string_lossy() }),
         json!({ "name": "Benutzerordner", "path": profile.to_string_lossy() }),
     ]
+}
+
+/// Fast 2-level case-insensitive substring file search across Desktop, Downloads, Documents, Pictures, Videos.
+pub fn find_user_files(query: &str, limit: usize) -> Vec<Value> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+
+    let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\Users\\Default".to_string());
+    let home_path = PathBuf::from(&home);
+
+    #[cfg(windows)]
+    let roots: Vec<(&str, PathBuf)> = vec![
+        (
+            "Desktop",
+            known_folder_path(&FOLDERID_Desktop).unwrap_or_else(|| home_path.join("Desktop")),
+        ),
+        (
+            "Downloads",
+            known_folder_path(&FOLDERID_Downloads).unwrap_or_else(|| home_path.join("Downloads")),
+        ),
+        (
+            "Dokumente",
+            known_folder_path(&FOLDERID_Documents).unwrap_or_else(|| home_path.join("Documents")),
+        ),
+        (
+            "Bilder",
+            known_folder_path(&FOLDERID_Pictures).unwrap_or_else(|| home_path.join("Pictures")),
+        ),
+        (
+            "Videos",
+            known_folder_path(&FOLDERID_Videos).unwrap_or_else(|| home_path.join("Videos")),
+        ),
+    ];
+
+    #[cfg(not(windows))]
+    let roots: Vec<(&str, PathBuf)> = vec![
+        ("Desktop", home_path.join("Desktop")),
+        ("Downloads", home_path.join("Downloads")),
+        ("Dokumente", home_path.join("Documents")),
+        ("Bilder", home_path.join("Pictures")),
+        ("Videos", home_path.join("Videos")),
+    ];
+
+    let should_skip = |name_lower: &str| -> bool {
+        if name_lower.starts_with('.') {
+            return true;
+        }
+        matches!(
+            name_lower,
+            "node_modules"
+                | ".git"
+                | "target"
+                | "dist"
+                | "build"
+                | "__pycache__"
+                | "$recycle.bin"
+                | "system volume information"
+                | "desktop.ini"
+                | "thumbs.db"
+        )
+    };
+
+    let mut results: Vec<Value> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for (folder_label, root_path) in roots {
+        if results.len() >= limit {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(&root_path) else {
+            continue;
+        };
+        let mut subdirs: Vec<PathBuf> = Vec::new();
+
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let lower = name.to_lowercase();
+            if should_skip(&lower) {
+                continue;
+            }
+            let path = entry.path();
+            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if lower.contains(&needle) {
+                let path_str = path.to_string_lossy().to_string();
+                let key = path_str.to_lowercase();
+                if seen.insert(key) {
+                    results.push(json!({
+                        "name": name,
+                        "path": path_str,
+                        "folder": folder_label,
+                        "isDir": is_dir
+                    }));
+                    if results.len() >= limit {
+                        return results;
+                    }
+                }
+            }
+            if is_dir && subdirs.len() < 80 {
+                subdirs.push(path);
+            }
+        }
+
+        for sub in subdirs {
+            if results.len() >= limit {
+                break;
+            }
+            let Ok(sub_entries) = fs::read_dir(&sub) else {
+                continue;
+            };
+            let sub_folder = sub
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(|s| format!("{folder_label}\\{s}"))
+                .unwrap_or_else(|| folder_label.to_string());
+            for entry in sub_entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let lower = name.to_lowercase();
+                if should_skip(&lower) {
+                    continue;
+                }
+                if lower.contains(&needle) {
+                    let path = entry.path();
+                    let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                    let path_str = path.to_string_lossy().to_string();
+                    let key = path_str.to_lowercase();
+                    if seen.insert(key) {
+                        results.push(json!({
+                            "name": name,
+                            "path": path_str,
+                            "folder": sub_folder,
+                            "isDir": is_dir
+                        }));
+                        if results.len() >= limit {
+                            return results;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    results
 }
 
 /// Returns the most recently used Windows files from `%APPDATA%\Microsoft\Windows\Recent`.

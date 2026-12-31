@@ -514,6 +514,124 @@
         rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
     }
 
+    .panel-brain {
+      border-color: color-mix(in srgb, var(--st-accent) 38%, rgba(168, 85, 247, 0.34));
+      background:
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--st-accent) 15%, transparent), transparent 46%),
+        radial-gradient(circle at 100% 0%, rgba(168, 85, 247, 0.14), transparent 44%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.8);
+    }
+
+    .ai-capability-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 6px 0 2px;
+    }
+
+    .ai-capability-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4.5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--st-text-main);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 14%, transparent), rgba(168, 85, 247, 0.1));
+      border: 1px solid color-mix(in srgb, var(--st-accent) 32%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    :root[data-theme-mode="light"] .ai-capability-pill {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 12%, transparent), rgba(168, 85, 247, 0.08));
+      border-color: color-mix(in srgb, var(--st-accent) 38%, transparent);
+    }
+
+    .ai-timers-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    :root[data-theme-mode="light"] .ai-timers-box {
+      background: rgba(15, 23, 42, 0.03);
+      border-color: rgba(15, 23, 42, 0.1);
+    }
+
+    .ai-timers-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ai-timers-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ai-timer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(255, 255, 255, 0.03));
+      border: 1px solid rgba(251, 191, 36, 0.34);
+    }
+
+    .ai-timer-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .ai-timer-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--st-text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ai-timer-countdown {
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fcd34d;
+      flex-shrink: 0;
+    }
+
+    :root[data-theme-mode="light"] .ai-timer-countdown {
+      color: #b45309;
+      background: rgba(245, 158, 11, 0.16);
+    }
+
+    .ai-timers-empty {
+      font-size: 12px;
+      color: var(--st-text-muted);
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+    }
+
+    :root[data-theme-mode="light"] .ai-timers-empty {
+      border-color: rgba(15, 23, 42, 0.16);
+    }
+
     .ai-memory-chips-wrap {
       display: flex;
       flex-wrap: wrap;
@@ -1109,7 +1227,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v3.2.0 · Rust</span>
+        <span class="brand-tag">v3.3.0 · Rust</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -1126,7 +1244,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v3.2.1 · Rust</span>
+            <span class="brand-tag">v3.3.0 · Rust</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -1196,12 +1314,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v3.2.1</span>
+              <span class="nav-pill nav-pill-emerald">v3.3.0</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v3.2.1</span>
+              <span class="nav-pill">v3.3.0</span>
             </button>
           </div>
 
@@ -2180,7 +2298,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v3.2.1 Rust Remote</span>
+              <span class="badge">v3.3.0 Rust Remote</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -2266,6 +2384,84 @@
                   <span class="switch-slider"></span>
                 </label>
               </div>
+            </div>
+          </div>
+
+          <!-- April Brain 2.0 — Intelligenz, Persönlichkeit & Timer -->
+          <div class="panel-box panel-brain" id="aiBrainCard">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <div class="title-with-badge">
+                  <strong>🧠 April Brain 2.0 — Intelligenz, Persönlichkeit &amp; Timer</strong>
+                  <span class="badge badge-original">40+ PC-Aktionen</span>
+                </div>
+                <span>Steuere Aprils Stil, kostenloses Live-Web-Wissen, natürliches Sprach-Auflegen sowie aktive Sprach-Timer</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Persönlichkeit</strong>
+                <span>Legt Tonfall &amp; Antwortstil von April in Chat, Widget, Wake-Popup und Live-Call fest</span>
+              </div>
+              <select id="selAiPersonality" style="min-width:250px;">
+                <option value="freundlich">Freundlich &amp; Warm · Standard</option>
+                <option value="profi">Sachlich &amp; Präzise</option>
+                <option value="witzig">Locker &amp; Schlagfertig</option>
+                <option value="kurz">Ultra-Kurz &amp; Direkt</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Live-Web-Wissen (Gratis)</strong>
+                <span>Kostenlose Wikipedia-, Wetter- &amp; DuckDuckGo-Fakten ohne zusätzlichen API-Key</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAiWebSearch" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Sprach-Auflegen aktiv</strong>
+                <span>Beendet Calls &amp; Sprachaufnahme per „Leg auf“, „Tschüss April“ oder „Call beenden“</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAiVoiceHangup" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="ai-timers-box">
+              <div class="ai-timers-head">
+                <div class="control-label" style="gap:1px;">
+                  <strong>⏰ Aktive Timer</strong>
+                  <span>Sprach-Timer von April — laufen zuverlässig im Hintergrund weiter</span>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn" id="btnAiTimerTest1m" title="Startet einen 1-Minuten-Test-Timer">+1 Min Test</button>
+                  <button type="button" class="btn" id="btnAiTimerTest5m" title="Startet einen 5-Minuten-Timer">+5 Min</button>
+                  <button type="button" class="btn" id="btnAiTimerRefresh" title="Timer-Liste aktualisieren">↻</button>
+                </div>
+              </div>
+              <div class="ai-timers-list" id="aiTimersList">
+                <div class="ai-timers-empty">Keine aktiven Timer — sag April z. B. „Stell einen Timer auf 5 Minuten“ oder nutze die Schnell-Buttons oben.</div>
+              </div>
+            </div>
+
+            <div class="ai-capability-pills" aria-label="Aprils PC-Fähigkeiten">
+              <span class="ai-capability-pill">📵 Sprach-Auflegen</span>
+              <span class="ai-capability-pill">⏰ Timer</span>
+              <span class="ai-capability-pill">🎛️ Voicemeeter</span>
+              <span class="ai-capability-pill">🔊 App-Lautstärke</span>
+              <span class="ai-capability-pill">🎨 18 Themes</span>
+              <span class="ai-capability-pill">🪟 Window-Snap</span>
+              <span class="ai-capability-pill">🔎 Dateisuche</span>
+              <span class="ai-capability-pill">📝 Notizen</span>
+              <span class="ai-capability-pill">⚡ Makros</span>
+              <span class="ai-capability-pill">🌐 Web-Wissen</span>
             </div>
           </div>
 
@@ -2772,17 +2968,34 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.2.1 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.3.0 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.2.1</span>
-                  <strong>Aufgeräumter April-Header, neues Smartphone-Sync-Widget, echter PC-Autostart &amp; Backup-/Papierkorb-Fix</strong>
+                  <span class="changelog-ver-badge emerald">v3.3.0</span>
+                  <strong>April Brain 2.0 — Gemini 3 Flash, Sprach-Auflegen, Live-Web-Wissen, Timer &amp; 40+ PC-Aktionen</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🧠 April Brain 2.0 &amp; Persönlichkeiten:</strong> Wähle live zwischen <em>Freundlich &amp; Warm</em>, <em>Sachlich &amp; Präzise</em>, <em>Locker &amp; Schlagfertig</em> und <em>Ultra-Kurz &amp; Direkt</em> — inklusive Gemini 3 Flash Unterstützung.</li>
+                <li><strong>📵 Natürliches Sprach-Auflegen:</strong> Beende Calls und Sprachaufnahmen einfach per „Leg auf“, „Tschüss April“ oder „Call beenden“ — ohne Fehlalarme bei Sätzen wie „Leg die Datei auf den Desktop“.</li>
+                <li><strong>🌐 Kostenloses Live-Web-Wissen:</strong> April greift optional ohne Extra-Key auf Live-Fakten von Wikipedia, Wetterdiensten und DuckDuckGo zu.</li>
+                <li><strong>⏰ Intelligente Sprach-Timer:</strong> Stelle und verwalte Timer direkt per Sprache oder im Studio — mit Live-Countdown, 1-Klick-Abbrechen und Timer-Benachrichtigungen im April-Widget.</li>
+                <li><strong>⚡ 40+ PC-Aktionen mit Widget-Parität:</strong> Alle neuen v3.3 Backend-Aktionen (Voicemeeter, App-Lautstärke, 18 Themes, Window-Snap, Dateisuche, Notizen, Makros u. v. m.) laufen nahtlos über <code>aiExecAction</code> direkt im April-KI-Widget.</li>
+                <li><strong>📱 Handy-App v3.3 Auto-Update &amp; ein-/ausklappbare Karten:</strong> Automatischer APK-Update-Check mit Top-Banner &amp; Android-Installationshilfe, ein-/ausklappbare Karten in allen Tabs (gespeichert + <code>⇅ Alle auf/zu</code>), sowie April Action-Pills, Quick-Chips &amp; mobiles Sprach-Auflegen.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.2.1</span>
+                  <strong>Aufgeräumter April-Header, neues Smartphone-Sync-Widget, echter PC-Autostart &amp; Backup-/Papierkorb-Fix</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>✨ April KI-Header repariert:</strong> Zweizeilige, saubere Kopfzeile im April-Assistenten und responsives Wrapping im April-KI-Widget – keine überlappenden Badges oder Buttons mehr.</li>
@@ -3113,7 +3326,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge" id="infoVersionBadge">v3.2.1 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.3.0 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>

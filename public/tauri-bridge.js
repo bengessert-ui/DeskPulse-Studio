@@ -347,6 +347,10 @@
     // 2. Smarte KI-Widgets & Sortier-Assistent
     aiAsk: (prompt, extraContext) => invoke('ai:ask', prompt, extraContext),
     aiAskAudio: (audioBase64, mimeType, extraContext) => invoke('ai:ask-audio', audioBase64, mimeType, extraContext),
+    aiExecAction: (action) => invoke('ai:exec-action', action),
+    aiTimerSet: (payload) => invoke('ai:timer-set', payload),
+    aiTimerList: () => invoke('ai:timer-list'),
+    aiTimerCancel: (id) => invoke('ai:timer-cancel', id),
     aiSetCallState: (active) => invoke('ai:set-call-state', active),
     aiTestConnection: (overrideSettings) => invoke('ai:test-connection', overrideSettings),
     aiVoiceListen: (timeoutSec) => invoke('ai:voice-listen', timeoutSec),
@@ -436,7 +440,7 @@
       return file.webkitRelativePath || file.name || '';
     },
 
-    // Subscriptions (all 25 live events)
+    // Subscriptions (all 26 live events)
     onStateChanged: (callback) => listen('state:changed', (payload) => {
       applyDesignTokens(payload);
       if (typeof callback === 'function') callback(payload);
@@ -465,6 +469,7 @@
     onAiCallState: (callback) => listen('ai:call-state', callback, true),
     onAiHistoryUpdated: (callback) => listen('ai:history-updated', callback, true),
     onAiMemoriesUpdated: (callback) => listen('ai:memories-updated', callback, true),
+    onAiTimerFired: (callback) => listen('ai:timer-fired', callback, true),
   };
 
   Object.defineProperty(window, 'deskpulse', {
