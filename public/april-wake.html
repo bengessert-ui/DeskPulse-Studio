@@ -544,7 +544,7 @@
       const closeBtn = document.getElementById('closeBtn');
 
       const DEFAULT_TEXT = '„Hey April, ich höre zu…“';
-      const DEFAULT_SUB = 'Dauerhaft aktiv · Sprich los oder ✕ zum Schließen';
+      const DEFAULT_SUB = 'Dauerhaft aktiv · Sprich los (jederzeit dazwischenreden) oder ✕';
       const VALID_MODES = new Set(['listening', 'thinking', 'speaking', 'done', 'muted', 'idle']);
 
       const MODE_GLYPH = {
@@ -564,7 +564,13 @@
         'set-accent-color', 'set-surface-style', 'set-win-style',
         'toggle-visualizer', 'toggle-widget', 'restore-backup', 'create-backup',
         'run-macro', 'press-hotkey', 'type-text', 'add-note', 'forget-memory',
-        'find-files', 'window-action', 'apply-theme', 'open-app'
+        'find-files', 'window-action', 'apply-theme', 'open-app',
+        'streampulse-launch', 'streampulse-focus', 'streampulse-tts-stop',
+        'streampulse-say', 'streampulse-sound', 'streampulse-sound-stop',
+        'streampulse-obs-scene', 'streampulse-obs-stream', 'streampulse-obs-record',
+        'streampulse-obs-vcam', 'streampulse-chat-send', 'streampulse-chat-summarize',
+        'streampulse-overlay-toggle', 'streampulse-vcam-start', 'streampulse-vcam-stop',
+        'streampulse-popup-test'
       ]);
       const LOCAL_FALLBACK_ACTIONS = new Set(['window-action', 'apply-theme', 'open-app']);
 
@@ -619,10 +625,16 @@
 
       // Standalone persistent voice loop state
       let popupVisible = false;
+      let hostCapturing = false;
       let micMuted = false;
       let visionEnabled = false;
       let busy = false;
       let speaking = false;
+      let currentSpokenText = '';
+      let currentSpokenWords = new Set();
+      let speechStartedAt = 0;
+      let bargeInActive = false;
+      let aecStream = null;
       let ttsVoice = '';
       let ttsRate = 1.0;
       let wakeWordName = 'april';
@@ -683,7 +695,7 @@
       function updateControlButtons() {
         if (micBtn) {
           micBtn.classList.toggle('is-muted', micMuted);
-          micBtn.classList.toggle('is-active', !micMuted && recRunning && !speaking && !busy);
+          micBtn.classList.toggle('is-active', !micMuted && recRunning && !busy && !hostCapturing);
           micBtn.textContent = micMuted ? '🔇' : '🎙️';
           micBtn.title = micMuted
             ? 'Mikrofon fortsetzen'
@@ -738,9 +750,73 @@
         if (recentHistory.length > 32) recentHistory = recentHistory.slice(-32);
       }
 
+      const INSTANT_INTERRUPT_RX = /\b(stopp?|halt|warte|nein|hör\s+auf|aufhören|klappe|ruhi?g|leg\s+auf|auflegen|tschüss|tschau|moment|kurz|hey\s+april|april)\b/i;
+
+      function normalizeForEcho(raw) {
+        return String(raw || '')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function isLikelyEcho(rawTranscript) {
+        const norm = normalizeForEcho(rawTranscript);
+        if (!norm || norm.length < 2) return true;
+        if (INSTANT_INTERRUPT_RX.test(norm)) return false;
+        const allWords = norm.split(' ').filter(Boolean);
+        if (Date.now() - speechStartedAt < 350 && allWords.length < 2) return true;
+        const words = allWords.filter((w) => w.length >= 3);
+        if (words.length === 0) return true;
+        let matches = 0;
+        for (const w of words) {
+          if (currentSpokenWords.has(w) || (currentSpokenText && currentSpokenText.includes(w))) {
+            matches += 1;
+          }
+        }
+        const ratio = matches / words.length;
+        if (ratio >= 0.65 && words.length < 6) return true;
+        return false;
+      }
+
+      function primeAecStream() {
+        if (aecStream || !popupVisible) return;
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
+        try {
+          const p = navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+          if (p && typeof p.then === 'function') {
+            p.then((stream) => {
+              if (!popupVisible || aecStream) {
+                try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+                return;
+              }
+              aecStream = stream;
+            }).catch(() => {});
+          }
+        } catch {}
+      }
+
+      function releaseAecStream() {
+        if (!aecStream) return;
+        try {
+          aecStream.getTracks().forEach((t) => {
+            try { t.stop(); } catch {}
+          });
+        } catch {}
+        aecStream = null;
+      }
+
       function stopCurrentSpeech() {
         speakToken += 1;
         speaking = false;
+        currentSpokenText = '';
+        currentSpokenWords.clear();
         if (currentAudioResolve) {
           const fn = currentAudioResolve;
           currentAudioResolve = null;
@@ -768,7 +844,16 @@
         if (!clean || !popupVisible) return;
         const myToken = ++speakToken;
         speaking = true;
+        currentSpokenText = normalizeForEcho(clean);
+        currentSpokenWords = new Set(currentSpokenText.split(' ').filter((w) => w.length >= 3));
+        speechStartedAt = Date.now();
+        bargeInActive = false;
         updateControlButtons();
+
+        // Keep recognition active during speech for real-time voice barge-in
+        if (!busy && !micMuted && !hostCapturing && !recPermDenied) {
+          startListening();
+        }
 
         // Primary: Neural HD TTS (Gemini HD / Edge Neural)
         if (window.deskpulse && typeof window.deskpulse.aiTtsSpeak === 'function') {
@@ -807,11 +892,16 @@
                 currentAudio = audio;
                 audio.onended = finish;
                 audio.onerror = finish;
+                speechStartedAt = Date.now();
                 safetyTimer = setTimeout(finish, Math.min(45000, Math.max(8000, clean.length * 115)));
                 const p = audio.play();
                 if (p && typeof p.catch === 'function') p.catch(finish);
               });
-              if (myToken === speakToken) speaking = false;
+              if (myToken === speakToken) {
+                speaking = false;
+                currentSpokenText = '';
+                currentSpokenWords.clear();
+              }
               updateControlButtons();
               return;
             }
@@ -820,7 +910,11 @@
 
         // Offline fallback ONLY if Neural TTS failed
         if (myToken !== speakToken || !popupVisible || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
-          if (myToken === speakToken) speaking = false;
+          if (myToken === speakToken) {
+            speaking = false;
+            currentSpokenText = '';
+            currentSpokenWords.clear();
+          }
           updateControlButtons();
           return;
         }
@@ -842,13 +936,18 @@
             utt.rate = ttsRate;
             utt.onend = finish;
             utt.onerror = finish;
+            speechStartedAt = Date.now();
             safetyTimer = setTimeout(finish, Math.min(45000, Math.max(7000, clean.length * 105)));
             window.speechSynthesis.speak(utt);
           } catch {
             finish();
           }
         });
-        if (myToken === speakToken) speaking = false;
+        if (myToken === speakToken) {
+          speaking = false;
+          currentSpokenText = '';
+          currentSpokenWords.clear();
+        }
         updateControlButtons();
       }
 
@@ -1156,17 +1255,17 @@
       }
 
       function scheduleRestartListening(delayMs) {
-        if (!popupVisible || micMuted || busy || speaking || recPermDenied) return;
+        if (!popupVisible || micMuted || busy || hostCapturing || recPermDenied) return;
         if (recRestartTimer) clearTimeout(recRestartTimer);
         recRestartTimer = setTimeout(() => {
           recRestartTimer = null;
           startListening();
-        }, Math.max(200, delayMs || 300));
+        }, Math.max(80, delayMs || 300));
       }
 
       function startListening() {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR || !popupVisible || micMuted || busy || speaking || recRunning || recPermDenied) return;
+        if (!SR || !popupVisible || micMuted || busy || hostCapturing || recRunning || recPermDenied) return;
 
         recRunning = true;
         updateControlButtons();
@@ -1179,7 +1278,7 @@
 
           r.onstart = () => {
             recErrorBackoffMs = 350;
-            if (!busy && !speaking && !micMuted) {
+            if (!busy && !speaking && !micMuted && !hostCapturing && !bargeInActive) {
               setMode('listening', undefined, visionEnabled ? 'Dauerhaft aktiv · 👁️ Vision AN · Sprich los' : DEFAULT_SUB);
             }
             updateControlButtons();
@@ -1187,7 +1286,7 @@
 
           r.onresult = (ev) => {
             recErrorBackoffMs = 350;
-            if (!popupVisible || busy || speaking || micMuted) return;
+            if (!popupVisible || busy || hostCapturing || micMuted) return;
             let interim = '';
             let finalText = '';
             for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -1196,9 +1295,36 @@
               if (ev.results[i].isFinal) finalText += (finalText ? ' ' : '') + t;
               else interim += (interim ? ' ' : '') + t;
             }
+
+            if (speaking) {
+              const candidate = (finalText || interim).trim();
+              if (candidate.length < 2 || isLikelyEcho(candidate)) return;
+
+              // Genuine real-time user barge-in!
+              stopCurrentSpeech();
+              bargeInActive = true;
+              setMode('listening', `„${candidate}“`, '🎙️ Unterbrochen – ich höre zu…');
+              updateControlButtons();
+
+              if (finalText) {
+                if (isSpokenHangup(candidate)) {
+                  sayGoodbyeAndHide('Alles klar, bis gleich!');
+                  return;
+                }
+                const esc = wakeWordName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const stripped = finalText.trim().replace(new RegExp(`^(?:hey|hallo|hi|okay|ok)?\\s*${esc}[,.:!?\\s-]*`, 'i'), '').trim();
+                const prompt = stripped || finalText.trim();
+                if (prompt.length >= 2) {
+                  stopListening();
+                  handleUserUtterance(prompt);
+                }
+              }
+              return;
+            }
+
             if (interim) {
               wakeText.textContent = `„${interim}“`;
-              wakeSub.textContent = 'Ich höre zu…';
+              wakeSub.textContent = bargeInActive ? '🎙️ Unterbrochen – ich höre zu…' : 'Ich höre zu…';
             }
             if (finalText && finalText.length >= 2) {
               const cleaned = finalText.trim();
@@ -1233,7 +1359,7 @@
             if (!recRunning) return;
             recRunning = false;
             updateControlButtons();
-            if (popupVisible && !micMuted && !busy && !speaking && !recPermDenied) {
+            if (popupVisible && !micMuted && !busy && !hostCapturing && !recPermDenied) {
               scheduleRestartListening(recErrorBackoffMs);
             }
           };
@@ -1258,6 +1384,7 @@
         }
 
         busy = true;
+        bargeInActive = false;
         stopListening();
         stopCurrentSpeech();
         setMode(
@@ -1308,14 +1435,19 @@
           return;
         }
         const statusSub = actionPills.length
-          ? `${actionPills.slice(0, 2).join(' · ')} · Sprich weiter oder ✕`
-          : 'April spricht…';
+          ? `${actionPills.slice(0, 2).join(' · ')} · Einfach dazwischenreden`
+          : 'April spricht… (einfach dazwischenreden)';
         setMode('speaking', displayReply, statusSub);
         updateControlButtons();
 
         await speakReply(reply);
 
         if (!popupVisible) return;
+        if (bargeInActive) {
+          // Preserve the live interrupting transcript UI
+          updateControlButtons();
+          return;
+        }
 
         if (micMuted) {
           setMode('muted', displayReply, 'Mikrofon pausiert · 🎙️ zum Weiterreden');
@@ -1334,9 +1466,12 @@
 
       function invokeHide(immediate) {
         popupVisible = false;
+        hostCapturing = false;
         busy = false;
+        bargeInActive = false;
         stopListening();
         stopCurrentSpeech();
+        releaseAecStream();
         pill.classList.remove('is-visible');
         pill.classList.add('is-hiding');
         try {
@@ -1355,17 +1490,83 @@
 
         if (payload.visible === false) {
           popupVisible = false;
+          hostCapturing = false;
           busy = false;
+          bargeInActive = false;
           stopListening();
           stopCurrentSpeech();
+          releaseAecStream();
           pill.classList.remove('is-visible');
           pill.classList.add('is-hiding');
           return;
         }
 
         const wasVisible = popupVisible;
+
+        if (payload.capturing === true) {
+          popupVisible = true;
+          hostCapturing = true;
+          micMuted = false;
+          bargeInActive = false;
+          stopListening();
+          stopCurrentSpeech();
+          if (!pill.classList.contains('is-visible')) {
+            pill.classList.remove('is-hiding');
+            void pill.offsetWidth;
+            requestAnimationFrame(() => pill.classList.add('is-visible'));
+          }
+          const capText = (typeof payload.text === 'string' && payload.text.trim())
+            ? payload.text
+            : (!wasVisible ? DEFAULT_TEXT : undefined);
+          const capSub = (typeof payload.sub === 'string' && payload.sub.trim())
+            ? payload.sub
+            : (!wasVisible ? 'Ich höre zu…' : undefined);
+          setMode('listening', capText, capSub);
+          updateControlButtons();
+          return;
+        }
+
         popupVisible = true;
         micMuted = false;
+
+        if (!pill.classList.contains('is-visible')) {
+          pill.classList.remove('is-hiding');
+          void pill.offsetWidth;
+          requestAnimationFrame(() => pill.classList.add('is-visible'));
+        }
+
+        const cmd = typeof payload.command === 'string' ? payload.command.trim() : '';
+        if (cmd) {
+          hostCapturing = false;
+          primeAecStream();
+          stopListening();
+          stopCurrentSpeech();
+          updateControlButtons();
+          if (!busy) {
+            handleUserUtterance(cmd);
+          }
+          return;
+        }
+
+        if (payload.handoffListen === true) {
+          hostCapturing = false;
+          bargeInActive = false;
+          stopCurrentSpeech();
+          setMode(
+            'listening',
+            (typeof payload.text === 'string' && payload.text.trim()) ? payload.text : '„Ich höre zu…“',
+            (typeof payload.sub === 'string' && payload.sub.trim()) ? payload.sub : DEFAULT_SUB
+          );
+          updateControlButtons();
+          scheduleRestartListening(120);
+          setTimeout(() => {
+            if (popupVisible && !hostCapturing && !micMuted) primeAecStream();
+          }, 120);
+          return;
+        }
+
+        hostCapturing = false;
+        primeAecStream();
 
         if (payload.mode && VALID_MODES.has(String(payload.mode))) {
           pill.setAttribute('data-mode', String(payload.mode));
@@ -1382,12 +1583,6 @@
           wakeSub.textContent = DEFAULT_SUB;
         }
 
-        if (!pill.classList.contains('is-visible')) {
-          pill.classList.remove('is-hiding');
-          void pill.offsetWidth;
-          requestAnimationFrame(() => pill.classList.add('is-visible'));
-        }
-
         updateControlButtons();
 
         const announceText = typeof payload.announceText === 'string' ? payload.announceText.trim() : '';
@@ -1396,7 +1591,6 @@
             ? payload.sub.trim()
             : '⏰ Erinnerung · 🎙️ zum Antworten oder ✕ zum Schließen';
           const wantListenAfter = payload.autoListen === true;
-          stopListening();
           stopCurrentSpeech();
           const displayAnnounce = cleanDisplayText(announceText) || announceText;
           setMode('speaking', displayAnnounce, announceSub);
@@ -1404,7 +1598,7 @@
           const announcePromise = speakReply(announceText);
           const myAnnounceToken = speakToken;
           announcePromise.then(() => {
-            if (!popupVisible || speaking || busy || speakToken !== myAnnounceToken) return;
+            if (!popupVisible || speaking || busy || bargeInActive || speakToken !== myAnnounceToken) return;
             if (wantListenAfter && !micMuted) {
               setMode('listening', displayAnnounce, 'Ich höre weiter zu… · ✕ zum Schließen');
               scheduleRestartListening(280);
@@ -1416,16 +1610,7 @@
           return;
         }
 
-        const cmd = typeof payload.command === 'string' ? payload.command.trim() : '';
-        if (cmd) {
-          if (!busy) {
-            stopCurrentSpeech();
-            handleUserUtterance(cmd);
-          }
-          return;
-        }
-
-        if (payload.autoListen !== false && !busy && !speaking && !micMuted) {
+        if (payload.autoListen !== false && !busy && !hostCapturing && !micMuted) {
           startListening();
         }
       }
@@ -1436,12 +1621,14 @@
         if (speaking) {
           stopCurrentSpeech();
           micMuted = false;
+          bargeInActive = false;
           setMode('listening', '„Ich höre zu…“', DEFAULT_SUB);
           startListening();
           return;
         }
         micMuted = !micMuted;
         if (micMuted) {
+          bargeInActive = false;
           stopListening();
           setMode('muted', undefined, 'Mikrofon pausiert · 🎙️ zum Weiterreden');
         } else {

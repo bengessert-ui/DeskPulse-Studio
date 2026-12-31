@@ -3,6 +3,7 @@ pub mod audio;
 pub mod phone_sync;
 pub mod portals_rules;
 pub mod store;
+pub mod streampulse;
 pub mod telemetry;
 pub mod updater;
 pub mod voicemeeter;
@@ -44,7 +45,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.3.0";
+const APP_VERSION: &str = "3.4.0";
 
 #[derive(Debug, Clone)]
 pub struct AprilTimer {
@@ -380,6 +381,7 @@ impl AppState {
             personality,
             web_search_enabled,
             in_live_call,
+            streampulse_summary: String::new(),
         }
     }
 
@@ -1131,7 +1133,8 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             };
             let settings = s.get_ai_settings(None);
             let extra = json!({ "includeScreen": include_screen });
-            let ctx = s.build_ai_context(Some(&extra));
+            let mut ctx = s.build_ai_context(Some(&extra));
+            ctx.streampulse_summary = streampulse::build_ai_context_summary().await;
             let resp = ai_tts::ask_assistant(&prompt, &ctx, &settings).await;
             let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
             let app_opt = s.app_handle.lock().clone();
@@ -2827,6 +2830,47 @@ fn action_res(ok: bool, handled: bool, pill: impl Into<String>, extra_text: impl
     })
 }
 
+fn wrap_streampulse_result(res: Value) -> Value {
+    let ok = res.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    let pill = res
+        .get("pill")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| res.get("message").and_then(Value::as_str))
+        .or_else(|| res.get("error").and_then(Value::as_str))
+        .unwrap_or(if ok {
+            "StreamPulse OK"
+        } else {
+            "StreamPulse Fehler"
+        })
+        .to_string();
+    let extra_text = if !ok {
+        res.get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    } else {
+        res.get("data")
+            .and_then(|d| {
+                d.get("summary")
+                    .or_else(|| d.get("message"))
+                    .or_else(|| d.get("text"))
+            })
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    };
+    let mut out = action_res(ok, true, pill, extra_text, false);
+    if let (Some(out_obj), Some(res_obj)) = (out.as_object_mut(), res.as_object()) {
+        for key in ["error", "url", "data", "action"] {
+            if let Some(v) = res_obj.get(key) {
+                out_obj.insert(key.to_string(), v.clone());
+            }
+        }
+    }
+    out
+}
+
 fn str_field<'a>(action: &'a Value, keys: &[&str]) -> Option<&'a str> {
     for k in keys {
         if let Some(s) = action.get(*k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()) {
@@ -3696,6 +3740,53 @@ async fn execute_april_backend_action(
             } else {
                 action_res(false, true, format!("App nicht gefunden: {query}"), "", false)
             }
+        }
+
+        // ---- Pulse Suite: StreamPulse Studio ----
+        "streampulse_launch" | "streampulse_focus" => {
+            wrap_streampulse_result(streampulse::launch_or_focus().await)
+        }
+        "streampulse_tts_stop" => {
+            wrap_streampulse_result(streampulse::execute_action("tts_stop", action).await)
+        }
+        "streampulse_say" => {
+            wrap_streampulse_result(streampulse::execute_action("tts_say", action).await)
+        }
+        "streampulse_sound" | "streampulse_sound_play" => {
+            wrap_streampulse_result(streampulse::execute_action("sound_play", action).await)
+        }
+        "streampulse_sound_stop" => {
+            wrap_streampulse_result(streampulse::execute_action("sound_stop", action).await)
+        }
+        "streampulse_obs_scene" => {
+            wrap_streampulse_result(streampulse::execute_action("obs_scene", action).await)
+        }
+        "streampulse_obs_stream" => {
+            wrap_streampulse_result(streampulse::execute_action("obs_stream", action).await)
+        }
+        "streampulse_obs_record" => {
+            wrap_streampulse_result(streampulse::execute_action("obs_record", action).await)
+        }
+        "streampulse_obs_vcam" => {
+            wrap_streampulse_result(streampulse::execute_action("obs_vcam", action).await)
+        }
+        "streampulse_chat_send" => {
+            wrap_streampulse_result(streampulse::execute_action("chat_send", action).await)
+        }
+        "streampulse_chat_summarize" => {
+            wrap_streampulse_result(streampulse::execute_action("chat_summarize", action).await)
+        }
+        "streampulse_overlay_toggle" => {
+            wrap_streampulse_result(streampulse::execute_action("overlay_toggle", action).await)
+        }
+        "streampulse_vcam_start" => {
+            wrap_streampulse_result(streampulse::execute_action("vcam_start", action).await)
+        }
+        "streampulse_vcam_stop" => {
+            wrap_streampulse_result(streampulse::execute_action("vcam_stop", action).await)
+        }
+        "streampulse_popup_test" => {
+            wrap_streampulse_result(streampulse::execute_action("popup_test", action).await)
         }
 
         _ => action_res(false, false, "", "", false),
@@ -4928,6 +5019,20 @@ async fn dp_invoke(
             Ok(json!({ "ok": true }))
         }
 
+        // ---- Pulse Suite: StreamPulse Studio Integration ----
+        "streampulse:status" => Ok(streampulse::get_status().await),
+
+        "streampulse:launch" => Ok(streampulse::launch_or_focus().await),
+
+        "streampulse:action" => {
+            let action = arg(0).as_str().unwrap_or("").to_string();
+            let payload = match args.get(1) {
+                Some(v) if !v.is_null() => v.clone(),
+                _ => json!({}),
+            };
+            Ok(streampulse::execute_action(&action, &payload).await)
+        }
+
         // ---- Auto-Updater ----
         "updater:version" => Ok(json!({
             "version": APP_VERSION,
@@ -5536,7 +5641,8 @@ async fn dp_invoke(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or("assist");
             let settings = st.get_ai_settings(None);
-            let ctx = st.build_ai_context(extra);
+            let mut ctx = st.build_ai_context(extra);
+            ctx.streampulse_summary = streampulse::build_ai_context_summary().await;
             let resp = ai_tts::ask_assistant(&prompt, &ctx, &settings).await;
             let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
             st.persist_ai_exchange(
@@ -5559,7 +5665,8 @@ async fn dp_invoke(
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or("assist");
             let settings = st.get_ai_settings(None);
-            let ctx = st.build_ai_context(extra);
+            let mut ctx = st.build_ai_context(extra);
+            ctx.streampulse_summary = streampulse::build_ai_context_summary().await;
             let resp = ai_tts::ask_assistant_with_audio(&audio_b64, &mime, &ctx, &settings).await;
             if !resp.silent {
                 let actions_vals = collect_ai_actions(&resp.action, &resp.actions);

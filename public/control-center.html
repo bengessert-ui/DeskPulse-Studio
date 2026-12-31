@@ -943,6 +943,134 @@
       border-color: var(--dp-accent);
       transform: translateY(-1px);
     }
+
+    /* Pulse Suite · StreamPulse Studio (conditional violet card) */
+    .cc-sp-card {
+      border-color: rgba(139, 92, 246, 0.36);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.16), transparent 55%),
+        radial-gradient(circle at 100% 100%, rgba(168, 85, 247, 0.1), transparent 55%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.028));
+    }
+
+    :root[data-theme-mode="light"] .cc-sp-card {
+      border-color: rgba(124, 58, 237, 0.28);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.12), transparent 55%),
+        rgba(255, 255, 255, 0.7);
+    }
+
+    .cc-sp-head-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .cc-sp-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.35px;
+      color: var(--dp-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cc-sp-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      background: rgba(139, 92, 246, 0.18);
+      color: #ddd6fe;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .cc-sp-pill.is-live {
+      border-color: rgba(16, 185, 129, 0.52);
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+
+    :root[data-theme-mode="light"] .cc-sp-pill {
+      color: #6d28d9;
+      background: rgba(139, 92, 246, 0.14);
+    }
+
+    :root[data-theme-mode="light"] .cc-sp-pill.is-live {
+      color: #047857;
+      background: rgba(16, 185, 129, 0.16);
+    }
+
+    .cc-sp-sub {
+      font-size: 10.5px;
+      color: var(--dp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+
+    .cc-sp-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .cc-sp-btn {
+      padding: 6.5px 7px;
+      border-radius: 9px;
+      border: 1px solid rgba(139, 92, 246, 0.28);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+
+    .cc-sp-btn:hover:not(:disabled) {
+      border-color: #a78bfa;
+      background: rgba(139, 92, 246, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .cc-sp-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .cc-sp-btn.primary {
+      background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .cc-sp-btn.primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
+    }
+
+    .cc-sp-btn.live-obs {
+      border-color: rgba(244, 63, 94, 0.55);
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+    }
+
+    :root[data-theme-mode="light"] .cc-sp-btn.live-obs {
+      color: #be123c;
+    }
   </style>
 </head>
 <body>
@@ -1092,6 +1220,22 @@
       <button class="dp2-qa-btn" id="btnQuickShelf" type="button">📥 Shelf (Alt+S)</button>
     </div>
 
+    <div class="cc-card cc-sp-card" id="ccStreamPulseCard" style="display:none;">
+      <div class="cc-card-head">
+        <div class="cc-sp-head-left">
+          <span class="cc-sp-title">🎙️ StreamPulse Studio</span>
+        </div>
+        <span class="cc-sp-pill" id="ccSpPill">Bereit</span>
+      </div>
+      <div class="cc-sp-sub" id="ccSpSub">Installiert · Pulse Suite bereit</div>
+      <div class="cc-sp-actions">
+        <button class="cc-sp-btn primary" id="btnCcSpLaunch" type="button">🚀 Öffnen</button>
+        <button class="cc-sp-btn" id="btnCcSpTtsStop" type="button">🔇 TTS Stopp</button>
+        <button class="cc-sp-btn" id="btnCcSpOverlay" type="button">🖥️ Overlay</button>
+        <button class="cc-sp-btn" id="btnCcSpFourth" type="button">🛑 Sound Stopp</button>
+      </div>
+    </div>
+
     <div class="cc-card">
       <div class="cc-card-head">
         <div class="cc-card-title">Live System-Monitor</div>
@@ -1219,6 +1363,13 @@
     const vmLivePill = document.getElementById('vmLivePill');
     const vmLiveSub = document.getElementById('vmLiveSub');
     const vmBusGrid = document.getElementById('vmBusGrid');
+    const ccStreamPulseCard = document.getElementById('ccStreamPulseCard');
+    const ccSpPill = document.getElementById('ccSpPill');
+    const ccSpSub = document.getElementById('ccSpSub');
+    const btnCcSpLaunch = document.getElementById('btnCcSpLaunch');
+    const btnCcSpTtsStop = document.getElementById('btnCcSpTtsStop');
+    const btnCcSpOverlay = document.getElementById('btnCcSpOverlay');
+    const btnCcSpFourth = document.getElementById('btnCcSpFourth');
 
     const SVG_VOL_HIGH = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
     const SVG_VOL_LOW = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>';
@@ -1235,6 +1386,9 @@
     let brightTimer = null;
     let opTimer = null;
     let statsInterval = null;
+    let spInterval = null;
+    let latestSpStatus = null;
+    let spRefreshInFlight = false;
     let armedPowerBtn = null;
     let armedTimer = null;
     let isPanelOpen = false;
@@ -1357,6 +1511,7 @@
       });
 
       renderProfileSwitcher(state);
+      refreshStreamPulseCard();
     }
 
     function renderProfileSwitcher(state) {
@@ -1912,11 +2067,106 @@
       ccPanel.classList.add('is-open');
     }
 
+    async function refreshStreamPulseCard() {
+      if (!ccStreamPulseCard || typeof window.deskpulse.streamPulseStatus !== 'function') {
+        if (ccStreamPulseCard) ccStreamPulseCard.style.display = 'none';
+        return;
+      }
+      if (spRefreshInFlight) return;
+      spRefreshInFlight = true;
+      try {
+        const st = await window.deskpulse.streamPulseStatus();
+        latestSpStatus = st || null;
+        if (!st || !st.installed) {
+          ccStreamPulseCard.style.display = 'none';
+          return;
+        }
+        ccStreamPulseCard.style.display = 'flex';
+        const running = !!(st.running || st.connected);
+        const obsConnected = !!(st.obsConnected ?? st.obs_connected ?? (st.obs && st.obs.connected));
+        const obsStreaming = !!(st.obsStreaming ?? st.obs_streaming ?? (st.obs && st.obs.streaming));
+        const obsScene = String(st.obsScene ?? st.obs_scene ?? (st.obs && st.obs.scene) ?? '').trim();
+        const twitchChannel = String(st.twitchChannel ?? st.twitch_channel ?? (st.twitch && st.twitch.channel) ?? '').trim();
+        const twitchUser = String(st.twitchUser ?? st.twitch_user ?? (st.twitch && st.twitch.user) ?? '').trim();
+
+        if (ccSpPill) {
+          ccSpPill.textContent = running ? 'Live' : 'Bereit';
+          ccSpPill.classList.toggle('is-live', running);
+        }
+
+        if (ccSpSub) {
+          if (running) {
+            const parts = [];
+            if (twitchChannel) parts.push(`#${twitchChannel.replace(/^#/, '')}`);
+            else if (twitchUser) parts.push(`@${twitchUser.replace(/^@/, '')}`);
+            if (obsConnected) parts.push(obsScene ? `OBS: ${obsScene}` : (obsStreaming ? 'OBS: Live' : 'OBS verbunden'));
+            ccSpSub.textContent = parts.length ? parts.join(' · ') : 'Verbunden · Steuerung aktiv';
+          } else {
+            const ver = st.version ? `v${String(st.version).replace(/^v/i, '')}` : '';
+            ccSpSub.textContent = ver ? `Installiert (${ver}) · Bereit zum Starten` : 'Installiert · Bereit zum Starten';
+          }
+        }
+
+        if (btnCcSpLaunch) {
+          btnCcSpLaunch.textContent = running ? '🚀 Fokus' : '🚀 Öffnen';
+        }
+        if (btnCcSpTtsStop) btnCcSpTtsStop.disabled = !running;
+        if (btnCcSpOverlay) btnCcSpOverlay.disabled = !running;
+        if (btnCcSpFourth) {
+          btnCcSpFourth.disabled = !running;
+          if (running && obsConnected) {
+            btnCcSpFourth.textContent = obsStreaming ? '🔴 OBS Stopp' : '🎬 OBS Stream';
+            btnCcSpFourth.dataset.spAction = 'obs_stream';
+            btnCcSpFourth.classList.toggle('live-obs', obsStreaming);
+          } else {
+            btnCcSpFourth.textContent = '🛑 Sound Stopp';
+            btnCcSpFourth.dataset.spAction = 'sound_stop';
+            btnCcSpFourth.classList.remove('live-obs');
+          }
+        }
+      } catch {
+        ccStreamPulseCard.style.display = 'none';
+      } finally {
+        spRefreshInFlight = false;
+      }
+    }
+
+    async function runCcSpAction(action, btnEl) {
+      if (typeof window.deskpulse.streamPulseAction !== 'function') return;
+      if (btnEl) btnEl.disabled = true;
+      try {
+        await window.deskpulse.streamPulseAction(action, {});
+        setTimeout(refreshStreamPulseCard, 350);
+      } catch {}
+      if (btnEl) {
+        const running = !!(latestSpStatus && (latestSpStatus.running || latestSpStatus.connected));
+        btnEl.disabled = !running;
+      }
+    }
+
+    if (btnCcSpLaunch) {
+      btnCcSpLaunch.onclick = async () => {
+        if (typeof window.deskpulse.streamPulseLaunch !== 'function') return;
+        btnCcSpLaunch.disabled = true;
+        try {
+          await window.deskpulse.streamPulseLaunch();
+          setTimeout(refreshStreamPulseCard, 800);
+        } catch {}
+        btnCcSpLaunch.disabled = false;
+      };
+    }
+    if (btnCcSpTtsStop) btnCcSpTtsStop.onclick = () => runCcSpAction('tts_stop', btnCcSpTtsStop);
+    if (btnCcSpOverlay) btnCcSpOverlay.onclick = () => runCcSpAction('overlay_toggle', btnCcSpOverlay);
+    if (btnCcSpFourth) {
+      btnCcSpFourth.onclick = () => runCcSpAction(btnCcSpFourth.dataset.spAction || 'sound_stop', btnCcSpFourth);
+    }
+
     function openControlCenterPanel() {
       isPanelOpen = true;
       playOpenAnimation();
       syncHardwareSliders();
       refreshStats();
+      refreshStreamPulseCard();
       if (devicesDrawerOpen || mixerDrawerOpen) {
         fetchAudioMixerState(false);
       } else {
@@ -1924,6 +2174,8 @@
       }
       if (statsInterval) clearInterval(statsInterval);
       statsInterval = setInterval(refreshStats, 2000);
+      if (spInterval) clearInterval(spInterval);
+      spInterval = setInterval(refreshStreamPulseCard, 7000);
     }
 
     // Zero-flicker lifecycle + poll stats ONLY while open!
@@ -1943,6 +2195,10 @@
       if (statsInterval) {
         clearInterval(statsInterval);
         statsInterval = null;
+      }
+      if (spInterval) {
+        clearInterval(spInterval);
+        spInterval = null;
       }
     });
 

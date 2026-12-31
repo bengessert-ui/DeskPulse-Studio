@@ -588,7 +588,13 @@
       'set-accent-color', 'set-surface-style', 'set-win-style',
       'toggle-visualizer', 'toggle-widget', 'restore-backup', 'create-backup',
       'run-macro', 'press-hotkey', 'type-text', 'add-note', 'forget-memory',
-      'find-files', 'window-action', 'apply-theme', 'open-app'
+      'find-files', 'window-action', 'apply-theme', 'open-app',
+      'streampulse-launch', 'streampulse-focus', 'streampulse-tts-stop',
+      'streampulse-say', 'streampulse-sound', 'streampulse-sound-stop',
+      'streampulse-obs-scene', 'streampulse-obs-stream', 'streampulse-obs-record',
+      'streampulse-obs-vcam', 'streampulse-chat-send', 'streampulse-chat-summarize',
+      'streampulse-overlay-toggle', 'streampulse-vcam-start', 'streampulse-vcam-stop',
+      'streampulse-popup-test'
     ]);
     const LOCAL_FALLBACK_ACTIONS = new Set(['window-action', 'apply-theme', 'open-app']);
 
@@ -655,6 +661,22 @@
     let speakToken = 0;
     let currentTtsVoice = 'auto';
     let currentTtsRate = 1.0;
+
+    // Live-Call Voice Barge-In state (with Echo Rejection)
+    let currentSpokenText = '';
+    let currentSpokenWords = new Set();
+    let speechStartedAt = 0;
+    let bargeInRec = null;
+    let bargeInActive = false;
+    let bargeInTriggered = false;
+    let bargeInLatestText = '';
+    let bargeInCommitTimer = null;
+    let bargeInResolve = null;
+    let bargeInDonePromise = null;
+    let bargeInStartIdx = 0;
+    let bargeInRestartTimer = null;
+    let bargeInRestartCount = 0;
+    let isSpeakingNow = false;
 
     // Warm WebAudio + Microphone state for low-latency Gemini Audio VAD
     let micStream = null;
@@ -1360,8 +1382,228 @@
       return div;
     }
 
+    function normalizeBargeText(raw) {
+      return String(raw || '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function isLikelyEcho(rawTranscript) {
+      const norm = normalizeBargeText(rawTranscript);
+      if (!norm || norm.length < 2) return true;
+
+      // Explicit interrupt keywords ALWAYS break through immediately (even 1 word or inside 350ms grace)
+      if (/\b(stopp?|halt|warte|nein|hör\s+auf|aufhören|klappe|ruhi?g|leg\s+auf|auflegen|tschüss|tschau|moment|kurz|hey\s+april|april)\b/i.test(norm)) {
+        return false;
+      }
+
+      const allWords = norm.split(/\s+/).filter(Boolean);
+      if (Date.now() - speechStartedAt < 350 && allWords.length < 2) {
+        return true;
+      }
+
+      const words = allWords.filter((w) => w.length >= 3);
+      if (words.length > 0 && currentSpokenText) {
+        let matched = 0;
+        for (const w of words) {
+          if (currentSpokenWords.has(w) || currentSpokenText.includes(w)) matched += 1;
+        }
+        const ratio = matched / words.length;
+        if (ratio >= 0.65 && words.length < 6) return true;
+      } else if (allWords.length < 2) {
+        return true;
+      }
+      return false;
+    }
+
+    function stopBargeInListener(resetPromise = false) {
+      if (bargeInCommitTimer) {
+        clearTimeout(bargeInCommitTimer);
+        bargeInCommitTimer = null;
+      }
+      if (bargeInRestartTimer) {
+        clearTimeout(bargeInRestartTimer);
+        bargeInRestartTimer = null;
+      }
+      const rec = bargeInRec;
+      bargeInRec = null;
+      bargeInActive = false;
+      if (rec) {
+        try {
+          rec.onresult = null;
+          rec.onerror = null;
+          rec.onend = null;
+          rec.stop();
+        } catch {}
+      }
+      if (bargeInResolve) {
+        const res = bargeInResolve;
+        bargeInResolve = null;
+        try { res(bargeInLatestText.trim()); } catch {}
+      }
+      if (resetPromise) {
+        bargeInTriggered = false;
+        bargeInLatestText = '';
+        bargeInDonePromise = null;
+        bargeInStartIdx = 0;
+        bargeInRestartCount = 0;
+      }
+    }
+
+    function commitBargeInUtterance() {
+      if (bargeInCommitTimer) {
+        clearTimeout(bargeInCommitTimer);
+        bargeInCommitTimer = null;
+      }
+      if (bargeInRestartTimer) {
+        clearTimeout(bargeInRestartTimer);
+        bargeInRestartTimer = null;
+      }
+      const captured = bargeInLatestText.trim();
+      const rec = bargeInRec;
+      bargeInRec = null;
+      bargeInActive = false;
+      if (rec) {
+        try {
+          rec.onresult = null;
+          rec.onerror = null;
+          rec.onend = null;
+          rec.stop();
+        } catch {}
+      }
+      if (bargeInResolve) {
+        const res = bargeInResolve;
+        bargeInResolve = null;
+        try { res(captured); } catch {}
+      }
+    }
+
+    function startBargeInListener() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR || !liveCallActive || bargeInActive) return;
+      try {
+        const rec = new SR();
+        rec.lang = 'de-DE';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        bargeInStartIdx = 0;
+
+        rec.onresult = (ev) => {
+          const results = ev && ev.results;
+          if (!results || !results.length) return;
+
+          if (!bargeInTriggered) {
+            const latestIdx = Math.max(0, Math.min(results.length - 1, ev.resultIndex || 0));
+            let candidate = '';
+            let latestFinal = false;
+            for (let i = latestIdx; i < results.length; i++) {
+              const seg = results[i];
+              if (seg && seg[0] && seg[0].transcript) {
+                candidate += (candidate ? ' ' : '') + seg[0].transcript;
+              }
+              if (i === results.length - 1 && seg && seg.isFinal) latestFinal = true;
+            }
+            candidate = candidate.trim();
+            if (!isLikelyEcho(candidate)) {
+              bargeInTriggered = true;
+              bargeInStartIdx = latestIdx;
+              bargeInLatestText = candidate;
+              bargeInDonePromise = new Promise((res) => { bargeInResolve = res; });
+              stopCurrentSpeech();
+              setCallVisual('listening', `🎙️ „${candidate}“`);
+              if (bargeInCommitTimer) clearTimeout(bargeInCommitTimer);
+              const delay = (latestFinal && candidate.length >= 2) ? 260 : 1050;
+              bargeInCommitTimer = setTimeout(commitBargeInUtterance, delay);
+            }
+          } else {
+            let fullText = '';
+            let latestFinal = false;
+            for (let i = bargeInStartIdx; i < results.length; i++) {
+              const seg = results[i];
+              if (seg && seg[0] && seg[0].transcript) {
+                fullText += (fullText ? ' ' : '') + seg[0].transcript;
+              }
+              if (i === results.length - 1 && seg && seg.isFinal) latestFinal = true;
+            }
+            fullText = fullText.trim();
+            if (fullText) {
+              bargeInLatestText = fullText;
+              setCallVisual('listening', `🎙️ „${fullText}“`);
+            }
+            if (bargeInCommitTimer) clearTimeout(bargeInCommitTimer);
+            const delay = (latestFinal && bargeInLatestText.length >= 2) ? 260 : 1050;
+            bargeInCommitTimer = setTimeout(commitBargeInUtterance, delay);
+          }
+        };
+
+        rec.onerror = (ev) => {
+          const err = ev && ev.error ? String(ev.error) : '';
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            stopBargeInListener(false);
+          }
+        };
+
+        rec.onend = () => {
+          if (bargeInRec === rec) {
+            bargeInRec = null;
+            bargeInActive = false;
+          }
+          if (bargeInTriggered && bargeInResolve) {
+            commitBargeInUtterance();
+            return;
+          }
+          if (liveCallActive && isSpeakingNow && !bargeInTriggered && bargeInRestartCount < 4) {
+            bargeInRestartCount += 1;
+            if (bargeInRestartTimer) clearTimeout(bargeInRestartTimer);
+            bargeInRestartTimer = setTimeout(() => {
+              bargeInRestartTimer = null;
+              if (liveCallActive && isSpeakingNow && !bargeInActive && !bargeInTriggered) {
+                startBargeInListener();
+              }
+            }, 350);
+          }
+        };
+
+        bargeInRec = rec;
+        bargeInActive = true;
+        rec.start();
+      } catch {
+        bargeInRec = null;
+        bargeInActive = false;
+      }
+    }
+
+    async function waitForBargeInSentence() {
+      if (!bargeInTriggered) return '';
+      let captured = '';
+      if (bargeInDonePromise) {
+        let timeoutId = null;
+        try {
+          captured = await Promise.race([
+            bargeInDonePromise,
+            new Promise((res) => {
+              timeoutId = setTimeout(() => {
+                commitBargeInUtterance();
+                res(bargeInLatestText.trim());
+              }, 14000);
+            })
+          ]);
+        } finally {
+          if (timeoutId) clearTimeout(timeoutId);
+        }
+      } else {
+        captured = bargeInLatestText.trim();
+      }
+      stopBargeInListener(true);
+      return String(captured || '').trim();
+    }
+
     function stopCurrentSpeech() {
       speakToken += 1;
+      isSpeakingNow = false;
       if (currentAudio) {
         try {
           currentAudio.onended = null;
@@ -1400,6 +1642,23 @@
       if (!clean) return;
 
       const myToken = ++speakToken;
+      const trackBargeIn = Boolean(liveCallActive);
+      if (trackBargeIn) {
+        currentSpokenText = normalizeBargeText(clean);
+        currentSpokenWords = new Set(currentSpokenText.split(/\s+/).filter((w) => w.length >= 3));
+        speechStartedAt = Date.now();
+        bargeInTriggered = false;
+        bargeInLatestText = '';
+        bargeInDonePromise = null;
+        bargeInRestartCount = 0;
+      }
+
+      const finishBargeInTracking = () => {
+        isSpeakingNow = false;
+        if (trackBargeIn && !bargeInTriggered) {
+          stopBargeInListener(true);
+        }
+      };
 
       // Primary: Neural TTS (Gemini HD / Microsoft Edge Neural)
       if (window.deskpulse && typeof window.deskpulse.aiTtsSpeak === 'function') {
@@ -1408,7 +1667,10 @@
             voiceId: currentTtsVoice,
             rate: currentTtsRate
           });
-          if (myToken !== speakToken) return;
+          if (myToken !== speakToken) {
+            finishBargeInTracking();
+            return;
+          }
 
           if (res && res.ok && res.audioBase64 && res.mimeType) {
             await new Promise((resolve) => {
@@ -1442,18 +1704,28 @@
               audio.onerror = finish;
               safetyTimer = setTimeout(finish, Math.min(45000, Math.max(8000, clean.length * 110)));
 
+              isSpeakingNow = true;
+              if (trackBargeIn) {
+                speechStartedAt = Date.now();
+                startBargeInListener();
+              }
+
               const playPromise = audio.play();
               if (playPromise && typeof playPromise.catch === 'function') {
                 playPromise.catch(finish);
               }
             });
+            finishBargeInTracking();
             return;
           }
         } catch {}
       }
 
       // Offline fallback ONLY if Neural TTS failed
-      if (myToken !== speakToken || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+      if (myToken !== speakToken || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+        finishBargeInTracking();
+        return;
+      }
 
       await new Promise((resolve) => {
         let settled = false;
@@ -1475,12 +1747,18 @@
           u.rate = currentTtsRate || 1.04;
           u.onend = finish;
           u.onerror = finish;
+          isSpeakingNow = true;
+          if (trackBargeIn) {
+            speechStartedAt = Date.now();
+            startBargeInListener();
+          }
           window.speechSynthesis.speak(u);
           safetyTimer = setTimeout(finish, Math.min(24000, Math.max(4000, clean.length * 85)));
         } catch {
           finish();
         }
       });
+      finishBargeInTracking();
     }
 
     function setCallVisual(mode, label) {
@@ -1976,7 +2254,7 @@
       }
 
       if (liveCallActive) {
-        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht…');
+        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht… (Sprich einfach dazwischen zum Unterbrechen)');
         await speakAsync(answer);
         if (shouldHangup) {
           stopLiveCall();
@@ -2107,20 +2385,42 @@
       }
 
       if (liveCallActive) {
-        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht…');
+        setCallVisual('speaking', shouldHangup ? '📵 April verabschiedet sich…' : '🔊 April spricht… (Sprich einfach dazwischen zum Unterbrechen)');
         await speakAsync(finalSpoken);
         if (shouldHangup) {
           stopLiveCall();
           return { hangup: true };
         }
         // Short acoustic cooldown so speaker echo tail doesn't immediately re-trigger VAD
-        if (liveCallActive) {
+        if (liveCallActive && !bargeInTriggered) {
           await new Promise((r) => setTimeout(r, 260));
         }
       } else if (ttsEnabled) {
         speakAsync(finalSpoken);
       }
       return { ok: true, hangup: shouldHangup };
+    }
+
+    async function processChainedBargeIns() {
+      while (liveCallActive && bargeInTriggered) {
+        const rawInterrupted = await waitForBargeInSentence();
+        if (!liveCallActive) return { hangup: false };
+        const interruptedSentence = rawInterrupted.replace(/^(?:hey\s+april[\s,!.:;-]*)+/i, '').trim();
+        if (interruptedSentence.length >= 2) {
+          if (isSpokenHangup(interruptedSentence)) {
+            appendMsg('user', interruptedSentence, 'Du (🎙️)');
+            const byeEl = appendMsg('bot', 'Alles klar, bis gleich!', '✨ April · Call beendet');
+            renderActionPills(byeEl, ['📵 Aufgelegt']);
+            setCallVisual('speaking', '📵 April verabschiedet sich…');
+            await speakAsync('Alles klar, bis gleich!');
+            stopLiveCall();
+            return { hangup: true };
+          }
+          const turnRes = await sendPrompt(interruptedSentence, visionEnabled);
+          if (turnRes && turnRes.hangup) return { hangup: true };
+        }
+      }
+      return { hangup: false };
     }
 
     async function runLiveCallLoop() {
@@ -2169,6 +2469,9 @@
           if (rec && rec.ok && rec.base64) {
             const turnRes = await handleGeminiAudioTurn(rec.base64, rec.mimeType, visionEnabled);
             if (turnRes && turnRes.hangup) break;
+            const bargeRes = await processChainedBargeIns();
+            if (bargeRes && bargeRes.hangup) break;
+            if (!liveCallActive) break;
             if (turnRes && turnRes.fallbackOffline) {
               forceOfflineFallback = true;
               releaseMicResources();
@@ -2198,6 +2501,9 @@
             }
             const turnRes = await sendPrompt(spoken, visionEnabled);
             if (turnRes && turnRes.hangup) break;
+            const bargeRes = await processChainedBargeIns();
+            if (bargeRes && bargeRes.hangup) break;
+            if (!liveCallActive) break;
           } else {
             setCallVisual('listening', '🎙️ Warte auf deine Stimme…');
             await new Promise((r) => setTimeout(r, 400));
@@ -2231,6 +2537,7 @@
       if (modeSubtitle) modeSubtitle.textContent = 'Sag „Hey April“ zum Öffnen';
       btnMic.classList.remove('listening');
       listening = false;
+      stopBargeInListener(true);
       stopCurrentSpeech();
       releaseMicResources();
       if (wasActive) notifyCallState(false);
@@ -2240,6 +2547,7 @@
     document.getElementById('btnCallHangup').onclick = stopLiveCall;
     document.getElementById('btnCallInterrupt').onclick = () => {
       stopCurrentSpeech();
+      stopBargeInListener(true);
       if (activeRecorderControl) {
         try { activeRecorderControl.stopNow(); } catch {}
       }
@@ -2367,6 +2675,7 @@
     };
 
     window.addEventListener('beforeunload', () => {
+      stopBargeInListener(true);
       stopCurrentSpeech();
       releaseMicResources();
       if (liveCallActive) notifyCallState(false);

@@ -268,6 +268,8 @@ pub struct AiContext {
     pub web_search_enabled: Option<bool>,
     #[serde(default)]
     pub in_live_call: Option<bool>,
+    #[serde(default)]
+    pub streampulse_summary: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -3862,6 +3864,28 @@ fn build_system_prompt_inner(
         String::new()
     };
 
+    let streampulse_block = if context.streampulse_summary.trim().is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\n=== STREAMPULSE STUDIO INTEGRATION (AKTIV) ===\n\
+            {}\n\
+            Beantworte Fragen wie \"Läuft StreamPulse Studio gerade?\", \"Welche OBS-Szene ist aktiv?\", \"Wie hoch ist mein Hype?\" oder \"Welche Sounds gibt es?\" präzise anhand dieses Live-Status.\n\
+            Nutze die folgenden StreamPulse-Aktionen nur, wenn StreamPulse Studio installiert ist und der Nutzer sie ausdrücklich wünscht:\n\
+            - {{\"type\":\"streampulse_launch\"}} / {{\"type\":\"streampulse_focus\"}}\n\
+            - {{\"type\":\"streampulse_tts_stop\"}}\n\
+            - {{\"type\":\"streampulse_say\",\"value\":\"Text\"}}\n\
+            - {{\"type\":\"streampulse_sound\",\"value\":\"airhorn\"}}\n\
+            - {{\"type\":\"streampulse_sound_stop\"}}\n\
+            - {{\"type\":\"streampulse_obs_scene\",\"value\":\"Szenenname\"}}\n\
+            - {{\"type\":\"streampulse_obs_stream\"}} / {{\"type\":\"streampulse_obs_record\"}}\n\
+            - {{\"type\":\"streampulse_chat_send\",\"value\":\"Nachricht\"}}\n\
+            - {{\"type\":\"streampulse_overlay_toggle\"}}\n\
+            - {{\"type\":\"streampulse_vcam_start\"}} / {{\"type\":\"streampulse_vcam_stop\"}}\n",
+            context.streampulse_summary.trim()
+        )
+    };
+
     let memory_bullets = context
         .memories
         .iter()
@@ -3921,12 +3945,13 @@ fn build_system_prompt_inner(
         - sort_desktop, undo_sort, create_fence (value: Kachel-Name), draw_fence\n\
         - take_screenshot, pc_status, sync_wallpaper_accent\n\
         - system_action (value: \"lock\"|\"sleep\"|\"hibernate\"|\"task-manager\"|\"settings\"|\"recycle-bin\"|\"terminal\"|\"sound-settings\"|\"display-settings\"|\"night-light\"|\"clipboard\"|\"show-desktop\")\n\
-        - open_control_center, open_spotlight, open_studio, open_shelf, open_snap\n\
+        - open_control_center, open_spotlight, open_studio, open_shelf, open_snap\n{}\
         \nAktueller Live-Kontext: {}",
         personality_style,
         live_call_note,
         memory_block,
         web_block,
+        streampulse_block,
         bits.join(" | ")
     );
 
@@ -6640,5 +6665,36 @@ mod april_ai_memory_tests {
 
         let music_off = run_local_assistant("mach musik aus", &ctx);
         assert_eq!(music_off.action.as_ref().map(|a| a.action_type.as_str()), Some("media_play_pause"));
+    }
+
+    #[test]
+    fn system_prompt_injects_streampulse_section_only_when_present() {
+        let empty_ctx = AiContext::default();
+        let prompt_without = build_system_prompt(&empty_ctx, false);
+        assert!(!prompt_without.contains("STREAMPULSE STUDIO INTEGRATION (AKTIV)"));
+        assert!(!prompt_without.contains("streampulse_sound"));
+
+        let active_ctx = AiContext {
+            streampulse_summary:
+                "StreamPulse Studio v2.4.0 LÄUFT (Twitch: @ben in #ben, OBS: Gaming · LIVE, Overlay: an, Hype: 72%, Top-Sounds: airhorn, bruh)"
+                    .into(),
+            ..Default::default()
+        };
+        let prompt_with = build_system_prompt(&active_ctx, false);
+        assert!(prompt_with.contains("STREAMPULSE STUDIO INTEGRATION (AKTIV)"));
+        assert!(prompt_with.contains("StreamPulse Studio v2.4.0 LÄUFT"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_launch\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_focus\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_tts_stop\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_say\",\"value\":\"Text\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_sound\",\"value\":\"airhorn\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_sound_stop\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_obs_scene\",\"value\":\"Szenenname\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_obs_stream\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_obs_record\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_chat_send\",\"value\":\"Nachricht\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_overlay_toggle\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_vcam_start\"}"));
+        assert!(prompt_with.contains("{\"type\":\"streampulse_vcam_stop\"}"));
     }
 }

@@ -235,6 +235,60 @@
       display: inline-block;
     }
 
+    @keyframes dpSpPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55), 0 0 8px rgba(34, 197, 94, 0.55);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(34, 197, 94, 0), 0 0 12px rgba(34, 197, 94, 0.85);
+      }
+    }
+
+    .tb-pill-btn.sp-pill {
+      padding: 0 10px;
+      gap: 6px;
+      border-radius: 999px;
+      border-color: rgba(168, 85, 247, 0.42);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(126, 34, 206, 0.14));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(168, 85, 247, 0.18);
+      color: var(--dp-text);
+    }
+    .tb-pill-btn.sp-pill:hover {
+      border-color: rgba(168, 85, 247, 0.72);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.3), rgba(126, 34, 206, 0.22));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 16px rgba(168, 85, 247, 0.3);
+    }
+    .tb-pill-btn.sp-pill.is-running {
+      border-color: rgba(168, 85, 247, 0.65);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(34, 197, 94, 0.14));
+    }
+    .tb-pill-btn.sp-pill .sp-ico {
+      font-size: 13px;
+      line-height: 1;
+    }
+    .tb-pill-btn.sp-pill .sp-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .sp-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(192, 132, 252, 0.68);
+      box-shadow: 0 0 6px rgba(168, 85, 247, 0.45);
+      flex-shrink: 0;
+    }
+    .tb-pill-btn.sp-pill.is-running .sp-dot {
+      background: #22c55e;
+      animation: dpSpPulse 1.8s ease-in-out infinite;
+    }
+    :root[data-theme-mode="light"] .tb-pill-btn.sp-pill {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(126, 34, 206, 0.1));
+      border-color: rgba(147, 51, 234, 0.4);
+      color: #4c1d95;
+    }
+
     .tb-pill-btn svg {
       width: 17px;
       height: 17px;
@@ -664,6 +718,12 @@
         <span class="hide-in-floating" id="aiAssistLabel">KI</span>
       </button>
 
+      <button class="tb-pill-btn sp-pill" id="btnStreamPulsePill" title="StreamPulse Studio" style="display:none;">
+        <span class="sp-dot" id="spDot"></span>
+        <span class="sp-ico" aria-hidden="true">🎙️</span>
+        <span class="hide-in-floating sp-label">SP</span>
+      </button>
+
       <div class="tb-sys-tray" id="sysTrayCluster">
         <button class="tb-tray-ico" id="btnTrayOverflow" title="Ausgeblendete Symbole anzeigen (aktive Hintergrund-Apps)">
           <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
@@ -732,6 +792,66 @@
     }
     if (window.deskpulse && typeof window.deskpulse.onAiCallState === 'function') {
       window.deskpulse.onAiCallState(setAiCallLiveState);
+    }
+
+    const btnStreamPulsePill = document.getElementById('btnStreamPulsePill');
+    let streamPulseLastStatus = null;
+    async function pollStreamPulseStatus() {
+      if (!btnStreamPulsePill) return;
+      if (!window.deskpulse || typeof window.deskpulse.streamPulseStatus !== 'function') return;
+      try {
+        const st = await window.deskpulse.streamPulseStatus();
+        streamPulseLastStatus = st || null;
+        if (!st || !st.installed) {
+          btnStreamPulsePill.style.display = 'none';
+          btnStreamPulsePill.classList.remove('is-running');
+          return;
+        }
+        btnStreamPulsePill.style.display = 'flex';
+        btnStreamPulsePill.classList.toggle('is-running', !!st.running);
+        const ver = st.version ? ` v${String(st.version).replace(/^v/i, '')}` : '';
+        const chRaw = st.channel || (st.status && st.status.channel) || '';
+        const ch = chRaw ? (String(chRaw).startsWith('#') ? String(chRaw) : `#${chRaw}`) : '';
+        if (st.running) {
+          const livePart = ch ? ` · Live in ${ch}` : ' · Läuft';
+          btnStreamPulsePill.title = `StreamPulse Studio${ver}${livePart} · Rechtsklick für Quick-Actions`;
+        } else {
+          btnStreamPulsePill.title = `StreamPulse Studio${ver} starten`;
+        }
+      } catch (_) {}
+    }
+    if (btnStreamPulsePill) {
+      btnStreamPulsePill.addEventListener('click', () => {
+        if (window.deskpulse && typeof window.deskpulse.streamPulseLaunch === 'function') {
+          Promise.resolve(window.deskpulse.streamPulseLaunch()).catch(() => {});
+        }
+      });
+      btnStreamPulsePill.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const runLaunch = () => {
+          if (window.deskpulse && typeof window.deskpulse.streamPulseLaunch === 'function') {
+            return Promise.resolve(window.deskpulse.streamPulseLaunch()).catch(() => {});
+          }
+        };
+        const runAction = (action, payload) => {
+          if (window.deskpulse && typeof window.deskpulse.streamPulseAction === 'function') {
+            return Promise.resolve(window.deskpulse.streamPulseAction(action, payload)).catch(() => {});
+          }
+        };
+        if (streamPulseLastStatus && streamPulseLastStatus.running) {
+          openInlineBar('🎙️ StreamPulse', [
+            { label: 'Öffnen', onClick: runLaunch },
+            { label: '🔇 TTS Stopp', onClick: () => runAction('tts_stop') },
+            { label: '🖥️ Overlay', onClick: () => runAction('overlay_toggle') },
+            { label: '📢 Airhorn', onClick: () => runAction('sound_play', { id: 'airhorn' }) }
+          ]);
+        } else {
+          openInlineBar('🎙️ StreamPulse', [
+            { label: 'Starten', onClick: runLaunch }
+          ]);
+        }
+      });
     }
     const btnTrayMic = document.getElementById('btnTrayMic');
     const btnTrayNet = document.getElementById('btnTrayNet');
@@ -1629,7 +1749,7 @@
 
     // Empty taskbar right-click menu
     dockPill.addEventListener('contextmenu', async (e) => {
-      if (e.target.closest('.tb-app-btn, #btnWinStart, #btnControlCenter, #unpinToast')) return;
+      if (e.target.closest('.tb-app-btn, #btnWinStart, #btnControlCenter, #btnStreamPulsePill, #unpinToast')) return;
       e.preventDefault();
       const res = await window.deskpulse.showTaskbarMenu().catch(() => null);
       if (!res || !res.nativeMenu) {
@@ -1692,6 +1812,13 @@
     let wakeErrorBackoffMs = 1200;
     let lastWakeSettingEnabled = null;
     let aprilWakeOpen = false;
+    let wakeCapturing = false;
+    let wakeCaptureStartAt = 0;
+    let wakeCaptureLatestAfter = '';
+    let wakeCommitTimer = null;
+    let wakeResultIdx = -1;
+    let wakeCommitted = false;
+    let wakeCommitIsFinal = false;
 
     try {
       const tauriWake = window.__TAURI__;
@@ -1699,6 +1826,12 @@
         const wp = tauriWake.event.listen('april-wake:visibility', (ev) => {
           aprilWakeOpen = !!(ev && ev.payload && ev.payload.open);
           if (!aprilWakeOpen) {
+            wakeCapturing = false;
+            wakeCommitted = false;
+            wakeResultIdx = -1;
+            wakeCaptureLatestAfter = '';
+            wakeCommitIsFinal = false;
+            if (wakeCommitTimer) { clearTimeout(wakeCommitTimer); wakeCommitTimer = null; }
             wakeCooldownUntil = Date.now() + 900;
           }
           if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
@@ -1730,8 +1863,76 @@
       } catch (_) {}
     }
 
+    function extractWakeMatch(txt) {
+      if (!txt) return null;
+      const esc = wakeWordName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(`(?:hey|hallo|hi|okay|ok|yo|ey|sag)\\s+${esc}\\b|\\b${esc}\\b`, 'i');
+      const m = txt.match(rx);
+      if (!m) return null;
+      const after = txt.slice((m.index || 0) + m[0].length).replace(/^[,.:!?\s-]+/, '').trim();
+      return { match: m, after };
+    }
+
+    function sendWakeUpdate(payload) {
+      try {
+        if (!window.deskpulse) return null;
+        const fn = typeof window.deskpulse.updateAprilWake === 'function'
+          ? window.deskpulse.updateAprilWake
+          : (typeof window.deskpulse.showAprilWake === 'function' ? window.deskpulse.showAprilWake : null);
+        if (!fn) return null;
+        return Promise.resolve(fn(payload)).catch(() => {});
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function scheduleWakeCommit(delayMs, isFinal) {
+      if (wakeCommitTimer) { clearTimeout(wakeCommitTimer); wakeCommitTimer = null; }
+      wakeCommitIsFinal = !!isFinal;
+      wakeCommitTimer = setTimeout(() => {
+        wakeCommitTimer = null;
+        wakeCommitIsFinal = false;
+        commitWakeCapture();
+      }, delayMs);
+    }
+
+    function commitWakeCapture() {
+      if (!wakeCapturing || wakeCommitted) return;
+      wakeCommitted = true;
+      wakeCapturing = false;
+      wakeCommitIsFinal = false;
+      if (wakeCommitTimer) { clearTimeout(wakeCommitTimer); wakeCommitTimer = null; }
+      const finalCmd = wakeCaptureLatestAfter.trim();
+      wakeCaptureLatestAfter = '';
+      wakeResultIdx = -1;
+      stopWakeWordListener();
+      if (finalCmd.length >= 2) {
+        sendWakeUpdate({
+          capturing: false,
+          command: finalCmd,
+          text: `„${finalCmd}“`,
+          sub: '✨ April denkt nach…',
+          mode: 'thinking',
+          autoListen: true
+        });
+      } else {
+        sendWakeUpdate({
+          capturing: false,
+          handoffListen: true,
+          mode: 'listening',
+          text: '„Ich höre zu…“',
+          sub: 'Dauerhaft aktiv · Sprich los oder ✕ zum Schließen',
+          autoListen: true
+        });
+      }
+    }
+
     function stopWakeWordListener() {
       wakeActive = false;
+      wakeCapturing = false;
+      wakeResultIdx = -1;
+      wakeCommitIsFinal = false;
+      if (wakeCommitTimer) { clearTimeout(wakeCommitTimer); wakeCommitTimer = null; }
       if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
       if (wakeRec) {
         try { wakeRec.onstart = null; wakeRec.onresult = null; wakeRec.onend = null; wakeRec.onerror = null; wakeRec.stop(); } catch (_) {}
@@ -1764,39 +1965,93 @@
         };
         rec.onresult = (ev) => {
           wakeErrorBackoffMs = 1200;
-          if (Date.now() < wakeCooldownUntil || aiCallLiveActive || aprilWakeOpen) return;
+          if (Date.now() < wakeCooldownUntil || aiCallLiveActive || (aprilWakeOpen && !wakeCapturing)) return;
+          if (wakeCapturing) {
+            const startIdx = (wakeResultIdx >= 0 && wakeResultIdx < ev.results.length) ? wakeResultIdx : ev.resultIndex;
+            const parts = [];
+            for (let j = startIdx; j < ev.results.length; j++) {
+              const seg = (ev.results[j][0]?.transcript || '').trim();
+              if (seg) parts.push(seg);
+            }
+            const combined = parts.join(' ').trim();
+            const hit = extractWakeMatch(combined);
+            const after = hit ? hit.after : combined.replace(/^[,.:!?\s-]+/, '').trim();
+            const latestIsFinal = ev.results.length > startIdx && !!ev.results[ev.results.length - 1]?.isFinal;
+            if (after && after !== wakeCaptureLatestAfter) {
+              wakeCaptureLatestAfter = after;
+              sendWakeUpdate({
+                capturing: true,
+                mode: 'listening',
+                text: `„${after}“`,
+                sub: '🎙️ Ich höre zu…'
+              });
+              if (latestIsFinal && after.length >= 2) scheduleWakeCommit(260, true);
+              else scheduleWakeCommit(after.length >= 2 ? 1050 : 1300, false);
+            } else if (latestIsFinal && wakeCaptureLatestAfter.length >= 2 && !wakeCommitIsFinal) {
+              scheduleWakeCommit(260, true);
+            }
+            return;
+          }
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
             const txt = (ev.results[i][0]?.transcript || '').trim();
             if (!txt) continue;
-            const esc = wakeWordName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const rx = new RegExp(`(?:hey|hallo|hi|okay|ok|yo|ey|sag)\\s+${esc}\\b|\\b${esc}\\b`, 'i');
-            const m = txt.match(rx);
-            if (m) {
-              const after = txt.slice((m.index || 0) + m[0].length).replace(/^[,.:!?\s-]+/, '').trim();
+            const matchObj = extractWakeMatch(txt);
+            if (matchObj) {
+              const parts = [];
+              for (let j = i; j < ev.results.length; j++) {
+                const seg = (ev.results[j][0]?.transcript || '').trim();
+                if (seg) parts.push(seg);
+              }
+              const combined = parts.join(' ').trim();
+              const combinedHit = extractWakeMatch(combined) || matchObj;
+              const after = combinedHit.after;
+              const latestIsFinal = ev.results.length > i && !!ev.results[ev.results.length - 1]?.isFinal;
+              wakeCapturing = true;
+              wakeCommitted = false;
+              wakeCaptureStartAt = Date.now();
+              wakeCaptureLatestAfter = after;
+              wakeResultIdx = i;
               aprilWakeOpen = true;
               playWakeChime();
-              // Pause background wake listener while standalone April popup owns the mic.
-              // It will automatically resume when 'april-wake:visibility' reports { open: false }.
-              stopWakeWordListener();
-              // Show ONLY the persistent floating "Hey April" popup — NEVER open ai-assist.html.
+              // Keep wakeRec alive so the entire sentence after the wake word is captured in one breath.
               try {
-                if (typeof window.deskpulse.showAprilWake === 'function') {
+                if (window.deskpulse && typeof window.deskpulse.showAprilWake === 'function') {
                   Promise.resolve(window.deskpulse.showAprilWake({
                     text: after ? `„${after}“` : '„Hey April, ich höre zu…“',
-                    sub: after ? 'April denkt nach…' : 'Dauerhaft aktiv · Sprich los oder ✕ zum Schließen',
-                    mode: after ? 'thinking' : 'listening',
-                    command: after || '',
-                    autoListen: true,
+                    sub: after ? '🎙️ Sprich ruhig weiter…' : '🎙️ Sprich direkt los…',
+                    mode: 'listening',
+                    capturing: true,
+                    autoListen: false,
                     persistent: true
                   })).catch(() => {
+                    wakeCapturing = false;
+                    wakeCommitted = false;
+                    wakeResultIdx = -1;
+                    wakeCaptureLatestAfter = '';
+                    wakeCommitIsFinal = false;
+                    if (wakeCommitTimer) { clearTimeout(wakeCommitTimer); wakeCommitTimer = null; }
                     aprilWakeOpen = false;
                     if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
                   });
                 } else {
+                  wakeCapturing = false;
+                  wakeResultIdx = -1;
+                  wakeCaptureLatestAfter = '';
                   aprilWakeOpen = false;
+                  return;
                 }
               } catch (_) {
+                wakeCapturing = false;
+                wakeResultIdx = -1;
+                wakeCaptureLatestAfter = '';
                 aprilWakeOpen = false;
+                return;
+              }
+              if (after.length >= 2) {
+                if (latestIsFinal) scheduleWakeCommit(260, true);
+                else scheduleWakeCommit(1050, false);
+              } else {
+                scheduleWakeCommit(1300, false);
               }
               break;
             }
@@ -1812,6 +2067,10 @@
           }
         };
         rec.onend = () => {
+          if (wakeCapturing) {
+            commitWakeCapture();
+            return;
+          }
           wakeRec = null;
           if (!wakeActive) return;
           wakeActive = false;
@@ -1826,6 +2085,8 @@
         rec.start();
       } catch (_) {
         wakeActive = false;
+        wakeCapturing = false;
+        wakeResultIdx = -1;
         wakeRec = null;
       }
     }
@@ -1837,6 +2098,9 @@
         wakeErrorBackoffMs = 1200;
       }
       lastWakeSettingEnabled = enabledSetting;
+      if (wakeCapturing && !aiCallLiveActive && !wakePermDenied && s && s.deskPulseActive !== false && s.aiEnabled !== false && enabledSetting && !s.gamingMode) {
+        return;
+      }
       const want = !aprilWakeOpen && !aiCallLiveActive && !wakePermDenied && s && s.deskPulseActive !== false && s.aiEnabled !== false && enabledSetting && !s.gamingMode;
       wakeWordName = String((s && s.aiWakeWord) || 'April').trim().toLowerCase() || 'april';
       if (want) startWakeWordListener();
@@ -1849,6 +2113,8 @@
     setInterval(updateStats, 1500);
     pollRunningApps();
     setInterval(pollRunningApps, 2800);
+    pollStreamPulseStatus();
+    setInterval(pollStreamPulseStatus, 6000);
 
     window.deskpulse.onStateChanged(render);
     window.deskpulse.getState().then(render);

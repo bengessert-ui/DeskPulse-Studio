@@ -74,8 +74,8 @@ public class MainActivity extends Activity {
     private static final String KEY_SAVED_PCS = "saved_pcs";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_VOL_ROCKER = "vol_rocker";
-    private static final String APP_VERSION_NAME = "3.3.0";
-    private static final int APP_VERSION_CODE = 10;
+    private static final String APP_VERSION_NAME = "3.4.0";
+    private static final int APP_VERSION_CODE = 11;
     private static final String OBSIDIAN_BG = "#060913";
     private static final int DISCOVERY_PORT = 47822;
     private static final int FILE_CHOOSER_REQ = 1001;
@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/3.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/3.4");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -915,7 +915,7 @@ public class MainActivity extends Activity {
             + ".btn:active{transform:scale(.97);}"
             + ".btn.pri{background:linear-gradient(135deg,#4f46e5,#0ea5e9 60%,#38bdf8);border:none;color:#fff;box-shadow:0 10px 26px rgba(56,189,248,.28),inset 0 1px 0 rgba(255,255,255,.24);}"
             + "</style></head><body><div class='card'>"
-            + "<div class='april-pill'><span class='sparkle'>✦</span><span>DeskPulse Mobile v3.3 · April KI</span></div>"
+            + "<div class='april-pill'><span class='sparkle'>✦</span><span>DeskPulse Mobile v3.4 · April KI</span></div>"
             + "<div class='radar'><div class='ring1'></div><div class='ring2'></div><div class='core'></div></div>"
             + "<h2>Verbinde automatisch mit PC…</h2>"
             + "<div id='hostPill' class='host'></div>"
@@ -1167,9 +1167,9 @@ public class MainActivity extends Activity {
             + ".tip{margin-top:14px;padding:11px 12px;border-radius:14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.20);font-size:11.5px;color:#bae6fd;line-height:1.48;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><div class='title-row'><h1>DeskPulse Mobile</h1><span class='ver-chip'>v3.3</span></div>"
+            + "<div><div class='title-row'><h1>DeskPulse Mobile</h1><span class='ver-chip'>v3.4</span></div>"
             + "<div class='sub'>Obsidian Glass · Zero-Logout WLAN · Remote · Stream Deck</div></div></div>"
-            + "<div class='april-badge'><div class='april-left'><span class='sparkle'>✦</span><span>April KI · Sprach- &amp; PC-Steuerung bereit</span></div><span class='april-tag'>v3.3</span></div>"
+            + "<div class='april-badge'><div class='april-left'><span class='sparkle'>✦</span><span>April KI · Sprach- &amp; PC-Steuerung bereit</span></div><span class='april-tag'>v3.4</span></div>"
             + "<div id='errBox' class='err'></div>"
             + "<div class='sec-title'><span class='scan-lbl'><span id='scanDot' class='pulse-dot'></span><span id='scanStatus'>Suche DeskPulse-PCs im WLAN…</span></span><button class='btn-mini' type='button' onclick='tap(10);scanLan()'>Neu suchen</button></div>"
             + "<div id='lanList' class='pc-list'></div>"
@@ -1199,7 +1199,7 @@ public class MainActivity extends Activity {
             + "renderSaved();"
             + "function scanLan(){const d=document.getElementById('scanDot');if(d)d.className='pulse-dot';document.getElementById('scanStatus').textContent='Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
             + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');const d=document.getElementById('scanDot');w.innerHTML='';if(!list||!list.length){if(d)d.className='pulse-dot idle';document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}if(d)d.className='pulse-dot ok';document.getElementById('scanStatus').textContent=list.length+' DeskPulse-PC'+(list.length===1?' bereit':'s bereit');if(list.length===1&&list[0].token&&!window.__dpManualSetup){tap(14);DeskPulseAndroid.connect('http://'+list[0].ip+':'+list[0].port+'/?token='+encodeURIComponent(list[0].token));return;}list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));const instant=Boolean(pc.token||match);"
-            + "b.innerHTML='<div class=\"pc-icon\">🖥️<span class=\"pc-live\"></span></div><div class=\"pc-meta\"><div class=\"pc-name\">'+esc(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+esc(pc.ip)+':'+esc(pc.port)+' · v'+esc(pc.version||'3.3')+'</div></div><div class=\"pc-right\"><span class=\"pc-badge\">'+(instant?'1-Tap ⚡':'PIN 🔑')+'</span><span class=\"pc-chev\">›</span></div>';"
+            + "b.innerHTML='<div class=\"pc-icon\">🖥️<span class=\"pc-live\"></span></div><div class=\"pc-meta\"><div class=\"pc-name\">'+esc(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+esc(pc.ip)+':'+esc(pc.port)+' · v'+esc(pc.version||'3.4')+'</div></div><div class=\"pc-right\"><span class=\"pc-badge\">'+(instant?'1-Tap ⚡':'PIN 🔑')+'</span><span class=\"pc-chev\">›</span></div>';"
             + "b.onclick=()=>{tap(14);if(pc.token){DeskPulseAndroid.connect('http://'+pc.ip+':'+pc.port+'/?token='+encodeURIComponent(pc.token));return;}if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
             + "function connectWithPin(){if(!pickedPc)return;tap(14);const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
             + "function go(){if(inp.value.trim()){tap(14);DeskPulseAndroid.connect(inp.value.trim());}}"
@@ -1411,7 +1411,7 @@ public class MainActivity extends Activity {
                     String fileName = !TextUtils.isEmpty(suggestedFileName)
                         ? sanitizeFileName(suggestedFileName)
                         : extractFileNameFromDisposition(null, targetUrl, safeMime);
-                    String ua = webView != null ? webView.getSettings().getUserAgentString() : "DeskPulseMobile/3.3";
+                    String ua = webView != null ? webView.getSettings().getUserAgentString() : "DeskPulseMobile/3.4";
                     enqueueDownloadInternal(targetUrl, fileName, safeMime, ua);
                 }
             });

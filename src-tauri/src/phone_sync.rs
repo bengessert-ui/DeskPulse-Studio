@@ -50,9 +50,9 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.3.0";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.3.0";
-pub const MOBILE_APP_VERSION_CODE: u32 = 10;
+pub const DESKTOP_VERSION: &str = "3.4.0";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.4.0";
+pub const MOBILE_APP_VERSION_CODE: u32 = 11;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES: usize = 70 * 1024 * 1024; // ~50 MB raw + base64 overhead
@@ -1892,6 +1892,10 @@ fn build_router(state: Arc<PhoneSyncInner>) -> Router {
         .route("/api/tasks/focus", post(route_tasks_focus))
         .route("/api/open-url", post(route_open_url))
         .route("/api/deskpulse-toggle", post(route_deskpulse_toggle))
+        .route("/api/streampulse/status", get(route_streampulse_status))
+        .route("/api/streampulse/launch", post(route_streampulse_launch))
+        .route("/api/streampulse/action", post(route_streampulse_action))
+        .route("/api/pulse-suite/focus", post(route_pulse_suite_focus))
         .route("/api/power", post(route_power))
         .route("/api/sleep-timer", post(route_sleep_timer))
         .route("/api/themes-wallpapers", get(route_themes_wallpapers))
@@ -3822,6 +3826,133 @@ async fn route_deskpulse_toggle(
     json_response(StatusCode::OK, merge_ok(res))
 }
 
+async fn route_streampulse_status(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let status = crate::streampulse::get_status().await;
+    json_response(StatusCode::OK, status)
+}
+
+async fn route_streampulse_launch(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let res = crate::streampulse::launch_or_focus().await;
+    inner.record_event(
+        "remote",
+        "StreamPulse Launch / Fokus",
+        normalize_client_ip(Some(peer)),
+    );
+    json_response(StatusCode::OK, res)
+}
+
+async fn route_streampulse_action(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let action = body
+        .get("action")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if action.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Keine StreamPulse-Aktion angegeben." }),
+        );
+    }
+    let payload = match body.get("payload") {
+        Some(p) if !p.is_null() => p.clone(),
+        _ => body.clone(),
+    };
+    let res = crate::streampulse::execute_action(&action, &payload).await;
+    inner.record_event(
+        "remote",
+        format!("StreamPulse: {action}"),
+        normalize_client_ip(Some(peer)),
+    );
+    json_response(StatusCode::OK, res)
+}
+
+async fn route_pulse_suite_focus(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let ok = tokio::task::spawn_blocking(|| {
+        let apps = crate::win32_shell::get_running_apps();
+        for app in apps {
+            let title = app
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            let name = app
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            if title.contains("deskpulse studio")
+                || (name.contains("deskpulse") && !name.contains("streampulse"))
+            {
+                if let Some(hwnd) = app.get("hwnd").and_then(Value::as_i64) {
+                    if hwnd != 0 && crate::win32_shell::focus_window(hwnd as isize) {
+                        return true;
+                    }
+                }
+            }
+        }
+        crate::win32_shell::focus_pid(std::process::id())
+    })
+    .await
+    .unwrap_or(false);
+    inner.record_event(
+        "remote",
+        "DeskPulse Studio fokussiert",
+        normalize_client_ip(Some(peer)),
+    );
+    if ok {
+        json_response(StatusCode::OK, json!({ "ok": true, "action": "focus" }))
+    } else {
+        json_response(
+            StatusCode::OK,
+            json!({
+                "ok": false,
+                "action": "focus",
+                "error": "DeskPulse Studio Fenster nicht gefunden."
+            }),
+        )
+    }
+}
+
 async fn route_power(
     State(inner): State<Arc<PhoneSyncInner>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -4298,7 +4429,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060913">
-<title>DeskPulse Mobile v3.3 – Koppeln</title>
+<title>DeskPulse Mobile v3.4 – Koppeln</title>
 <style>
   :root{{--bg:#060913;--card:rgba(15,23,42,.74);--border:rgba(255,255,255,.11);--accent:#38bdf8;--accent2:#818cf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
   *{{box-sizing:border-box}}
@@ -4319,7 +4450,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
   <div class="card">
     <div class="logo">DP</div>
     <h1>DeskPulse Mobile</h1>
-    <div class="ver">v3.3 Obsidian Deck</div>
+    <div class="ver">v3.4 Obsidian Deck</div>
     <p>Bitte gib den 6-stelligen Kopplungs-Code von <strong>{safe_pc}</strong> ein oder scanne den QR-Code in DeskPulse Studio.</p>
     {err_banner}
     <form method="GET" action="/">
@@ -4361,7 +4492,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 <meta name="theme-color" content="#060913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Mobile v3.3 – __DP_PC_NAME__</title>
+<title>DeskPulse Mobile v3.4 – __DP_PC_NAME__</title>
 <style>
   :root{
     --bg:#060913;--surface:rgba(15,23,42,.72);--surface-2:rgba(24,35,62,.68);
@@ -4536,6 +4667,19 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .deck-tile .ico{font-size:20px;line-height:1}
   .deck-tile .sub{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1.1}
 
+  .sp-card{border-color:rgba(167,139,250,.28);background:linear-gradient(165deg,rgba(28,18,52,.72),rgba(10,16,32,.74))}
+  .sp-section-lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:10px 0 6px}
+  .sp-pad-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .sp-pad-btn{
+    display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;
+    padding:9px 8px;border-radius:12px;border:1px solid rgba(167,139,250,.28);
+    background:linear-gradient(145deg,rgba(167,139,250,.14),rgba(15,23,42,.54));
+    color:#ede9fe;font-size:11.5px;font-weight:700;cursor:pointer;
+    transition:transform .12s,border-color .16s,background .16s;
+  }
+  .sp-pad-btn:active{transform:scale(.95);border-color:rgba(192,132,252,.6);background:rgba(167,139,250,.26)}
+  .sp-pad-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sp-btn-live{background:rgba(248,113,113,.18)!important;border-color:rgba(248,113,113,.50)!important;color:#fecaca!important}
   .launcher-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .launcher-tile{
     display:flex;align-items:center;gap:10px;padding:10px 11px;border-radius:14px;
@@ -4936,7 +5080,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.3</span></div>
+        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.4</span></div>
         <div class="brand-sub" id="pcNameLabel">__DP_PC_NAME__</div>
       </div>
     </div>
@@ -4959,7 +5103,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Mobile v3.3 (.apk)</div>
+          <div class="apk-banner-title">DeskPulse Mobile v3.4 (.apk)</div>
           <p class="apk-banner-sub">Voicemeeter-Mixer, Live-Accent-Sync, April KI, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
@@ -5030,6 +5174,31 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
           <button class="deck-tile" data-dp-toggle="shelf"><span class="ico">📂</span><span>Shelf</span></button>
           <button class="deck-tile" data-dp-toggle="screenshot"><span class="ico">📸</span><span>Screenshot</span></button>
           <button class="deck-tile" data-power="lock"><span class="ico">🔒</span><span>Sperren</span></button>
+        </div>
+      </div>
+
+      <div class="card sp-card" id="mobileStreamPulseCard" data-fold-id="streampulse" style="display:none;">
+        <div class="card-head">
+          <h2 class="card-title">🎙️ StreamPulse Studio</h2>
+          <span class="badge purple" id="spStatusBadge">Installiert</span>
+        </div>
+        <div class="deck-grid">
+          <button class="deck-tile" type="button" id="spBtnLaunch"><span class="ico">🚀</span><span>Fokus / Start</span></button>
+          <button class="deck-tile" type="button" data-sp-action="tts_stop"><span class="ico">🔇</span><span>TTS Stopp</span></button>
+          <button class="deck-tile" type="button" data-sp-action="overlay_toggle"><span class="ico">🖥️</span><span>Overlay</span></button>
+          <button class="deck-tile" type="button" data-sp-action="sound_stop"><span class="ico">🛑</span><span>Sound Stopp</span></button>
+        </div>
+        <div id="spObsSection" style="display:none;">
+          <div class="sp-section-lbl">OBS Steuerung</div>
+          <div class="btn-row" style="margin-top:0;margin-bottom:8px">
+            <button class="btn subtle sm" type="button" id="spBtnObsStream">🎬 Stream</button>
+            <button class="btn subtle sm" type="button" id="spBtnObsRecord">⏺️ Rec</button>
+          </div>
+          <div class="chip-row" id="spObsSceneChips"></div>
+        </div>
+        <div id="spSoundsSection" style="display:none;">
+          <div class="sp-section-lbl">Soundboard</div>
+          <div class="sp-pad-grid" id="spSoundPads"></div>
         </div>
       </div>
 
@@ -5553,7 +5722,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.3.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.4.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -5849,7 +6018,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         try {
           const v = await api('/api/app-version');
           const curCode = (window.DeskPulseAndroid.getVersionCode && window.DeskPulseAndroid.getVersionCode()) || 0;
-          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '3.3.0';
+          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '3.4.0';
           const infoEl = document.getElementById('androidVerInfo');
           const ban = document.getElementById('androidUpdateBanner');
           if (infoEl) infoEl.textContent = 'Installiert: v' + curName + ' · PC-Server: v' + (v.versionName || curName);
@@ -8198,7 +8367,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       const items = Array.isArray(res) ? res : (res && Array.isArray(res.history) ? res.history : []);
       aiLog.innerHTML = '';
       if (!items.length) {
-        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.3. Tippe auf einen Schnell-Chip oder sprich einfach mit mir.', []));
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.4. Tippe auf einen Schnell-Chip oder sprich einfach mit mir.', []));
       } else {
         items.slice(-40).forEach(msg => {
           if (!msg) return;
@@ -8221,7 +8390,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     } catch {
       if (!aprilHistoryLoaded) {
         aiLog.innerHTML = '';
-        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.3. Wie kann ich dir auf dem PC helfen?', []));
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.4. Wie kann ich dir auf dem PC helfen?', []));
       }
     }
   }
@@ -8467,6 +8636,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       sendDeviceStatus(true);
       syncDesignTokens();
       pollTelemetry();
+      pollStreamPulse();
       if (features.remoteControl) { loadAudioMixer(); loadThemesAndWallpapers(); }
     };
     es.onerror = () => {
@@ -8545,7 +8715,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       if (!head) return;
 
       const titleEl = head.querySelector('.card-title, h2, h3');
-      const rawKey = (card.id || (titleEl ? titleEl.textContent : '') || ('card-' + idx))
+      const rawKey = (card.dataset.foldId || card.id || (titleEl ? titleEl.textContent : '') || ('card-' + idx))
         .toString()
         .toLowerCase()
         .replace(/[^a-z0-9äöüß]+/g, '-')
@@ -8611,12 +8781,162 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     }
   }
 
+  // ===== StreamPulse Studio Conditional Controls (v3.4.0) =====
+  const spCard = document.getElementById('mobileStreamPulseCard');
+  const spBadge = document.getElementById('spStatusBadge');
+  const spBtnLaunch = document.getElementById('spBtnLaunch');
+  const spObsSection = document.getElementById('spObsSection');
+  const spBtnObsStream = document.getElementById('spBtnObsStream');
+  const spBtnObsRecord = document.getElementById('spBtnObsRecord');
+  const spObsSceneChips = document.getElementById('spObsSceneChips');
+  const spSoundsSection = document.getElementById('spSoundsSection');
+  const spSoundPads = document.getElementById('spSoundPads');
+  let spPollBusy = false;
+
+  async function runStreamPulseAction(action, payload) {
+    try {
+      const body = Object.assign({ action }, payload && typeof payload === 'object' ? { payload } : {});
+      const res = await api('/api/streampulse/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res && res.ok) {
+        showToast(res.pill || 'StreamPulse Aktion ausgeführt');
+        setTimeout(pollStreamPulse, 350);
+      } else {
+        showToast((res && (res.error || res.pill)) || 'StreamPulse Fehler', true);
+      }
+    } catch (e) {
+      showToast((e && e.message) || 'StreamPulse nicht erreichbar', true);
+    }
+  }
+
+  function renderStreamPulseStatus(st) {
+    if (!spCard) return;
+    if (!st || !st.installed) {
+      spCard.style.display = 'none';
+      return;
+    }
+    spCard.style.display = '';
+
+    if (spBadge) {
+      if (st.running && st.twitchConnected) {
+        const ch = String(st.channel || '').trim();
+        spBadge.className = 'badge ok';
+        spBadge.textContent = ch ? ('🟢 Live · #' + ch) : '🟢 Live';
+      } else if (st.running) {
+        spBadge.className = 'badge purple';
+        spBadge.textContent = '🟣 Aktiv · Bereit';
+      } else {
+        spBadge.className = 'badge';
+        spBadge.textContent = 'Installiert · Geschlossen';
+      }
+    }
+
+    if (spObsSection) {
+      if (st.obsConnected === true) {
+        spObsSection.style.display = '';
+        if (spBtnObsStream) {
+          const live = Boolean(st.obsStreaming);
+          spBtnObsStream.textContent = live ? '🔴 Stream Stopp' : '🎬 Stream';
+          spBtnObsStream.classList.toggle('sp-btn-live', live);
+        }
+        if (spBtnObsRecord) {
+          const rec = Boolean(st.obsRecording);
+          spBtnObsRecord.textContent = rec ? '⏹️ Rec Stopp' : '⏺️ Rec';
+          spBtnObsRecord.classList.toggle('sp-btn-live', rec);
+        }
+        if (spObsSceneChips) {
+          const scenes = Array.isArray(st.obsScenes) ? st.obsScenes.slice(0, 6) : [];
+          spObsSceneChips.innerHTML = '';
+          const curScene = String(st.obsScene || '').trim();
+          scenes.forEach((sceneName) => {
+            const label = String(sceneName || '').trim();
+            if (!label) return;
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'chip' + (curScene && curScene === label ? ' active' : '');
+            chip.textContent = label;
+            chip.addEventListener('click', () => runStreamPulseAction('obs_scene', { sceneName: label }));
+            spObsSceneChips.appendChild(chip);
+          });
+        }
+      } else {
+        spObsSection.style.display = 'none';
+      }
+    }
+
+    if (spSoundsSection && spSoundPads) {
+      const sounds = st.running && Array.isArray(st.topSounds) ? st.topSounds.slice(0, 6) : [];
+      if (sounds.length > 0) {
+        spSoundsSection.style.display = '';
+        spSoundPads.innerHTML = '';
+        sounds.forEach((snd) => {
+          if (!snd || !snd.id) return;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sp-pad-btn';
+          const ico = String(snd.icon || '🔊').trim() || '🔊';
+          const name = String(snd.name || snd.id).trim();
+          const span = document.createElement('span');
+          span.className = 'sp-pad-label';
+          span.textContent = ico + ' ' + name;
+          btn.appendChild(span);
+          btn.addEventListener('click', () => runStreamPulseAction('sound_play', { id: String(snd.id) }));
+          spSoundPads.appendChild(btn);
+        });
+      } else {
+        spSoundsSection.style.display = 'none';
+      }
+    }
+  }
+
+  async function pollStreamPulse() {
+    if (spPollBusy || !spCard) return;
+    spPollBusy = true;
+    try {
+      const st = await api('/api/streampulse/status');
+      renderStreamPulseStatus(st);
+    } catch {
+      // silent on error
+    } finally {
+      spPollBusy = false;
+    }
+  }
+
+  if (spBtnLaunch) {
+    spBtnLaunch.addEventListener('click', async () => {
+      try {
+        const res = await api('/api/streampulse/launch', { method: 'POST' });
+        if (res && res.ok) {
+          showToast(res.pill || res.message || 'StreamPulse gestartet');
+          setTimeout(pollStreamPulse, 900);
+        } else {
+          showToast((res && (res.error || res.pill)) || 'Start fehlgeschlagen', true);
+        }
+      } catch (e) {
+        showToast((e && e.message) || 'StreamPulse nicht erreichbar', true);
+      }
+    });
+  }
+  document.querySelectorAll('[data-sp-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.spAction;
+      if (act) runStreamPulseAction(act);
+    });
+  });
+  if (spBtnObsStream) spBtnObsStream.addEventListener('click', () => runStreamPulseAction('obs_stream'));
+  if (spBtnObsRecord) spBtnObsRecord.addEventListener('click', () => runStreamPulseAction('obs_record'));
+
   initCollapsibleCards();
   connectSse();
   syncDesignTokens();
   pollTelemetry();
+  pollStreamPulse();
   if (features.remoteControl) { loadAudioMixer(); loadThemesAndWallpapers(); }
   setInterval(() => { if (activeTab === 'deck') pollTelemetry(); }, 3000);
+  setInterval(() => { pollStreamPulse(); }, 8000);
   setInterval(updateSleepBadge, 1000);
   setInterval(() => { renderBatteryUi(); sendDeviceStatus(true); }, 60000);
 })();

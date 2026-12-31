@@ -429,6 +429,11 @@
     screenshotsClearCache: () => invoke('screenshots:clear-cache'),
     screenshotsPickCustomDir: () => invoke('screenshots:pick-dir'),
 
+    // 10. Pulse Suite · StreamPulse Studio
+    streamPulseStatus: () => invoke('streampulse:status'),
+    streamPulseAction: (action, payload) => invoke('streampulse:action', action, payload || {}),
+    streamPulseLaunch: () => invoke('streampulse:launch'),
+
     // Drag & drop file path extractor (Tauri v2 fallback)
     getPathForFile: (file) => {
       if (!file) return '';

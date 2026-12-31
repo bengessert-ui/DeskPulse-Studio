@@ -130,6 +130,19 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ---
 
+## ⚡ Pulse Suite — StreamPulse Studio Integration
+
+DeskPulse Studio v3.4 verbindet sich **automatisch & bedingt** mit [**StreamPulse Studio**](https://github.com/bengessert-ui/streampulse-studio), sobald es installiert ist oder lokal läuft — **0 Overhead**, wenn du StreamPulse Studio nicht nutzt!
+
+- **🤖 April KI (Sprach- & Chat-Steuerung):** Sobald StreamPulse aktiv ist, kennt April den Live-Status (Twitch-Kanal, OBS-Szene, Stream/REC-Zustand, Overlay, Hype-Score, Top-Sounds) und steuert per natürlicher Sprache u. a. `streampulse_launch` / `streampulse_focus`, `streampulse_say`, `streampulse_tts_stop`, `streampulse_sound`, `streampulse_sound_stop`, `streampulse_obs_scene`, `streampulse_obs_stream`, `streampulse_obs_record`, `streampulse_obs_vcam`, `streampulse_chat_send`, `streampulse_chat_summarize`, `streampulse_overlay_toggle`, `streampulse_vcam_start` / `streampulse_vcam_stop` und `streampulse_popup_test`.
+- **🖥️ Taskleiste, Kontrollfeld & Studio:** Live-Status-Kachel, Schnellzugriff auf StreamPulse Studio, OBS- & Soundboard-Steuerung sowie 1-Klick-Start/Fokus — nahtlos integriert in das gewohnte Glas-Design.
+- **📱 Android Handy-App:** Steuere StreamPulse-Aktionen (TTS-Stop, Sounds, OBS-Szenen, Stream/Aufnahme, Overlay) direkt vom Smartphone-Command-Deck im lokalen WLAN.
+- **🔌 Bidirektionale lokale Bridges (100 % lokal auf `127.0.0.1`):**
+  - DeskPulse → StreamPulse: `/api/pulse-suite/*` (Ports `3333`–`3336`, z. B. Focus, Say, Overlay-Toggle, Status, OBS, Soundboard, Chat & Virtual-Cam)
+  - StreamPulse → DeskPulse: `/api/deskpulse/*` (über den lokalen DeskPulse-Server für Themes, Audio, Aktionen & Studio-Synchronisation)
+
+---
+
 ## ⌨️ Standard-Tastenkürzel
 
 | Shortcut | Funktion |

@@ -1205,6 +1205,222 @@
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
+    /* Pulse Suite · StreamPulse Studio Ecosystem Card */
+    .panel-pulse-suite {
+      border-color: rgba(139, 92, 246, 0.4);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.16), transparent 48%),
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent) 12%, transparent), transparent 52%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.8);
+      box-shadow: 0 12px 34px rgba(109, 40, 217, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    :root[data-theme-mode="light"] .panel-pulse-suite {
+      border-color: rgba(124, 58, 237, 0.3);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.12), transparent 50%),
+        rgba(255, 255, 255, 0.82);
+    }
+
+    .ps-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .ps-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .ps-ico {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+      box-shadow: 0 8px 20px rgba(124, 58, 237, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .ps-title-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .ps-title-text strong {
+      font-size: 15px;
+      font-weight: 750;
+      color: var(--st-text-main);
+    }
+
+    .ps-title-text span {
+      font-size: 12.5px;
+      color: var(--st-text-muted);
+      line-height: 1.4;
+    }
+
+    .ps-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 750;
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      background: rgba(139, 92, 246, 0.16);
+      color: #ddd6fe;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .ps-status-pill.is-connected {
+      border-color: rgba(16, 185, 129, 0.48);
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+    }
+
+    :root[data-theme-mode="light"] .ps-status-pill {
+      color: #6d28d9;
+      background: rgba(139, 92, 246, 0.12);
+    }
+
+    :root[data-theme-mode="light"] .ps-status-pill.is-connected {
+      color: #047857;
+      background: rgba(16, 185, 129, 0.14);
+    }
+
+    .ps-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .ps-metric {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--st-glass-card-sub);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    :root[data-theme-mode="light"] .ps-metric {
+      border-color: rgba(15, 23, 42, 0.09);
+    }
+
+    .ps-metric span {
+      font-size: 11px;
+      color: var(--st-text-muted);
+      font-weight: 600;
+    }
+
+    .ps-metric strong {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--st-text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ps-note {
+      font-size: 12px;
+      color: var(--st-text-muted);
+      line-height: 1.45;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(139, 92, 246, 0.09);
+      border: 1px solid rgba(139, 92, 246, 0.22);
+    }
+
+    .ps-sounds-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ps-sounds-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--st-text-muted);
+    }
+
+    .ps-sound-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 8px;
+    }
+
+    .ps-sound-btn {
+      padding: 8px 11px;
+      border-radius: 11px;
+      border: 1px solid rgba(139, 92, 246, 0.34);
+      background: linear-gradient(180deg, rgba(139, 92, 246, 0.14), rgba(139, 92, 246, 0.06));
+      color: var(--st-text-main);
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .ps-sound-btn:hover:not(:disabled) {
+      border-color: #a78bfa;
+      background: linear-gradient(180deg, rgba(139, 92, 246, 0.26), rgba(139, 92, 246, 0.12));
+      transform: translateY(-1px);
+    }
+
+    .ps-cta-violet {
+      background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      box-shadow: 0 6px 20px rgba(124, 58, 237, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .ps-cta-violet:hover:not(:disabled) {
+      background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%);
+      border-color: rgba(255, 255, 255, 0.32);
+      filter: brightness(1.05);
+    }
+
+    .ps-feature-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .ps-feature-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--st-text-main);
+      background: rgba(139, 92, 246, 0.12);
+      border: 1px solid rgba(139, 92, 246, 0.28);
+    }
+
     /* Subtle adaptive scrollbars */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -1227,7 +1443,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v3.3.0 · Rust</span>
+        <span class="brand-tag">v3.4.0 · Rust</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -1244,7 +1460,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v3.3.0 · Rust</span>
+            <span class="brand-tag">v3.4.0 · Rust</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -1314,12 +1530,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v3.3.0</span>
+              <span class="nav-pill nav-pill-emerald">v3.4.0</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v3.3.0</span>
+              <span class="nav-pill">v3.4.0</span>
             </button>
           </div>
 
@@ -1382,6 +1598,74 @@
             <div class="stat-card">
               <span>Desktop-Modus</span>
               <strong id="statCleanStatus">Sichtbar</strong>
+            </div>
+          </div>
+
+          <div class="panel-box panel-pulse-suite" id="pulseSuiteCard">
+            <div class="ps-head">
+              <div class="ps-title-wrap">
+                <div class="ps-ico">🎙️</div>
+                <div class="ps-title-text">
+                  <strong>Pulse Suite · StreamPulse Studio</strong>
+                  <span id="psCardSubtitle">Prüfe lokale Installation…</span>
+                </div>
+              </div>
+              <span class="ps-status-pill" id="psStatusPill">Prüfe…</span>
+            </div>
+
+            <!-- Installed view -->
+            <div id="psInstalledView" style="display:none; flex-direction:column; gap:13px;">
+              <div class="ps-metrics-grid">
+                <div class="ps-metric">
+                  <span>Version</span>
+                  <strong id="psVersionVal">—</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>Twitch-Kanal</span>
+                  <strong id="psTwitchVal">Nicht aktiv</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>OBS Studio</span>
+                  <strong id="psObsVal">Getrennt</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>Hype-Score</span>
+                  <strong id="psHypeVal">0%</strong>
+                </div>
+              </div>
+
+              <div class="ps-note">
+                April KI, Taskleiste, Kontrollfeld &amp; Handy-App sind automatisch mit StreamPulse Studio verbunden.
+              </div>
+
+              <div class="btn-row">
+                <button class="btn ps-cta-violet" id="btnPsLaunch" type="button">🚀 StreamPulse öffnen</button>
+                <button class="btn" id="btnPsTtsStop" type="button">🔇 TTS Not-Aus</button>
+                <button class="btn" id="btnPsOverlay" type="button">🖥️ Overlay umschalten</button>
+                <button class="btn" id="btnPsSoundStop" type="button">🛑 Sound Stopp</button>
+              </div>
+
+              <div class="ps-sounds-wrap" id="psSoundsWrap" style="display:none;">
+                <div class="ps-sounds-label">Top Soundboard-Pads</div>
+                <div class="ps-sound-grid" id="psSoundGrid"></div>
+              </div>
+            </div>
+
+            <!-- Cross-promo view (not installed) -->
+            <div id="psPromoView" style="display:none; flex-direction:column; gap:12px;">
+              <div style="font-size:13px; color:var(--st-text-main); line-height:1.5;">
+                Entdecke <strong>StreamPulse Studio</strong> — Die kostenlose All-in-One Streaming- &amp; Voice-Suite (Neural Chat-TTS, Pro Soundboard, 3D Face-AR, Voice Changer &amp; OBS Regie). Installiere beide Apps für nahtlose Pulse-Suite-Integration mit April KI, Taskleiste &amp; Handy-App!
+              </div>
+              <div class="ps-feature-pills">
+                <span class="ps-feature-pill">🗣️ Neural Chat-TTS</span>
+                <span class="ps-feature-pill">🔊 Pro Soundboard</span>
+                <span class="ps-feature-pill">🎭 3D Face-AR</span>
+                <span class="ps-feature-pill">🎚️ Voice Changer</span>
+                <span class="ps-feature-pill">🎬 OBS Regie</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn ps-cta-violet" id="btnPsDownload" type="button">⬇️ StreamPulse Studio entdecken</button>
+              </div>
             </div>
           </div>
 
@@ -2298,7 +2582,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v3.3.0 Rust Remote</span>
+              <span class="badge">v3.4.0 Rust Remote</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -2711,6 +2995,19 @@
             </div>
           </div>
 
+          <div class="panel-box panel-pulse-suite" id="settingsPulseSuiteAnchor">
+            <div class="control-row">
+              <div class="control-label">
+                <strong>🎙️ Pulse Suite · StreamPulse Studio</strong>
+                <span id="settingsPsStatusSub">Kostenlose Streaming- &amp; Voice-Suite optional für nahtlose Pulse-Suite-Integration.</span>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <span class="ps-status-pill" id="settingsPsStatusBadge">Optional</span>
+                <button class="btn" id="btnSettingsGoPulseSuite" type="button">Zum Hub →</button>
+              </div>
+            </div>
+          </div>
+
           <div class="panel-box">
             <div class="card-title-row">
               <div class="card-title-text">
@@ -2968,17 +3265,32 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.3.0 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.4.0 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.3.0</span>
-                  <strong>April Brain 2.0 — Gemini 3 Flash, Sprach-Auflegen, Live-Web-Wissen, Timer &amp; 40+ PC-Aktionen</strong>
+                  <span class="changelog-ver-badge emerald">v3.4.0</span>
+                  <strong>One-Shot „Hey April“, Echtzeit Voice Barge-In &amp; Pulse Suite ↔ StreamPulse Studio</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🎙️ One-Shot „Hey April, …“ Spracherkennung:</strong> Sprich deinen ganzen Satz in einem Atemzug — DeskPulse erkennt Wake-Word und Anfrage nahtlos ohne Zwischenpause.</li>
+                <li><strong>⚡ Echtes Echtzeit Voice Barge-In:</strong> Unterbrich April mitten in der Antwort im Popup oder Live-Call — inklusive intelligentem Echo-Filter gegen Rückkopplungen.</li>
+                <li><strong>🟣 Pulse Suite ↔ StreamPulse Studio Integration:</strong> Automatische, bedingt sichtbare Verbindung in Taskleiste, Kontrollfeld, Studio, April KI &amp; Handy-App (inkl. TTS Not-Aus, Overlay, OBS-Steuerung &amp; Soundboard).</li>
+                <li><strong>📱 Handy-App v3.4.0 (<code>versionCode 11</code>):</strong> Mit bedingten StreamPulse- &amp; Soundboard-Steuerelementen, die nur bei installierter Streaming-Suite erscheinen.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.3.0</span>
+                  <strong>April Brain 2.0 — Gemini 3 Flash, Sprach-Auflegen, Live-Web-Wissen, Timer &amp; 40+ PC-Aktionen</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🧠 April Brain 2.0 &amp; Persönlichkeiten:</strong> Wähle live zwischen <em>Freundlich &amp; Warm</em>, <em>Sachlich &amp; Präzise</em>, <em>Locker &amp; Schlagfertig</em> und <em>Ultra-Kurz &amp; Direkt</em> — inklusive Gemini 3 Flash Unterstützung.</li>
@@ -3326,7 +3638,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge" id="infoVersionBadge">v3.3.0 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.4.0 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>
