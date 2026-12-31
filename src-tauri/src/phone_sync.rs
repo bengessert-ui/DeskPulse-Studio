@@ -50,9 +50,9 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.4.0";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.4.0";
-pub const MOBILE_APP_VERSION_CODE: u32 = 11;
+pub const DESKTOP_VERSION: &str = "3.5.0";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.5.0";
+pub const MOBILE_APP_VERSION_CODE: u32 = 12;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES: usize = 70 * 1024 * 1024; // ~50 MB raw + base64 overhead
@@ -399,6 +399,7 @@ pub trait PhoneSyncCallbacks: Send + Sync + 'static {
     }
 
     fn on_notify_from_phone(&self, _payload: PhoneNotification) {}
+    fn on_pulse_suite_event(&self, _event_type: String, _title: String, _message: String) {}
     fn on_device_status(&self, _device: ConnectedDevice) {}
     fn on_status_change(&self, _status: PhoneSyncStatus) {}
 }
@@ -1895,7 +1896,13 @@ fn build_router(state: Arc<PhoneSyncInner>) -> Router {
         .route("/api/streampulse/status", get(route_streampulse_status))
         .route("/api/streampulse/launch", post(route_streampulse_launch))
         .route("/api/streampulse/action", post(route_streampulse_action))
+        .route(
+            "/api/streampulse/automations",
+            get(route_streampulse_automations_get).post(route_streampulse_automations_set),
+        )
+        .route("/api/streampulse/chat-promo", post(route_streampulse_chat_promo))
         .route("/api/pulse-suite/focus", post(route_pulse_suite_focus))
+        .route("/api/pulse-suite/event", post(route_pulse_suite_event))
         .route("/api/power", post(route_power))
         .route("/api/sleep-timer", post(route_sleep_timer))
         .route("/api/themes-wallpapers", get(route_themes_wallpapers))
@@ -3898,6 +3905,125 @@ async fn route_streampulse_action(
     json_response(StatusCode::OK, res)
 }
 
+async fn route_streampulse_automations_get(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let res = crate::streampulse::get_automations().await;
+    json_response(StatusCode::OK, res)
+}
+
+async fn route_streampulse_automations_set(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let res = crate::streampulse::set_automations(&body).await;
+    inner.record_event(
+        "remote",
+        "StreamPulse Automationen aktualisiert",
+        normalize_client_ip(Some(peer)),
+    );
+    json_response(StatusCode::OK, res)
+}
+
+async fn route_streampulse_chat_promo(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let text = body
+        .get("text")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let res = crate::streampulse::send_chat_promo(text.as_deref()).await;
+    inner.record_event(
+        "remote",
+        "StreamPulse Chat-Promo (!pulsesuite)",
+        normalize_client_ip(Some(peer)),
+    );
+    json_response(StatusCode::OK, res)
+}
+
+async fn route_pulse_suite_event(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let event_type = body
+        .get("eventType")
+        .or_else(|| body.get("event_type"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("event")
+        .trim()
+        .to_string();
+    let title = body
+        .get("title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Pulse Suite")
+        .trim()
+        .to_string();
+    let message = body
+        .get("message")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    inner
+        .callbacks
+        .on_pulse_suite_event(event_type.clone(), title.clone(), message.clone());
+
+    let detail = if message.is_empty() {
+        normalize_client_ip(Some(peer))
+    } else {
+        message.clone()
+    };
+    inner.record_event("pulse_suite", title.clone(), detail);
+
+    inner.broadcast_sse(
+        "pulse_suite_event",
+        &json!({
+            "eventType": event_type,
+            "title": title,
+            "message": message,
+            "timestamp": now_ms()
+        }),
+    );
+
+    json_response(StatusCode::OK, json!({ "ok": true }))
+}
+
 async fn route_pulse_suite_focus(
     State(inner): State<Arc<PhoneSyncInner>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -4429,7 +4555,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060913">
-<title>DeskPulse Mobile v3.4 – Koppeln</title>
+<title>DeskPulse Mobile v3.5 – Koppeln</title>
 <style>
   :root{{--bg:#060913;--card:rgba(15,23,42,.74);--border:rgba(255,255,255,.11);--accent:#38bdf8;--accent2:#818cf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
   *{{box-sizing:border-box}}
@@ -4450,7 +4576,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
   <div class="card">
     <div class="logo">DP</div>
     <h1>DeskPulse Mobile</h1>
-    <div class="ver">v3.4 Obsidian Deck</div>
+    <div class="ver">v3.5 Obsidian Deck</div>
     <p>Bitte gib den 6-stelligen Kopplungs-Code von <strong>{safe_pc}</strong> ein oder scanne den QR-Code in DeskPulse Studio.</p>
     {err_banner}
     <form method="GET" action="/">
@@ -4492,7 +4618,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 <meta name="theme-color" content="#060913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Mobile v3.4 – __DP_PC_NAME__</title>
+<title>DeskPulse Mobile v3.5 – __DP_PC_NAME__</title>
 <style>
   :root{
     --bg:#060913;--surface:rgba(15,23,42,.72);--surface-2:rgba(24,35,62,.68);
@@ -4680,6 +4806,19 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .sp-pad-btn:active{transform:scale(.95);border-color:rgba(192,132,252,.6);background:rgba(167,139,250,.26)}
   .sp-pad-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sp-btn-live{background:rgba(248,113,113,.18)!important;border-color:rgba(248,113,113,.50)!important;color:#fecaca!important}
+  .sp-hype-wrap{margin-top:10px;padding:9px 11px;border-radius:13px;background:rgba(6,9,19,.46);border:1px solid rgba(167,139,250,.22)}
+  .sp-hype-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#e9d5ff;margin-bottom:6px}
+  .sp-hype-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden;position:relative}
+  .sp-hype-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#a855f7 55%,#f43f5e);box-shadow:0 0 12px rgba(168,85,247,.55);transition:width .45s cubic-bezier(.22,1,.36,1)}
+  .sp-hype-fill.hot{background:linear-gradient(90deg,#f59e0b,#ec4899 55%,#ef4444);box-shadow:0 0 16px rgba(244,63,94,.75)}
+  .sp-promo-btn{width:100%;margin-top:9px;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 12px;border-radius:12px;border:1px solid rgba(56,189,248,.42);background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(168,85,247,.26));color:#f0f9ff;font-size:12.5px;font-weight:800;cursor:pointer;transition:transform .12s,box-shadow .16s}
+  .sp-promo-btn:active{transform:scale(.97);box-shadow:0 0 16px rgba(56,189,248,.38)}
+  .sp-auto-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+  .sp-auto-pill{flex:1;min-width:130px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.22);background:rgba(15,23,42,.55);color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer;transition:all .16s ease}
+  .sp-auto-pill.active{border-color:rgba(168,85,247,.62);background:linear-gradient(135deg,rgba(168,85,247,.28),rgba(56,189,248,.20));color:#f5f3ff;box-shadow:0 0 14px rgba(168,85,247,.28)}
+  .sp-auto-pill:active{transform:scale(.96)}
+  .pulse-promo-card{border-color:rgba(168,85,247,.34);background:linear-gradient(155deg,rgba(30,20,58,.78),rgba(10,16,32,.78))}
+  .pulse-promo-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;padding:10px 14px;border-radius:12px;text-decoration:none;font-size:12.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#7c3aed,#0ea5e9);box-shadow:0 8px 22px rgba(124,58,237,.32)}
   .launcher-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .launcher-tile{
     display:flex;align-items:center;gap:10px;padding:10px 11px;border-radius:14px;
@@ -4998,6 +5137,12 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.err{border-color:rgba(248,113,113,.55);color:#fecaca}
+  .toast.pulse-live{
+    border-color:rgba(192,132,252,.78);color:#faf5ff;
+    background:linear-gradient(135deg,rgba(46,16,101,.96),rgba(14,34,68,.96));
+    box-shadow:0 0 28px rgba(168,85,247,.55),0 12px 34px rgba(0,0,0,.64);
+    border-radius:16px;padding:11px 16px;
+  }
 
   .ring-overlay{
     position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px;
@@ -5080,7 +5225,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.4</span></div>
+        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.5</span></div>
         <div class="brand-sub" id="pcNameLabel">__DP_PC_NAME__</div>
       </div>
     </div>
@@ -5103,7 +5248,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Mobile v3.4 (.apk)</div>
+          <div class="apk-banner-title">DeskPulse Mobile v3.5 (.apk)</div>
           <p class="apk-banner-sub">Voicemeeter-Mixer, Live-Accent-Sync, April KI, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
@@ -5187,6 +5332,15 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
           <button class="deck-tile" type="button" data-sp-action="tts_stop"><span class="ico">🔇</span><span>TTS Stopp</span></button>
           <button class="deck-tile" type="button" data-sp-action="overlay_toggle"><span class="ico">🖥️</span><span>Overlay</span></button>
           <button class="deck-tile" type="button" data-sp-action="sound_stop"><span class="ico">🛑</span><span>Sound Stopp</span></button>
+        </div>
+        <div class="sp-hype-wrap" id="spHypeWrap">
+          <div class="sp-hype-head"><span>🔥 Hype-Meter</span><span id="spHypeVal">0%</span></div>
+          <div class="sp-hype-bar"><div class="sp-hype-fill" id="spHypeFill" style="width:0%"></div></div>
+        </div>
+        <button class="sp-promo-btn" type="button" id="spBtnChatPromo">📣 !pulsesuite Chat-Promo senden</button>
+        <div class="sp-auto-row" id="spAutoRow">
+          <button class="sp-auto-pill" type="button" id="spAutoObsGaming" data-sp-auto="obsAutoGaming">🎮 OBS Auto-Gaming</button>
+          <button class="sp-auto-pill" type="button" id="spAutoHypeAlerts" data-sp-auto="hypeAlerts">🔥 Hype-Alerts</button>
         </div>
         <div id="spObsSection" style="display:none;">
           <div class="sp-section-lbl">OBS Steuerung</div>
@@ -5722,7 +5876,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.4.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.5.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -5748,6 +5902,15 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
           <button class="btn primary sm" id="btnSaveStatus">Speichern</button>
           <button class="btn subtle sm" id="btnTestRing">🔔 Test-Ping</button>
         </div>
+      </div>
+
+      <div class="card pulse-promo-card" id="pulsePromoCard" data-fold-id="pulse-promo" style="display:none;">
+        <div class="card-head">
+          <h2 class="card-title">⚡ Pulse Suite · StreamPulse entdecken</h2>
+          <span class="badge purple">Companion</span>
+        </div>
+        <p class="muted" style="margin:0;font-size:12px;line-height:1.48">Erweitere DeskPulse Mobile um Live-Hype-Meter, OBS-Szenensteuerung, Soundboard, Twitch-Chat-Promo &amp; Echtzeit-Stream-Alerts.</p>
+        <a class="pulse-promo-link" href="https://github.com/bengessert-ui/streampulse-studio/releases/latest" target="_blank" rel="noopener noreferrer">⬇️ StreamPulse Studio öffnen</a>
       </div>
     </section>
   </main>
@@ -5906,6 +6069,17 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
   }
 
+  function showPulseLiveToast(title, message) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    const t = String(title || 'Pulse Suite').trim();
+    const m = String(message || '').trim();
+    el.textContent = m ? ('🔥 ' + t + ' — ' + m) : ('🔥 ' + t);
+    el.className = 'toast show pulse-live';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show', 'pulse-live'), 4500);
+  }
+
   function vibrate(pattern) {
     try { if (navigator.vibrate) navigator.vibrate(pattern); } catch {}
     try {
@@ -6018,7 +6192,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         try {
           const v = await api('/api/app-version');
           const curCode = (window.DeskPulseAndroid.getVersionCode && window.DeskPulseAndroid.getVersionCode()) || 0;
-          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '3.4.0';
+          const curName = (window.DeskPulseAndroid.getAppVersion && window.DeskPulseAndroid.getAppVersion()) || '3.5.0';
           const infoEl = document.getElementById('androidVerInfo');
           const ban = document.getElementById('androidUpdateBanner');
           if (infoEl) infoEl.textContent = 'Installiert: v' + curName + ' · PC-Server: v' + (v.versionName || curName);
@@ -8367,7 +8541,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       const items = Array.isArray(res) ? res : (res && Array.isArray(res.history) ? res.history : []);
       aiLog.innerHTML = '';
       if (!items.length) {
-        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.4. Tippe auf einen Schnell-Chip oder sprich einfach mit mir.', []));
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.5. Tippe auf einen Schnell-Chip oder sprich einfach mit mir.', []));
       } else {
         items.slice(-40).forEach(msg => {
           if (!msg) return;
@@ -8390,7 +8564,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     } catch {
       if (!aprilHistoryLoaded) {
         aiLog.innerHTML = '';
-        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.4. Wie kann ich dir auf dem PC helfen?', []));
+        aiLog.appendChild(createAprilBotBubble('Hey! Ich bin April v3.5. Wie kann ich dir auf dem PC helfen?', []));
       }
     }
   }
@@ -8659,6 +8833,19 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     es.addEventListener('pc-files', (ev) => { try { const d = JSON.parse(ev.data); renderPcFiles(d.files || []); } catch {} });
     es.addEventListener('config', (ev) => { try { const d = JSON.parse(ev.data); if (d.features) { features = Object.assign({}, features, d.features); applyFeatureFlags(); } syncDesignTokens(); } catch {} });
     es.addEventListener('ring', (ev) => { try { const d = JSON.parse(ev.data); triggerRing(d.message, d.durationMs); } catch { triggerRing('DeskPulse Studio klingelt!', 10000); } });
+    es.addEventListener('pulse_suite_event', (ev) => {
+      try {
+        const d = JSON.parse(ev.data || '{}');
+        try {
+          if (window.DeskPulseAndroid && typeof window.DeskPulseAndroid.vibrate === 'function') {
+            window.DeskPulseAndroid.vibrate(60);
+          } else if (navigator.vibrate) {
+            navigator.vibrate([45, 40, 60]);
+          }
+        } catch {}
+        showPulseLiveToast(d.title || 'Pulse Suite', d.message || '');
+      } catch {}
+    });
     es.addEventListener('shutdown', () => {
       connPill.className = 'conn-pill err';
       connText.textContent = 'Warte auf PC…';
@@ -8781,10 +8968,16 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     }
   }
 
-  // ===== StreamPulse Studio Conditional Controls (v3.4.0) =====
+  // ===== StreamPulse Studio Conditional Controls (v3.5.0) =====
   const spCard = document.getElementById('mobileStreamPulseCard');
+  const pulsePromoCard = document.getElementById('pulsePromoCard');
   const spBadge = document.getElementById('spStatusBadge');
   const spBtnLaunch = document.getElementById('spBtnLaunch');
+  const spHypeVal = document.getElementById('spHypeVal');
+  const spHypeFill = document.getElementById('spHypeFill');
+  const spBtnChatPromo = document.getElementById('spBtnChatPromo');
+  const spAutoObsGaming = document.getElementById('spAutoObsGaming');
+  const spAutoHypeAlerts = document.getElementById('spAutoHypeAlerts');
   const spObsSection = document.getElementById('spObsSection');
   const spBtnObsStream = document.getElementById('spBtnObsStream');
   const spBtnObsRecord = document.getElementById('spBtnObsRecord');
@@ -8792,6 +8985,56 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   const spSoundsSection = document.getElementById('spSoundsSection');
   const spSoundPads = document.getElementById('spSoundPads');
   let spPollBusy = false;
+  let spAutoState = { obsAutoGaming: false, hypeAlerts: false };
+  let spAutoToggleTs = 0;
+
+  function renderStreamPulseAutomations(data) {
+    if (!data || typeof data !== 'object') return;
+    const src = (data.automations && typeof data.automations === 'object') ? data.automations : data;
+    const obsVal = src.obsAutoGaming ?? src.obs_auto_gaming ?? src.obsGamingMode ?? src.obsAuto;
+    const hypeVal = src.hypeAlerts ?? src.hype_alerts ?? src.hypeAlert;
+    if (typeof obsVal === 'boolean') spAutoState.obsAutoGaming = obsVal;
+    if (typeof hypeVal === 'boolean') spAutoState.hypeAlerts = hypeVal;
+    if (spAutoObsGaming) spAutoObsGaming.classList.toggle('active', Boolean(spAutoState.obsAutoGaming));
+    if (spAutoHypeAlerts) spAutoHypeAlerts.classList.toggle('active', Boolean(spAutoState.hypeAlerts));
+  }
+
+  async function pollStreamPulseAutomations() {
+    if (Date.now() - spAutoToggleTs < 1500) return;
+    try {
+      const data = await api('/api/streampulse/automations');
+      if (data && data.ok !== false) renderStreamPulseAutomations(data);
+    } catch {}
+  }
+
+  async function toggleStreamPulseAutomation(key) {
+    const nextVal = !Boolean(spAutoState[key]);
+    spAutoState[key] = nextVal;
+    spAutoToggleTs = Date.now();
+    renderStreamPulseAutomations(spAutoState);
+    vibrate(14);
+    try {
+      const payload = {};
+      payload[key] = nextVal;
+      const res = await api('/api/streampulse/automations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res && res.ok !== false) {
+        renderStreamPulseAutomations(res);
+        showToast((key === 'obsAutoGaming' ? 'OBS Auto-Gaming: ' : 'Hype-Alerts: ') + (nextVal ? 'An' : 'Aus'));
+      } else {
+        spAutoState[key] = !nextVal;
+        renderStreamPulseAutomations(spAutoState);
+        showToast((res && res.error) || 'Automation konnte nicht gespeichert werden', true);
+      }
+    } catch (e) {
+      spAutoState[key] = !nextVal;
+      renderStreamPulseAutomations(spAutoState);
+      showToast((e && e.message) || 'StreamPulse nicht erreichbar', true);
+    }
+  }
 
   async function runStreamPulseAction(action, payload) {
     try {
@@ -8813,12 +9056,23 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   }
 
   function renderStreamPulseStatus(st) {
+    if (pulsePromoCard) {
+      pulsePromoCard.style.display = (st && st.installed === false) ? '' : 'none';
+    }
     if (!spCard) return;
     if (!st || !st.installed) {
       spCard.style.display = 'none';
       return;
     }
     spCard.style.display = '';
+
+    const rawHype = Number(st.hypeScore);
+    const hypePct = Number.isFinite(rawHype) ? Math.max(0, Math.min(100, Math.round(rawHype))) : 0;
+    if (spHypeVal) spHypeVal.textContent = hypePct + '%';
+    if (spHypeFill) {
+      spHypeFill.style.width = hypePct + '%';
+      spHypeFill.classList.toggle('hot', hypePct >= 70);
+    }
 
     if (spBadge) {
       if (st.running && st.twitchConnected) {
@@ -8898,6 +9152,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     try {
       const st = await api('/api/streampulse/status');
       renderStreamPulseStatus(st);
+      if (st && st.running) pollStreamPulseAutomations();
     } catch {
       // silent on error
     } finally {
@@ -8928,6 +9183,27 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   });
   if (spBtnObsStream) spBtnObsStream.addEventListener('click', () => runStreamPulseAction('obs_stream'));
   if (spBtnObsRecord) spBtnObsRecord.addEventListener('click', () => runStreamPulseAction('obs_record'));
+  if (spBtnChatPromo) {
+    spBtnChatPromo.addEventListener('click', async () => {
+      vibrate(16);
+      try {
+        const res = await api('/api/streampulse/chat-promo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (res && res.ok !== false) {
+          showToast(res.pill || '📣 !pulsesuite Chat-Promo gesendet');
+        } else {
+          showToast((res && (res.error || res.pill)) || 'Chat-Promo fehlgeschlagen', true);
+        }
+      } catch (e) {
+        showToast((e && e.message) || 'StreamPulse nicht erreichbar', true);
+      }
+    });
+  }
+  if (spAutoObsGaming) spAutoObsGaming.addEventListener('click', () => toggleStreamPulseAutomation('obsAutoGaming'));
+  if (spAutoHypeAlerts) spAutoHypeAlerts.addEventListener('click', () => toggleStreamPulseAutomation('hypeAlerts'));
 
   initCollapsibleCards();
   connectSse();

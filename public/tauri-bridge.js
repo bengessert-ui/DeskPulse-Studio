@@ -433,6 +433,9 @@
     streamPulseStatus: () => invoke('streampulse:status'),
     streamPulseAction: (action, payload) => invoke('streampulse:action', action, payload || {}),
     streamPulseLaunch: () => invoke('streampulse:launch'),
+    streamPulseGetAutomations: () => invoke('streampulse:get-automations'),
+    streamPulseSetAutomations: (cfg) => invoke('streampulse:set-automations', cfg || {}),
+    streamPulseChatPromo: (text) => invoke('streampulse:chat-promo', text || ''),
 
     // Drag & drop file path extractor (Tauri v2 fallback)
     getPathForFile: (file) => {

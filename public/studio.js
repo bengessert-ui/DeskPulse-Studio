@@ -101,6 +101,7 @@ function showToast(msg) {
 // Navigation & Tab Aliases
 const TAB_ALIASES = {
   'smart-sync': 'phone-sync',
+  'pulsesuite': 'pulse-suite',
   ai: 'ai-assist',
   updates: 'info'
 };
@@ -114,6 +115,10 @@ function switchTab(tabId) {
     panel.classList.toggle('active', panel.id === `tab-${resolved}`);
   });
   if (resolved === 'dashboard') refreshPulseSuiteCard();
+  if (resolved === 'pulse-suite') {
+    refreshPulseSuiteCard();
+    loadPulseSuiteAutomations();
+  }
   if (resolved === 'wallpaper') loadWallpaperCatalog();
   if (resolved === 'snap-shelf') loadSnapAndPortalData();
   if (resolved === 'phone-sync') loadPhoneSyncStatus();
@@ -979,7 +984,8 @@ const WIDGET_ICONS = {
   netping: '📡',
   'ai-assistant': '🤖',
   'phone-sync': '📱',
-  'screenshot-hub': '📸'
+  'screenshot-hub': '📸',
+  streampulse: '🎙️'
 };
 
 let widgetFilterMode = 'all'; // 'all' | 'active' | 'inactive'
@@ -3618,11 +3624,107 @@ if (window.deskpulse.onUpdaterProgress) {
   });
 }
 
-// --- Pulse Suite · StreamPulse Studio Ecosystem Card ---
+// --- Pulse Suite · StreamPulse Studio Ecosystem Card & Dedicated Hub ---
 const STREAMPULSE_RELEASE_URL = 'https://github.com/bengessert-ui/streampulse-studio/releases/latest';
+const STREAMPULSE_DEFAULT_PROMO = '⚡ Mein Setup läuft mit der kostenlosen Pulse Suite — StreamPulse Studio + DeskPulse Studio: https://github.com/bengessert-ui';
+const STREAMPULSE_BOT_TEXT = '!pulsesuite — ⚡ Mein Setup läuft mit der kostenlosen Pulse Suite (StreamPulse Studio + DeskPulse Studio): https://github.com/bengessert-ui';
 let pulseSuitePollTimer = null;
 let pulseSuiteInFlight = false;
 let latestPulseSuiteStatus = null;
+let pulseSuiteAutoLoaded = false;
+
+function formatPulseHealthScore(raw) {
+  if (raw === null || raw === undefined || raw === '') return '—';
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed || '—';
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return `${Math.round(raw)}%`;
+  }
+  if (typeof raw === 'object') {
+    if (raw.passed !== undefined && raw.total !== undefined) return `${raw.passed}/${raw.total}`;
+    if (raw.ok !== undefined && raw.total !== undefined) return `${raw.ok}/${raw.total}`;
+    if (Number.isFinite(Number(raw.score))) return `${Math.round(Number(raw.score))}%`;
+  }
+  return String(raw);
+}
+
+function normalizePulseHype(st) {
+  const hypeRaw = st?.hypeScore ?? st?.hype_score ?? (st?.hype && st.hype.score);
+  return Number.isFinite(Number(hypeRaw)) ? Math.max(0, Math.min(100, Math.round(Number(hypeRaw)))) : null;
+}
+
+function updatePulseSuiteNavBadge(st) {
+  const badge = document.getElementById('navPulseSuiteBadge');
+  if (!badge) return;
+  const installed = !!(st && st.installed);
+  const running = !!(st && (st.running || st.connected));
+  badge.classList.remove('is-live', 'is-discover');
+  if (installed && running) {
+    badge.textContent = 'LIVE';
+    badge.classList.add('is-live');
+  } else if (installed) {
+    badge.textContent = 'BEREIT';
+  } else {
+    badge.textContent = 'ENTDECKEN';
+    badge.classList.add('is-discover');
+  }
+}
+
+function updateWidgetsPulseSuiteButton(st) {
+  const btn = document.getElementById('btnAddStreamPulseWidget');
+  const badge = document.getElementById('widgetsPsBadge');
+  if (!btn) return;
+  const installed = !!(st && st.installed);
+  const existing = (appState?.widgets || []).find((w) => w.type === 'streampulse' || w.id === 'streampulse');
+  if (!installed) {
+    btn.textContent = '✨ Pulse Suite entdecken';
+    if (badge) {
+      badge.textContent = 'Pulse Suite';
+      badge.classList.remove('is-live');
+      badge.classList.add('is-discover');
+    }
+  } else if (existing && existing.enabled) {
+    btn.textContent = '✅ Live-Deck aktiv';
+    if (badge) {
+      badge.textContent = 'Aktiv';
+      badge.classList.add('is-live');
+      badge.classList.remove('is-discover');
+    }
+  } else {
+    btn.textContent = '+ 🎙️ StreamPulse Live-Deck';
+    if (badge) {
+      badge.textContent = 'Pulse Suite';
+      badge.classList.remove('is-live', 'is-discover');
+    }
+  }
+}
+
+async function addOrEnableStreamPulseWidget() {
+  if (!latestPulseSuiteStatus || !latestPulseSuiteStatus.installed) {
+    switchTab('pulse-suite');
+    showToast('Installiere StreamPulse Studio für das Live-Deck-Widget');
+    return;
+  }
+  try {
+    const existing = (appState?.widgets || []).find((w) => w.type === 'streampulse' || w.id === 'streampulse');
+    if (typeof window.deskpulse.addWidget === 'function' && !existing) {
+      await window.deskpulse.addWidget({ type: 'streampulse', title: 'StreamPulse Live-Deck', enabled: true });
+      showToast('🎙️ StreamPulse Live-Deck Widget hinzugefügt');
+    } else if (existing && typeof window.deskpulse.toggleWidget === 'function') {
+      await window.deskpulse.toggleWidget(existing.id, true);
+      showToast('🎙️ StreamPulse Live-Deck Widget aktiviert');
+    } else if (typeof window.deskpulse.toggleWidget === 'function') {
+      await window.deskpulse.toggleWidget('streampulse', true);
+      showToast('🎙️ StreamPulse Live-Deck Widget aktiviert');
+    } else {
+      showToast('Widget-API nicht verfügbar');
+    }
+  } catch {
+    showToast('StreamPulse Widget konnte nicht aktiviert werden');
+  }
+}
 
 function updatePulseSuiteSettingsAnchor(st) {
   const badge = document.getElementById('settingsPsStatusBadge');
@@ -3653,7 +3755,8 @@ function updatePulseSuiteSettingsAnchor(st) {
 
 async function refreshPulseSuiteCard() {
   const card = document.getElementById('pulseSuiteCard');
-  if (!card) return;
+  const hub = document.getElementById('tab-pulse-suite');
+  if (!card && !hub) return;
   if (typeof window.deskpulse.streamPulseStatus !== 'function') {
     renderPulseSuiteCard(null);
     return;
@@ -3668,6 +3771,228 @@ async function refreshPulseSuiteCard() {
     renderPulseSuiteCard(null);
   } finally {
     pulseSuiteInFlight = false;
+  }
+}
+
+function renderPulseSuiteHub(st) {
+  const installedView = document.getElementById('psHubInstalledView');
+  const promoView = document.getElementById('psHubPromoView');
+  const statusPill = document.getElementById('psHubStatusPill');
+  const beamLabel = document.getElementById('psHubBeamLabel');
+  const partnerSub = document.getElementById('psHubPartnerSub');
+  if (!installedView && !promoView) return;
+
+  if (!st || !st.installed) {
+    if (installedView) installedView.style.display = 'none';
+    if (promoView) promoView.style.display = 'flex';
+    if (statusPill) {
+      statusPill.textContent = 'Nicht installiert';
+      statusPill.classList.remove('is-connected');
+    }
+    if (beamLabel) beamLabel.textContent = 'Bereit zum Koppeln';
+    if (partnerSub) partnerSub.textContent = 'Kostenlose Streaming- & Voice-Suite';
+    return;
+  }
+
+  const running = !!(st.running || st.connected);
+  const versionStr = st.version ? `v${String(st.version).replace(/^v/i, '')}` : 'Installiert';
+  const twitchUser = String(st.twitchUser ?? st.twitch_user ?? (st.twitch && st.twitch.user) ?? '').trim();
+  const twitchChannel = String(st.twitchChannel ?? st.twitch_channel ?? (st.twitch && st.twitch.channel) ?? '').trim();
+  const obsConnected = !!(st.obsConnected ?? st.obs_connected ?? (st.obs && st.obs.connected));
+  const obsStreaming = !!(st.obsStreaming ?? st.obs_streaming ?? (st.obs && st.obs.streaming));
+  const obsRecording = !!(st.obsRecording ?? st.obs_recording ?? (st.obs && st.obs.recording));
+  const obsScene = String(st.obsScene ?? st.obs_scene ?? (st.obs && st.obs.scene) ?? '').trim();
+  const obsScenesRaw = st.obsScenes || st.obs_scenes || (st.obs && st.obs.scenes) || [];
+  const obsScenes = Array.isArray(obsScenesRaw) ? obsScenesRaw.map((s) => (typeof s === 'string' ? s : String(s?.name || s?.sceneName || ''))).filter(Boolean) : [];
+  const healthRaw = st.healthScore ?? st.health_score ?? st.health ?? (st.diagnostics && st.diagnostics.health);
+  const hypeScore = normalizePulseHype(st);
+  const topSounds = Array.isArray(st.topSounds || st.top_sounds) ? (st.topSounds || st.top_sounds).slice(0, 8) : [];
+
+  if (installedView) installedView.style.display = 'flex';
+  if (promoView) promoView.style.display = 'none';
+
+  if (statusPill) {
+    statusPill.textContent = running ? '✅ LIVE · Verbunden' : '🟣 Installiert · Bereit';
+    statusPill.classList.toggle('is-connected', running);
+  }
+  if (beamLabel) beamLabel.textContent = running ? 'Echtzeit-Sync aktiv' : 'Bereit zum Start';
+  if (partnerSub) partnerSub.textContent = `${versionStr} · ${running ? 'Läuft & verbunden' : 'Installiert (Offline)'}`;
+
+  const subtitle = document.getElementById('psHubSubtitle');
+  if (subtitle) {
+    subtitle.textContent = running
+      ? 'Live gekoppelt — OBS, Soundboard, Automationen & Twitch-Promo sofort bereit'
+      : 'StreamPulse Studio installiert — starte es für Live-Telemetrie & Soundboard-Steuerung';
+  }
+
+  const verVal = document.getElementById('psHubVersionVal');
+  const twitchVal = document.getElementById('psHubTwitchVal');
+  const healthVal = document.getElementById('psHubHealthVal');
+  const hypeVal = document.getElementById('psHubHypeVal');
+  const hypeFill = document.getElementById('psHubHypeFill');
+  const sceneVal = document.getElementById('psHubSceneVal');
+  const obsPill = document.getElementById('psHubObsStatePill');
+  const streamPill = document.getElementById('psHubStreamPill');
+  const recPill = document.getElementById('psHubRecPill');
+
+  if (verVal) verVal.textContent = versionStr;
+  if (twitchVal) {
+    if (twitchUser && twitchChannel) twitchVal.textContent = `@${twitchUser.replace(/^@/, '')} · #${twitchChannel.replace(/^#/, '')}`;
+    else if (twitchChannel) twitchVal.textContent = `#${twitchChannel.replace(/^#/, '')}`;
+    else if (twitchUser) twitchVal.textContent = `@${twitchUser.replace(/^@/, '')}`;
+    else twitchVal.textContent = running ? 'Nicht verbunden' : 'Offline';
+  }
+  if (healthVal) healthVal.textContent = formatPulseHealthScore(healthRaw);
+  const pct = hypeScore !== null && running ? hypeScore : 0;
+  if (hypeVal) hypeVal.textContent = running && hypeScore !== null ? `${pct}%` : (running ? 'Aktiv' : '—');
+  if (hypeFill) hypeFill.style.width = `${pct}%`;
+  if (sceneVal) sceneVal.textContent = running && obsConnected ? (obsScene || 'Verbunden') : '—';
+
+  if (obsPill) {
+    obsPill.textContent = running && obsConnected ? 'OBS: Verbunden' : 'OBS: Offline';
+    obsPill.classList.toggle('is-ok', running && obsConnected);
+  }
+  if (streamPill) {
+    streamPill.textContent = running && obsStreaming ? '🔴 Stream: LIVE' : 'Stream: Aus';
+    streamPill.classList.toggle('is-live', running && obsStreaming);
+  }
+  if (recPill) {
+    recPill.textContent = running && obsRecording ? '⏺️ Rec: Läuft' : 'Rec: Aus';
+    recPill.classList.toggle('is-rec', running && obsRecording);
+  }
+
+  // OBS Live-Regie Quick Deck
+  const obsDeck = document.getElementById('psHubObsDeck');
+  const sceneChipsWrap = document.getElementById('psHubSceneChipsWrap');
+  const sceneChips = document.getElementById('psHubSceneChips');
+  const btnObsStream = document.getElementById('btnPsHubObsStream');
+  const btnObsRecord = document.getElementById('btnPsHubObsRecord');
+  if (obsDeck) obsDeck.style.display = running && obsConnected ? 'flex' : 'none';
+  if (btnObsStream) btnObsStream.textContent = obsStreaming ? '⏹️ Stream stoppen' : '🔴 Stream starten';
+  if (btnObsRecord) btnObsRecord.textContent = obsRecording ? '⏹️ Aufnahme stoppen' : '⏺️ Aufnahme starten';
+  if (sceneChipsWrap && sceneChips) {
+    sceneChips.innerHTML = '';
+    if (running && obsConnected && obsScenes.length > 0) {
+      sceneChipsWrap.style.display = 'flex';
+      for (const sc of obsScenes) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ps-scene-chip' + (sc === obsScene ? ' active' : '');
+        chip.textContent = sc;
+        chip.onclick = async () => {
+          try {
+            await window.deskpulse.streamPulseAction('obs_scene', { scene: sc, name: sc });
+            showToast(`🎬 OBS-Szene: ${sc}`);
+            setTimeout(refreshPulseSuiteCard, 350);
+          } catch {
+            showToast('OBS-Szene konnte nicht gewechselt werden');
+          }
+        };
+        sceneChips.appendChild(chip);
+      }
+    } else {
+      sceneChipsWrap.style.display = 'none';
+    }
+  }
+
+  // Interactive Soundboard Deck (top 8 pads)
+  const btnLaunch = document.getElementById('btnPsHubLaunch');
+  const btnOverlay = document.getElementById('btnPsHubOverlay');
+  const btnTtsStop = document.getElementById('btnPsHubTtsStop');
+  const btnSoundStop = document.getElementById('btnPsHubSoundStop');
+  if (btnLaunch) btnLaunch.textContent = running ? '🚀 Fokus' : '🚀 Öffnen';
+  if (btnOverlay) btnOverlay.disabled = !running;
+  if (btnTtsStop) btnTtsStop.disabled = !running;
+  if (btnSoundStop) btnSoundStop.disabled = !running;
+
+  const soundGrid = document.getElementById('psHubSoundGrid');
+  const soundEmpty = document.getElementById('psHubSoundEmpty');
+  if (soundGrid) {
+    soundGrid.innerHTML = '';
+    if (running && topSounds.length > 0) {
+      if (soundEmpty) soundEmpty.style.display = 'none';
+      for (const pad of topSounds) {
+        if (!pad) continue;
+        const padId = pad.id ?? pad.soundId ?? pad.key ?? pad.name;
+        const padName = String(pad.name || pad.label || pad.title || padId || 'Sound').trim();
+        const padEmoji = String(pad.emoji || pad.icon || '🔊').trim();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ps-sound-btn';
+        btn.title = `Soundboard abspielen: ${padName}`;
+        btn.textContent = `${padEmoji} ${padName}`;
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await window.deskpulse.streamPulseAction('sound_play', { id: padId, name: padName });
+            showToast(`🔊 ${padName}`);
+          } catch {
+            showToast('Sound konnte nicht abgespielt werden');
+          } finally {
+            setTimeout(() => { btn.disabled = false; }, 220);
+          }
+        };
+        soundGrid.appendChild(btn);
+      }
+    } else if (soundEmpty) {
+      soundEmpty.style.display = 'block';
+      soundEmpty.textContent = running
+        ? 'Noch keine Top-Sounds in StreamPulse Studio gemeldet.'
+        : 'Starte StreamPulse Studio, um deine Top-8 Soundboard-Pads live zu steuern.';
+    }
+  }
+
+  if (!pulseSuiteAutoLoaded) {
+    loadPulseSuiteAutomations();
+  }
+}
+
+async function loadPulseSuiteAutomations() {
+  const chkGaming = document.getElementById('chkPsAutoObsGaming');
+  const chkRestore = document.getElementById('chkPsAutoObsRestore');
+  const chkHype = document.getElementById('chkPsAutoHype');
+  const pill = document.getElementById('psHubAutoSavePill');
+  if (!chkGaming && !chkRestore && !chkHype) return;
+  if (typeof window.deskpulse.streamPulseGetAutomations !== 'function') {
+    if (pill) pill.textContent = 'Bridge ausstehend';
+    return;
+  }
+  try {
+    const cfg = (await window.deskpulse.streamPulseGetAutomations()) || {};
+    pulseSuiteAutoLoaded = true;
+    if (chkGaming) chkGaming.checked = !!cfg.obsAutoGaming;
+    if (chkRestore) chkRestore.checked = !!cfg.obsRestoreGaming;
+    if (chkHype) chkHype.checked = !!cfg.hypeReaction;
+    if (pill) pill.textContent = 'Synchronisiert';
+  } catch {
+    if (pill) pill.textContent = 'Standard';
+  }
+}
+
+async function savePulseSuiteAutomations() {
+  const chkGaming = document.getElementById('chkPsAutoObsGaming');
+  const chkRestore = document.getElementById('chkPsAutoObsRestore');
+  const chkHype = document.getElementById('chkPsAutoHype');
+  const pill = document.getElementById('psHubAutoSavePill');
+  const cfg = {
+    obsAutoGaming: !!(chkGaming && chkGaming.checked),
+    obsRestoreGaming: !!(chkRestore && chkRestore.checked),
+    hypeReaction: !!(chkHype && chkHype.checked)
+  };
+  if (typeof window.deskpulse.streamPulseSetAutomations !== 'function') {
+    showToast('Automations-Bridge noch nicht aktiv');
+    return;
+  }
+  try {
+    await window.deskpulse.streamPulseSetAutomations(cfg);
+    if (pill) {
+      pill.textContent = '✅ Gespeichert';
+      pill.classList.add('is-connected');
+      setTimeout(() => pill.classList.remove('is-connected'), 1400);
+    }
+    showToast('⚡ Stream-Automationen gespeichert');
+  } catch {
+    showToast('Automationen konnten nicht gespeichert werden');
   }
 }
 
@@ -3687,7 +4012,10 @@ function renderPulseSuiteCard(st) {
   const soundsWrap = document.getElementById('psSoundsWrap');
   const soundGrid = document.getElementById('psSoundGrid');
 
+  updatePulseSuiteNavBadge(st);
+  updateWidgetsPulseSuiteButton(st);
   updatePulseSuiteSettingsAnchor(st);
+  renderPulseSuiteHub(st);
 
   if (!st || !st.installed) {
     if (pill) {
@@ -3807,6 +4135,8 @@ document.getElementById('btnPsLaunch')?.addEventListener('click', async () => {
     showToast('StreamPulse konnte nicht gestartet werden');
   }
 });
+document.getElementById('btnPsOpenHub')?.addEventListener('click', () => switchTab('pulse-suite'));
+document.getElementById('btnPsDashPromoHub')?.addEventListener('click', () => switchTab('pulse-suite'));
 document.getElementById('btnPsTtsStop')?.addEventListener('click', () => triggerPulseSuiteAction('tts_stop', '🔇 Chat-TTS gestoppt'));
 document.getElementById('btnPsOverlay')?.addEventListener('click', () => triggerPulseSuiteAction('overlay_toggle', '🖥️ Overlay umgeschaltet'));
 document.getElementById('btnPsSoundStop')?.addEventListener('click', () => triggerPulseSuiteAction('sound_stop', '🛑 Soundboard gestoppt'));
@@ -3814,11 +4144,79 @@ document.getElementById('btnPsDownload')?.addEventListener('click', () => {
   window.deskpulse.openExternalUrl(STREAMPULSE_RELEASE_URL);
 });
 document.getElementById('btnSettingsGoPulseSuite')?.addEventListener('click', () => {
-  switchTab('dashboard');
-  setTimeout(() => {
-    document.getElementById('pulseSuiteCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, 60);
+  switchTab('pulse-suite');
 });
+
+// Dedicated Pulse Suite Hub controls
+document.getElementById('btnPsHubRefresh')?.addEventListener('click', () => {
+  refreshPulseSuiteCard();
+  loadPulseSuiteAutomations();
+  showToast('🔄 Pulse-Suite-Status aktualisiert');
+});
+document.getElementById('btnPsHubRecheck')?.addEventListener('click', () => {
+  refreshPulseSuiteCard();
+  showToast('🔄 Prüfe lokale StreamPulse-Installation…');
+});
+document.getElementById('btnPsHubDownload')?.addEventListener('click', () => {
+  window.deskpulse.openExternalUrl(STREAMPULSE_RELEASE_URL);
+});
+document.getElementById('btnPsHubLaunch')?.addEventListener('click', async () => {
+  if (typeof window.deskpulse.streamPulseLaunch !== 'function') return;
+  try {
+    await window.deskpulse.streamPulseLaunch();
+    showToast('🚀 StreamPulse Studio wird geöffnet/fokussiert…');
+    setTimeout(refreshPulseSuiteCard, 1200);
+  } catch {
+    showToast('StreamPulse konnte nicht gestartet werden');
+  }
+});
+document.getElementById('btnPsHubOverlay')?.addEventListener('click', () => triggerPulseSuiteAction('overlay_toggle', '🖥️ Overlay umgeschaltet'));
+document.getElementById('btnPsHubTtsStop')?.addEventListener('click', () => triggerPulseSuiteAction('tts_stop', '🔇 Chat-TTS gestoppt'));
+document.getElementById('btnPsHubSoundStop')?.addEventListener('click', () => triggerPulseSuiteAction('sound_stop', '🛑 Soundboard gestoppt'));
+document.getElementById('btnPsHubObsStream')?.addEventListener('click', () => triggerPulseSuiteAction('obs_stream', '🎬 OBS Stream umgeschaltet'));
+document.getElementById('btnPsHubObsRecord')?.addEventListener('click', () => triggerPulseSuiteAction('obs_record', '⏺️ OBS Aufnahme umgeschaltet'));
+
+document.getElementById('chkPsAutoObsGaming')?.addEventListener('change', savePulseSuiteAutomations);
+document.getElementById('chkPsAutoObsRestore')?.addEventListener('change', savePulseSuiteAutomations);
+document.getElementById('chkPsAutoHype')?.addEventListener('change', savePulseSuiteAutomations);
+
+document.getElementById('btnPsHubChatPromo')?.addEventListener('click', async () => {
+  const input = document.getElementById('psPromoMessageInput');
+  const text = (input && input.value.trim()) || STREAMPULSE_DEFAULT_PROMO;
+  if (typeof window.deskpulse.streamPulseChatPromo === 'function') {
+    try {
+      await window.deskpulse.streamPulseChatPromo(text);
+      showToast('💬 Promo-Nachricht im Twitch Chat gepostet!');
+    } catch {
+      showToast('Twitch Chat-Promo fehlgeschlagen');
+    }
+  } else if (typeof window.deskpulse.streamPulseAction === 'function') {
+    try {
+      await window.deskpulse.streamPulseAction('chat_send', { message: text, text });
+      showToast('💬 Promo-Nachricht im Twitch Chat gepostet!');
+    } catch {
+      showToast('Twitch Chat-Promo fehlgeschlagen');
+    }
+  } else {
+    showToast('Chat-Promo-Bridge nicht verfügbar');
+  }
+});
+
+document.getElementById('btnPsHubCopyBot')?.addEventListener('click', async () => {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(STREAMPULSE_BOT_TEXT);
+    } else if (typeof window.deskpulse.copyToClipboard === 'function') {
+      await window.deskpulse.copyToClipboard(STREAMPULSE_BOT_TEXT);
+    }
+    showToast('📋 !pulsesuite Bot-Text kopiert!');
+  } catch {
+    showToast('Kopieren fehlgeschlagen');
+  }
+});
+
+document.getElementById('btnPsHubAddWidget')?.addEventListener('click', addOrEnableStreamPulseWidget);
+document.getElementById('btnAddStreamPulseWidget')?.addEventListener('click', addOrEnableStreamPulseWidget);
 
 window.deskpulse.onStateChanged((st) => {
   renderState(st);

@@ -1421,6 +1421,429 @@
       border: 1px solid rgba(139, 92, 246, 0.28);
     }
 
+    /* v3.5.0 Dedicated Pulse Suite Hub & Sidebar Live Badge */
+    .nav-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.45px;
+      text-transform: uppercase;
+      color: #ddd6fe;
+      background: rgba(139, 92, 246, 0.2);
+      border: 1px solid rgba(139, 92, 246, 0.44);
+      box-shadow: 0 0 10px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .nav-badge.is-live {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.56);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    .nav-badge.is-discover {
+      color: var(--st-accent-soft);
+      background: color-mix(in srgb, var(--st-accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--st-accent) 42%, transparent);
+      box-shadow: none;
+    }
+
+    :root[data-theme-mode="light"] .nav-badge {
+      color: #6d28d9;
+      background: rgba(139, 92, 246, 0.14);
+    }
+
+    :root[data-theme-mode="light"] .nav-badge.is-live {
+      color: #047857;
+      background: rgba(16, 185, 129, 0.16);
+    }
+
+    @keyframes pulseBeam {
+      0% { background-position: 0% 50%; opacity: 0.72; }
+      50% { background-position: 100% 50%; opacity: 1; }
+      100% { background-position: 0% 50%; opacity: 0.72; }
+    }
+
+    @keyframes pulseBeamTravel {
+      0% { left: -24%; opacity: 0; }
+      20% { opacity: 1; }
+      80% { opacity: 1; }
+      100% { left: 100%; opacity: 0; }
+    }
+
+    .ps-hub-hero {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 22px 24px;
+      border-radius: calc(var(--st-card-radius, 16px) + 2px);
+      border: 1px solid rgba(139, 92, 246, 0.38);
+      background:
+        radial-gradient(ellipse 52% 90% at 10% 0%, color-mix(in srgb, var(--dp-accent, #38bdf8) 20%, transparent), transparent 62%),
+        radial-gradient(ellipse 52% 90% at 92% 100%, rgba(139, 92, 246, 0.22), transparent 62%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32), 0 0 28px rgba(124, 58, 237, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    :root[data-theme-mode="light"] .ps-hub-hero {
+      background:
+        radial-gradient(ellipse 52% 90% at 10% 0%, color-mix(in srgb, var(--dp-accent, #38bdf8) 14%, transparent), transparent 62%),
+        radial-gradient(ellipse 52% 90% at 92% 100%, rgba(139, 92, 246, 0.15), transparent 62%),
+        rgba(255, 255, 255, 0.86);
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .ps-hub-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .ps-hub-bridge {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .ps-hub-node {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      min-width: 210px;
+      flex: 0 1 auto;
+    }
+
+    :root[data-theme-mode="light"] .ps-hub-node {
+      background: rgba(255, 255, 255, 0.78);
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+
+    .ps-hub-node.is-deskpulse {
+      border-color: color-mix(in srgb, var(--dp-accent, #38bdf8) 46%, transparent);
+    }
+
+    .ps-hub-node.is-streampulse {
+      border-color: rgba(139, 92, 246, 0.46);
+    }
+
+    .ps-hub-node-ico {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+
+    .ps-hub-node.is-deskpulse .ps-hub-node-ico {
+      background: linear-gradient(135deg, var(--dp-accent, #38bdf8), #6366f1);
+      color: #fff;
+    }
+
+    .ps-hub-node.is-streampulse .ps-hub-node-ico {
+      background: linear-gradient(135deg, #7c3aed, #a855f7);
+      color: #fff;
+    }
+
+    .ps-hub-node-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ps-hub-node-meta strong {
+      font-size: 14px;
+      font-weight: 760;
+      color: var(--dp-text, #f8fafc);
+    }
+
+    .ps-hub-node-meta span {
+      font-size: 11.5px;
+      color: var(--dp-muted, #94a3b8);
+    }
+
+    .ps-hub-beam-wrap {
+      flex: 1 1 120px;
+      min-width: 90px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ps-hub-beam {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--dp-accent, #38bdf8), #8b5cf6, #ec4899, var(--dp-accent, #38bdf8));
+      background-size: 240% 100%;
+      box-shadow: 0 0 14px rgba(139, 92, 246, 0.55);
+      animation: pulseBeam 3.2s ease-in-out infinite;
+      overflow: hidden;
+    }
+
+    .ps-hub-beam::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 28%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
+      animation: pulseBeamTravel 2.1s linear infinite;
+    }
+
+    .ps-hub-beam-label {
+      font-size: 10.5px;
+      font-weight: 750;
+      letter-spacing: 0.65px;
+      text-transform: uppercase;
+      color: var(--dp-muted, #94a3b8);
+    }
+
+    .ps-hub-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ps-live-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .ps-hype-bar {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    :root[data-theme-mode="light"] .ps-hype-bar {
+      background: rgba(15, 23, 42, 0.1);
+    }
+
+    .ps-hype-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8b5cf6 0%, #ec4899 55%, #f59e0b 100%);
+      box-shadow: 0 0 10px rgba(236, 72, 153, 0.45);
+      transition: width 0.35s ease;
+    }
+
+    .ps-obs-pills {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .ps-state-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3.5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--dp-muted, #94a3b8);
+    }
+
+    .ps-state-pill.is-live {
+      color: #fecaca;
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.56);
+    }
+
+    .ps-state-pill.is-rec {
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .ps-state-pill.is-ok {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.46);
+    }
+
+    .ps-scene-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .ps-scene-chip {
+      padding: 7px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(139, 92, 246, 0.34);
+      background: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.65);
+      color: var(--dp-text, #f8fafc);
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .ps-scene-chip:hover {
+      border-color: #a78bfa;
+      background: rgba(139, 92, 246, 0.18);
+      transform: translateY(-1px);
+    }
+
+    .ps-scene-chip.active {
+      border-color: #a78bfa;
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.38), rgba(168, 85, 247, 0.26));
+      box-shadow: 0 0 14px rgba(139, 92, 246, 0.28);
+    }
+
+    .ps-auto-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ps-promo-input-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .ps-promo-input-row .text-input {
+      flex: 1 1 320px;
+      min-width: 220px;
+    }
+
+    .ps-promo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .ps-promo-card {
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(139, 92, 246, 0.28);
+      background: var(--st-glass-card);
+      box-shadow: var(--st-card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: transform 0.15s ease, border-color 0.16s ease;
+    }
+
+    .ps-promo-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(167, 139, 250, 0.55);
+    }
+
+    .ps-promo-card-ico {
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .ps-promo-card strong {
+      font-size: 13.5px;
+      font-weight: 740;
+      color: var(--dp-text, #f8fafc);
+    }
+
+    .ps-promo-card span {
+      font-size: 12px;
+      color: var(--dp-muted, #94a3b8);
+      line-height: 1.48;
+    }
+
+    .ps-compare-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    :root[data-theme-mode="light"] .ps-compare-wrap {
+      border-color: rgba(15, 23, 42, 0.1);
+    }
+
+    .ps-compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .ps-compare-table th,
+    .ps-compare-table td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    :root[data-theme-mode="light"] .ps-compare-table th,
+    :root[data-theme-mode="light"] .ps-compare-table td {
+      border-bottom-color: rgba(15, 23, 42, 0.08);
+    }
+
+    .ps-compare-table th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.65px;
+      color: var(--dp-muted, #94a3b8);
+      background: rgba(139, 92, 246, 0.09);
+    }
+
+    .ps-compare-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .ps-compare-combo {
+      color: #c4b5fd;
+      font-weight: 700;
+    }
+
+    :root[data-theme-mode="light"] .ps-compare-combo {
+      color: #6d28d9;
+    }
+
+    .ps-widget-cta-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 15px;
+      margin-bottom: 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(139, 92, 246, 0.34);
+      background:
+        radial-gradient(circle at 0% 0%, rgba(139, 92, 246, 0.16), transparent 55%),
+        var(--st-glass-card);
+    }
+
     /* Subtle adaptive scrollbars */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -1443,7 +1866,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v3.4.0 · Rust</span>
+        <span class="brand-tag">v3.5.0 · Rust</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -1460,7 +1883,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v3.4.0 · Rust</span>
+            <span class="brand-tag">v3.5.0 · Rust</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -1474,6 +1897,11 @@
             <button class="nav-item active" data-tab="dashboard" data-keywords="dashboard start übersicht schnell setups gaming modus status">
               <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
               <span class="nav-label">Dashboard</span>
+            </button>
+            <button class="nav-item" data-tab="pulse-suite" data-keywords="pulse suite streampulse twitch obs soundboard chat promo automation ecosystem">
+              <svg viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>
+              <span class="nav-label">⚡ Pulse Suite</span>
+              <span class="nav-badge" id="navPulseSuiteBadge">NEU</span>
             </button>
           </div>
 
@@ -1530,12 +1958,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v3.4.0</span>
+              <span class="nav-pill nav-pill-emerald">v3.5.0</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v3.4.0</span>
+              <span class="nav-pill">v3.5.0</span>
             </button>
           </div>
 
@@ -1639,7 +2067,8 @@
               </div>
 
               <div class="btn-row">
-                <button class="btn ps-cta-violet" id="btnPsLaunch" type="button">🚀 StreamPulse öffnen</button>
+                <button class="btn ps-cta-violet" id="btnPsOpenHub" type="button">Pulse Suite öffnen →</button>
+                <button class="btn" id="btnPsLaunch" type="button">🚀 StreamPulse öffnen</button>
                 <button class="btn" id="btnPsTtsStop" type="button">🔇 TTS Not-Aus</button>
                 <button class="btn" id="btnPsOverlay" type="button">🖥️ Overlay umschalten</button>
                 <button class="btn" id="btnPsSoundStop" type="button">🛑 Sound Stopp</button>
@@ -1664,13 +2093,283 @@
                 <span class="ps-feature-pill">🎬 OBS Regie</span>
               </div>
               <div class="btn-row">
-                <button class="btn ps-cta-violet" id="btnPsDownload" type="button">⬇️ StreamPulse Studio entdecken</button>
+                <button class="btn ps-cta-violet" id="btnPsDashPromoHub" type="button">Pulse Suite öffnen →</button>
+                <button class="btn" id="btnPsDownload" type="button">⬇️ StreamPulse Studio entdecken</button>
               </div>
             </div>
           </div>
 
           <div class="section-title">Schnell-Setups (1-Klick-Startpakete)</div>
           <div class="cards-grid-2" id="quickSetupsGrid"></div>
+        </section>
+
+        <!-- DEDICATED PULSE SUITE HUB -->
+        <section class="tab-panel" id="tab-pulse-suite">
+          <div class="ps-hub-hero">
+            <div class="ps-hub-hero-top">
+              <div>
+                <h1 style="margin:0; font-size:21px; font-weight:800;">⚡ Pulse Suite Ecosystem Hub</h1>
+                <p style="margin:4px 0 0; font-size:13px; color:var(--dp-muted);">Nahtlose Echtzeit-Kopplung zwischen DeskPulse Studio und StreamPulse Studio — lokal, blitzschnell &amp; ohne Cloud.</p>
+              </div>
+              <div class="btn-row" style="align-items:center;">
+                <span class="ps-status-pill" id="psHubStatusPill">Prüfe…</span>
+                <button class="btn" id="btnPsHubRefresh" type="button" title="Status aktualisieren">🔄 Aktualisieren</button>
+              </div>
+            </div>
+
+            <div class="ps-hub-bridge">
+              <div class="ps-hub-node is-deskpulse">
+                <div class="ps-hub-node-ico">⚡</div>
+                <div class="ps-hub-node-meta">
+                  <strong>DeskPulse Studio</strong>
+                  <span>v3.5.0 · Desktop, KI &amp; Remote</span>
+                </div>
+              </div>
+
+              <div class="ps-hub-beam-wrap">
+                <div class="ps-hub-beam"></div>
+                <span class="ps-hub-beam-label" id="psHubBeamLabel">Lokale Bridge</span>
+              </div>
+
+              <div class="ps-hub-node is-streampulse">
+                <div class="ps-hub-node-ico">🎙️</div>
+                <div class="ps-hub-node-meta">
+                  <strong>StreamPulse Studio</strong>
+                  <span id="psHubPartnerSub">Prüfe Installation…</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- INSTALLED VIEW -->
+          <div class="ps-hub-stack" id="psHubInstalledView" style="display:none; margin-top:16px;">
+            <div class="panel-box panel-pulse-suite">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>📡 Live-Status &amp; Twitch/OBS Telemetrie</strong>
+                  <span id="psHubSubtitle">Live gekoppelt über die lokale Pulse-Suite-Bridge</span>
+                </div>
+                <div class="ps-obs-pills">
+                  <span class="ps-state-pill" id="psHubObsStatePill">OBS: Offline</span>
+                  <span class="ps-state-pill" id="psHubStreamPill">Stream: Aus</span>
+                  <span class="ps-state-pill" id="psHubRecPill">Rec: Aus</span>
+                </div>
+              </div>
+
+              <div class="ps-live-strip">
+                <div class="ps-metric">
+                  <span>Version</span>
+                  <strong id="psHubVersionVal">—</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>Twitch</span>
+                  <strong id="psHubTwitchVal">Offline</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>Health-Score</span>
+                  <strong id="psHubHealthVal">—</strong>
+                </div>
+                <div class="ps-metric">
+                  <span>Hype-Meter</span>
+                  <strong id="psHubHypeVal">0%</strong>
+                  <div class="ps-hype-bar"><div class="ps-hype-fill" id="psHubHypeFill"></div></div>
+                </div>
+                <div class="ps-metric">
+                  <span>Aktive OBS-Szene</span>
+                  <strong id="psHubSceneVal">—</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- OBS LIVE-REGIE QUICK DECK (shown when obsConnected) -->
+            <div class="panel-box" id="psHubObsDeck" style="display:none;">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>🎬 OBS Live-Regie Quick Deck</strong>
+                  <span>Steuere Stream, Aufnahme und Szenen direkt mit einem Klick</span>
+                </div>
+                <div class="btn-row">
+                  <button class="btn ps-cta-violet" id="btnPsHubObsStream" type="button">🔴 Stream umschalten</button>
+                  <button class="btn" id="btnPsHubObsRecord" type="button">⏺️ Aufnahme umschalten</button>
+                </div>
+              </div>
+              <div class="ps-sounds-wrap" id="psHubSceneChipsWrap" style="display:none;">
+                <div class="ps-sounds-label">Szenen wechseln</div>
+                <div class="ps-scene-chips" id="psHubSceneChips"></div>
+              </div>
+            </div>
+
+            <!-- INTERACTIVE SOUNDBOARD DECK -->
+            <div class="panel-box" id="psHubSoundsCard">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>🔊 Interaktives Soundboard &amp; Schnellsteuerung</strong>
+                  <span>Top-Pads, TTS-Not-Aus, Overlay-Toggle und Fenster-Fokus</span>
+                </div>
+                <div class="btn-row">
+                  <button class="btn ps-cta-violet" id="btnPsHubLaunch" type="button">🚀 Öffnen/Fokus</button>
+                  <button class="btn" id="btnPsHubOverlay" type="button">🖥️ Overlay Toggle</button>
+                  <button class="btn" id="btnPsHubTtsStop" type="button">🔇 TTS Not-Aus</button>
+                  <button class="btn btn-danger" id="btnPsHubSoundStop" type="button">🛑 Sound Stopp</button>
+                </div>
+              </div>
+              <div class="ps-sound-grid" id="psHubSoundGrid"></div>
+              <div id="psHubSoundEmpty" style="font-size:12px; color:var(--dp-muted); display:none;">Starte StreamPulse Studio, um deine Top-8 Soundboard-Pads live zu steuern.</div>
+            </div>
+
+            <!-- LIVE STREAM AUTOMATIONEN -->
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>⚡ Live Stream-Automationen</strong>
+                  <span>Automatische Reaktionen zwischen OBS Studio, Twitch, DeskPulse &amp; Handy-App</span>
+                </div>
+                <span class="ps-status-pill" id="psHubAutoSavePill">Bereit</span>
+              </div>
+              <div class="ps-auto-list">
+                <div class="control-row">
+                  <div class="control-label">
+                    <strong>🎬 OBS Go-Live → Automatisch DeskPulse Gaming-Modus AN</strong>
+                    <span>Blendet Kacheln &amp; Widgets automatisch aus, sobald OBS live geht</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkPsAutoObsGaming" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+                <div class="control-row">
+                  <div class="control-label">
+                    <strong>🔄 OBS Stream-Ende → Gaming-Modus wieder AUS</strong>
+                    <span>Stellt deinen normalen DeskPulse-Desktop nach Stream-Ende automatisch wieder her</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkPsAutoObsRestore" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+                <div class="control-row">
+                  <div class="control-label">
+                    <strong>🔥 Twitch Raid / Sub / Hype ≥ 75% → April-Popup &amp; Handy-Vibration</strong>
+                    <span>Spontane Live-Reaktion in DeskPulse &amp; spürbare Vibration auf der verbundenen Handy-App</span>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="chkPsAutoHype" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- PROMO & SHARING -->
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>📣 Pulse Suite Teilen &amp; Twitch Chat-Promo</strong>
+                  <span>Teile dein Setup in einem Klick im Twitch-Chat oder kopiere den fertigen Bot-Befehl</span>
+                </div>
+              </div>
+              <div class="ps-promo-input-row">
+                <input
+                  type="text"
+                  id="psPromoMessageInput"
+                  class="text-input"
+                  value="⚡ Mein Setup läuft mit der kostenlosen Pulse Suite — StreamPulse Studio + DeskPulse Studio: https://github.com/bengessert-ui"
+                />
+                <button class="btn ps-cta-violet" id="btnPsHubChatPromo" type="button">💬 In Twitch Chat posten</button>
+              </div>
+              <div class="btn-row">
+                <button class="btn" id="btnPsHubCopyBot" type="button">📋 !pulsesuite Bot-Text kopieren</button>
+                <button class="btn" id="btnPsHubAddWidget" type="button">🎙️ StreamPulse Desktop-Widget hinzufügen</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CROSS-PROMO SHOWCASE (NOT INSTALLED) -->
+          <div class="ps-hub-stack" id="psHubPromoView" style="display:none; margin-top:16px;">
+            <div class="ps-promo-grid">
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">🗣️</div>
+                <strong>Neural Chat-TTS &amp; Live-Übersetzer</strong>
+                <span>Liest Twitch-Chat mit realistischen Neural-Stimmen vor — inklusive Echtzeit-Übersetzung, Warteschlange und 1-Klick Not-Aus.</span>
+              </div>
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">🔊</div>
+                <strong>79-Sound Pro Soundboard &amp; YouTube-Deck</strong>
+                <span>Sofort-Pads mit Hotkeys, Audio-Ducking, YouTube-Clip-Import und direkter Steuerung aus DeskPulse &amp; Handy-App.</span>
+              </div>
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">🎭</div>
+                <strong>3D Face-AR (478 Punkte) &amp; Voice Changer</strong>
+                <span>Präzises Echtzeit-Gesichtstracking mit 478 Landmarks, AR-Effekten und Studio-Stimmenverzerrer ohne teure Hardware.</span>
+              </div>
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">🎥</div>
+                <strong>Multi-Cam Discord Split-Cam</strong>
+                <span>Virtuelle Kamera mit Split-Screen, Bild-in-Bild und Sofort-Layouts für Discord, OBS, Teams und Zoom.</span>
+              </div>
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">🎬</div>
+                <strong>OBS Studio Live-Regie &amp; Overlays</strong>
+                <span>Wechsle Szenen, starte Streams/Aufnahmen und schalte animierte Browser-Overlays ohne Alt-Tab aus dem Spiel.</span>
+              </div>
+              <div class="ps-promo-card">
+                <div class="ps-promo-card-ico">⚡</div>
+                <strong>Pulse Suite Synergie</strong>
+                <span>April KI, Taskleiste, Kontrollfeld, Spotlight, Handy-App &amp; Auto-Gaming arbeiten als ein einziges Ökosystem zusammen.</span>
+              </div>
+            </div>
+
+            <div class="panel-box">
+              <div class="card-title-row">
+                <div class="card-title-text">
+                  <strong>✨ Was du mit der Pulse Suite freischaltest</strong>
+                  <span>100% kostenlos, 100% lokal — installiere StreamPulse Studio für die volle Kombo</span>
+                </div>
+              </div>
+              <div class="ps-compare-wrap">
+                <table class="ps-compare-table">
+                  <thead>
+                    <tr>
+                      <th>Funktion</th>
+                      <th>DeskPulse allein</th>
+                      <th>DeskPulse + StreamPulse Kombo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Desktop-Kacheln, Live-Wallpaper &amp; Snap</td>
+                      <td>✅ Vollständig enthalten</td>
+                      <td class="ps-compare-combo">✅ + Auto-Gaming bei OBS Go-Live</td>
+                    </tr>
+                    <tr>
+                      <td>April KI &amp; Spotlight (Alt+Space)</td>
+                      <td>✅ PC-Steuerung &amp; Live-Wissen</td>
+                      <td class="ps-compare-combo">✅ + Sprachsteuerung für OBS, TTS &amp; Sounds</td>
+                    </tr>
+                    <tr>
+                      <td>Soundboard &amp; Neural Chat-TTS</td>
+                      <td>—</td>
+                      <td class="ps-compare-combo">✅ 79 Sounds, Live-Übersetzer &amp; Not-Aus</td>
+                    </tr>
+                    <tr>
+                      <td>3D Face-AR, Voice Changer &amp; Split-Cam</td>
+                      <td>—</td>
+                      <td class="ps-compare-combo">✅ 478-Punkt-Tracking &amp; Discord Multi-Cam</td>
+                    </tr>
+                    <tr>
+                      <td>Smartphone-Sync App</td>
+                      <td>✅ Remote Desktop, Explorer &amp; Task-Mgr</td>
+                      <td class="ps-compare-combo">✅ + Hype-Meter, Event-Vibration &amp; Live-Deck</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="btn-row" style="margin-top:6px;">
+                <button class="btn ps-cta-violet" id="btnPsHubDownload" type="button">⬇️ Kostenlos auf GitHub herunterladen</button>
+                <button class="btn" id="btnPsHubRecheck" type="button">🔄 Installation erneut prüfen</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- FENCES MANAGER -->
@@ -2141,6 +2840,20 @@
             </div>
           </div>
 
+          <div class="ps-widget-cta-banner" id="widgetsPulseSuiteBar">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              <span style="font-size:20px;">🎙️</span>
+              <div style="display:flex; flex-direction:column; gap:2px;">
+                <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                  <strong style="font-size:13.5px;">StreamPulse Live-Deck</strong>
+                  <span class="nav-badge" id="widgetsPsBadge">Pulse Suite</span>
+                </div>
+                <span style="font-size:12px; color:var(--dp-muted);">Kompaktes Desktop-Widget für Hype-Meter, OBS-Status, TTS Not-Aus &amp; Sound-Pads</span>
+              </div>
+            </div>
+            <button class="btn ps-cta-violet" id="btnAddStreamPulseWidget" type="button">+ 🎙️ StreamPulse Live-Deck</button>
+          </div>
+
           <div class="widgets-grid" id="widgetsList"></div>
         </section>
 
@@ -2582,7 +3295,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v3.4.0 Rust Remote</span>
+              <span class="badge">v3.5.0 Rust Remote</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -3265,17 +3978,32 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.4.0 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.5.0 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.4.0</span>
-                  <strong>One-Shot „Hey April“, Echtzeit Voice Barge-In &amp; Pulse Suite ↔ StreamPulse Studio</strong>
+                  <span class="changelog-ver-badge emerald">v3.5.0</span>
+                  <strong>Pulse Suite Hub, StreamPulse Live-Deck Widget, Spotlight-Aktionen &amp; Automationen</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>⚡ Eigener <code>Pulse Suite</code> Hub-Tab:</strong> Animierter Dual-App-Hero, Live-Status (Version, Twitch, Health, Hype-Meter, OBS), interaktive OBS-Regie, Top-8 Soundboard, Live Stream-Automationen &amp; Twitch Chat-Promo Generator.</li>
+                <li><strong>🎙️ StreamPulse Live-Deck Desktop-Widget (<code>type: 'streampulse'</code>) &amp; Spotlight-Schnellaktionen (<code>Alt+Space</code>):</strong> Sofortzugriff auf Öffnen, TTS Not-Aus, Overlay-Toggle, Sound-Stopp, Airhorn &amp; Chat-Promo — unsichtbar ohne Partner-App.</li>
+                <li><strong>✨ Cross-Promo Showcase &amp; Vergleichsmatrix:</strong> Ohne Partner-App nur dezente Empfehlung &amp; Feature-Übersicht, mit beiden Apps volle Echtzeit-Synergie.</li>
+                <li><strong>📱 Handy-App <code>v3.5.0</code> (<code>versionCode 12</code>):</strong> Mit Hype-Meter, Live-Event-Vibration &amp; Automation-Toggles.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.4.0</span>
+                  <strong>One-Shot „Hey April“, Echtzeit Voice Barge-In &amp; Pulse Suite ↔ StreamPulse Studio</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🎙️ One-Shot „Hey April, …“ Spracherkennung:</strong> Sprich deinen ganzen Satz in einem Atemzug — DeskPulse erkennt Wake-Word und Anfrage nahtlos ohne Zwischenpause.</li>
@@ -3638,7 +4366,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge" id="infoVersionBadge">v3.4.0 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.5.0 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>

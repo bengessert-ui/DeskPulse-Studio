@@ -45,7 +45,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.4.0";
+const APP_VERSION: &str = "3.5.0";
 
 #[derive(Debug, Clone)]
 pub struct AprilTimer {
@@ -1511,6 +1511,43 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             );
         }
     }
+
+    fn on_pulse_suite_event(&self, event_type: String, title: String, message: String) {
+        let Some(st) = self.get() else {
+            return;
+        };
+        let clean_title = title.trim().to_string();
+        let clean_msg = message.trim().to_string();
+        st.emit_all(
+            "pulse-suite:event",
+            json!({
+                "eventType": event_type,
+                "title": clean_title,
+                "message": clean_msg,
+                "ts": now_ms(),
+            }),
+        );
+        // Keep active voice calls undisturbed
+        if st.ai_call_active.load(Ordering::Relaxed) {
+            return;
+        }
+        let banner_text = match (clean_title.is_empty(), clean_msg.is_empty()) {
+            (false, false) => format!("{clean_title} · {clean_msg}"),
+            (false, true) => clean_title,
+            (true, false) => clean_msg,
+            (true, true) => format!("StreamPulse Event: {event_type}"),
+        };
+        let app_opt = st.app_handle.lock().clone();
+        if let Some(app) = app_opt {
+            show_april_wake_banner_popup(
+                &app,
+                &st,
+                &banner_text,
+                "⚡ StreamPulse Live-Event · ✕ zum Schließen",
+                6500,
+            );
+        }
+    }
 }
 
 // ============================================================================
@@ -1966,16 +2003,20 @@ fn sync_widgets_windows(app: &AppHandle, state: &AppState) {
 
             let raw_x = w.get("x").and_then(Value::as_f64).unwrap_or(80.0).round() as i32;
             let raw_y = w.get("y").and_then(Value::as_f64).unwrap_or(80.0).round() as i32;
+            let (default_w, default_h) = match w.get("type").and_then(Value::as_str).unwrap_or("") {
+                "streampulse" => (320.0, 240.0),
+                _ => (280.0, 180.0),
+            };
             let w_i32 = w
                 .get("width")
                 .and_then(Value::as_f64)
-                .unwrap_or(280.0)
+                .unwrap_or(default_w)
                 .max(160.0)
                 .round() as i32;
             let h_i32 = w
                 .get("height")
                 .and_then(Value::as_f64)
-                .unwrap_or(180.0)
+                .unwrap_or(default_h)
                 .max(90.0)
                 .round() as i32;
             let (cx, cy) = clamp_to_virtual_monitors(raw_x, raw_y, w_i32, h_i32, &monitors);
@@ -2776,6 +2817,81 @@ fn show_april_wake_timer_popup(app: &AppHandle, st: &AppState, label: &str) {
     }
 }
 
+fn show_april_wake_banner_popup(
+    app: &AppHandle,
+    st: &AppState,
+    text: &str,
+    sub: &str,
+    auto_hide_ms: u64,
+) {
+    let payload = json!({
+        "visible": true,
+        "text": text,
+        "sub": sub,
+        "mode": "done",
+        "autoListen": false,
+        "persistent": false,
+    });
+    let width = 560.0;
+    let height = 104.0;
+    let (x, y) = april_wake_coords(st, width, height);
+    let gen = st.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
+
+    let (win, newly_created) = if let Some(w) = app.get_webview_window("april-wake") {
+        (w, false)
+    } else {
+        match WebviewWindowBuilder::new(
+            app,
+            "april-wake",
+            WebviewUrl::App("april-wake.html".into()),
+        )
+        .title("Hey April")
+        .inner_size(width, height)
+        .position(x, y)
+        .decorations(false)
+        .transparent(true)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .shadow(false)
+        .focused(false)
+        .visible(false)
+        .build()
+        {
+            Ok(w) => (w, true),
+            Err(_) => return,
+        }
+    };
+
+    let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
+    let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
+    let _ = win.show();
+    let _ = win.set_always_on_top(true);
+    if let Some(hwnd) = get_hwnd(&win) {
+        win32_shell::set_window_topmost_noactivate(hwnd);
+    }
+    let _ = app.emit("april-wake:visibility", json!({ "open": true }));
+    let _ = app.emit_to("april-wake", "april-wake:state", payload.clone());
+
+    if newly_created {
+        let app_re = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            let still_latest = app_re
+                .try_state::<Arc<AppState>>()
+                .map(|s| s.april_wake_gen.load(Ordering::SeqCst) == gen)
+                .unwrap_or(false);
+            if still_latest {
+                let _ = app_re.emit_to("april-wake", "april-wake:state", payload);
+            }
+        });
+    }
+
+    if auto_hide_ms > 0 {
+        schedule_april_wake_autohide(app, gen, auto_hide_ms);
+    }
+}
+
 fn create_april_timer(st: &AppState, total_secs: u64, label: &str) -> AprilTimer {
     let clean_label = if label.trim().is_empty() {
         "Timer".to_string()
@@ -3305,6 +3421,7 @@ async fn execute_april_backend_action(
                 "ki" | "ai" | "april" | "ai-assistant" => "ai-assistant",
                 "handy" | "phone" | "phone-sync" => "phone-sync",
                 "screenshot" | "clips" | "screenshot-hub" => "screenshot-hub",
+                "streampulse" | "stream" | "live-deck" | "soundboard" | "pulse-suite" => "streampulse",
                 other => other,
             };
             let widgets = st.store.get_state()["widgets"].as_array().cloned().unwrap_or_default();
@@ -5031,6 +5148,25 @@ async fn dp_invoke(
                 _ => json!({}),
             };
             Ok(streampulse::execute_action(&action, &payload).await)
+        }
+
+        "streampulse:get-automations" => Ok(streampulse::get_automations().await),
+
+        "streampulse:set-automations" => {
+            let payload = match args.first() {
+                Some(v) if v.is_object() => v.clone(),
+                _ => json!({}),
+            };
+            Ok(streampulse::set_automations(&payload).await)
+        }
+
+        "streampulse:chat-promo" => {
+            let text = args
+                .first()
+                .and_then(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            Ok(streampulse::send_chat_promo(text.as_deref()).await)
         }
 
         // ---- Auto-Updater ----

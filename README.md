@@ -132,14 +132,28 @@ DeskPulse Studio verwandelt deinen Windows-11-Desktop in eine flüssige, hochgra
 
 ## ⚡ Pulse Suite — StreamPulse Studio Integration
 
-DeskPulse Studio v3.4 verbindet sich **automatisch & bedingt** mit [**StreamPulse Studio**](https://github.com/bengessert-ui/streampulse-studio), sobald es installiert ist oder lokal läuft — **0 Overhead**, wenn du StreamPulse Studio nicht nutzt!
+DeskPulse Studio v3.5 verbindet sich **automatisch & bedingt** mit [**StreamPulse Studio**](https://github.com/bengessert-ui/streampulse-studio), sobald es installiert ist oder lokal läuft — **0 Overhead**, wenn du StreamPulse Studio nicht nutzt!
 
-- **🤖 April KI (Sprach- & Chat-Steuerung):** Sobald StreamPulse aktiv ist, kennt April den Live-Status (Twitch-Kanal, OBS-Szene, Stream/REC-Zustand, Overlay, Hype-Score, Top-Sounds) und steuert per natürlicher Sprache u. a. `streampulse_launch` / `streampulse_focus`, `streampulse_say`, `streampulse_tts_stop`, `streampulse_sound`, `streampulse_sound_stop`, `streampulse_obs_scene`, `streampulse_obs_stream`, `streampulse_obs_record`, `streampulse_obs_vcam`, `streampulse_chat_send`, `streampulse_chat_summarize`, `streampulse_overlay_toggle`, `streampulse_vcam_start` / `streampulse_vcam_stop` und `streampulse_popup_test`.
+### 📊 Ecosystem Feature Matrix
+
+| Funktion | DeskPulse Studio allein | StreamPulse Studio allein | ⚡ Pulse Suite Kombo (beide) |
+| :--- | :---: | :---: | :---: |
+| **Windows-11 Glas-Desktop, Fences, Live-Wallpaper & WASAPI Visualizer** | ✅ | — | ✅ |
+| **Twitch-Chat, Alerts, Soundboard, OBS-Steuerung & Overlay** | — | ✅ | ✅ |
+| **🎙️ StreamPulse Live-Deck Desktop-Widget** | Cross-Promo Card | — | ✅ Live-Hype, Twitch/OBS-Status, Top-4 Soundboard, TTS-Stopp & Overlay |
+| **🤖 April KI (Desktop & Voice)** | PC-Steuerung, Apps, Timer & Suche | — | ✅ Kennt Twitch/OBS/Hype/Sounds & steuert StreamPulse per Sprache |
+| **🔄 Live-Automationen & Event-Bridge** | — | — | ✅ Echtzeit-Events (`pulse-suite:event`) & floating Banner-Toasts (ohne Call-Unterbrechung) |
+| **📣 1-Klick Chat-Promo** | — | — | ✅ Postet DeskPulse-Promo direkt über StreamPulse in deinen Twitch-Chat |
+| **📱 Android Handy-App (`DeskPulse-Mobile.apk`)** | PC-Remote, Audio-Mixer & Telemetrie | — | ✅ Zusätzlich Soundboard, OBS-Szenen, TTS-Stopp & Overlay vom Sofa |
+
+- **🤖 April KI (Sprach- & Chat-Steuerung):** Sobald StreamPulse aktiv ist, kennt April den Live-Status (Twitch-Kanal, OBS-Szene, Stream/REC-Zustand, Overlay, Hype-Score, Health-Score `5/6`, Top-Sounds) und steuert per natürlicher Sprache u. a. `streampulse_launch` / `streampulse_focus`, `streampulse_say`, `streampulse_tts_stop`, `streampulse_sound`, `streampulse_sound_stop`, `streampulse_obs_scene`, `streampulse_obs_stream`, `streampulse_obs_record`, `streampulse_obs_vcam`, `streampulse_chat_send`, `streampulse_chat_summarize`, `streampulse_overlay_toggle`, `streampulse_vcam_start` / `streampulse_vcam_stop` und `streampulse_popup_test`.
+- **🎙️ Natives StreamPulse Live-Deck Widget:** Neues Desktop-Widget (`type: "streampulse"`) mit automatischer 5-Sekunden-Aktualisierung, Twitch-Live-Pill (`#channel`), Hype-Fortschrittsbalken, 1-Klick **Öffnen**, **🔇 TTS Stopp**, **🖥️ Overlay** und den Top-4 Soundboard-Pads — im gestoppten Zustand als **1-Klick-Starter**, ohne Installation als dezente **Pulse-Suite-Karte**.
+- **⚡ Echtzeit Event-Receiver (`on_pulse_suite_event`):** Eingehende StreamPulse-Events werden als Tauri-Event `"pulse-suite:event"` an das Studio weitergereicht und zeigen — nur außerhalb aktiver Sprach-Anrufe — einen nicht-invasiven floating Banner-Toast im April-Pill-Stil (ohne TTS-Unterbrechung).
 - **🖥️ Taskleiste, Kontrollfeld & Studio:** Live-Status-Kachel, Schnellzugriff auf StreamPulse Studio, OBS- & Soundboard-Steuerung sowie 1-Klick-Start/Fokus — nahtlos integriert in das gewohnte Glas-Design.
-- **📱 Android Handy-App:** Steuere StreamPulse-Aktionen (TTS-Stop, Sounds, OBS-Szenen, Stream/Aufnahme, Overlay) direkt vom Smartphone-Command-Deck im lokalen WLAN.
 - **🔌 Bidirektionale lokale Bridges (100 % lokal auf `127.0.0.1`):**
-  - DeskPulse → StreamPulse: `/api/pulse-suite/*` (Ports `3333`–`3336`, z. B. Focus, Say, Overlay-Toggle, Status, OBS, Soundboard, Chat & Virtual-Cam)
-  - StreamPulse → DeskPulse: `/api/deskpulse/*` (über den lokalen DeskPulse-Server für Themes, Audio, Aktionen & Studio-Synchronisation)
+  - DeskPulse → StreamPulse: `/api/pulse-suite/*` (Ports `3333`–`3336`, inkl. `focus`, `say`, `overlay-toggle`, `chat-promo`, OBS, Soundboard, Chat & Virtual-Cam)
+  - Automationen: `GET` / `POST` `/api/deskpulse/automations` (über Bridge `streamPulseGetAutomations()`, `streamPulseSetAutomations(cfg)` & `streamPulseChatPromo(text)`)
+  - StreamPulse → DeskPulse: `/api/deskpulse/*` (über den lokalen DeskPulse-Server für Themes, Audio, Aktionen, Events & Studio-Synchronisation)
 
 ---
 

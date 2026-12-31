@@ -1561,6 +1561,124 @@
     .sh-lb-btn.primary { background: var(--dp-accent); color: var(--dp-on-accent); border-color: var(--dp-accent); }
     .sh-lb-btn.copied { background: rgba(16, 185, 129, 0.25); border-color: #10b981; color: #6ee7b7; }
 
+    /* ================= 15. STREAMPULSE LIVE-DECK ================= */
+    .spw-wrap {
+      display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; overflow: hidden;
+    }
+    .spw-card {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 8px; padding: 14px 12px; border-radius: 14px;
+      background:
+        radial-gradient(120% 90% at 50% 0%, rgba(168, 85, 247, 0.18), transparent 62%),
+        rgba(9, 13, 24, 0.56);
+      border: 1px solid rgba(168, 85, 247, 0.28);
+      box-shadow: var(--dp-specular);
+    }
+    :root[data-theme-mode="light"] .spw-card {
+      background:
+        radial-gradient(120% 90% at 50% 0%, rgba(168, 85, 247, 0.14), transparent 62%),
+        var(--dp-card);
+    }
+    .spw-card-ico {
+      width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-size: 22px;
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(168, 85, 247, 0.44);
+      box-shadow: 0 8px 20px rgba(168, 85, 247, 0.22);
+    }
+    .spw-card-title { font-size: 13px; font-weight: 800; color: var(--dp-text); letter-spacing: -0.01em; }
+    .spw-card-sub { font-size: 10.6px; color: var(--dp-muted); line-height: 1.38; max-width: 245px; }
+    .spw-cta {
+      height: 31px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(192, 132, 252, 0.55);
+      background: linear-gradient(135deg, #9333ea, #6366f1); color: #ffffff;
+      font-size: 11px; font-weight: 750; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      box-shadow: 0 6px 18px rgba(147, 51, 234, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transition: transform 140ms var(--dp-ease), filter 140ms var(--dp-ease);
+    }
+    .spw-cta:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .spw-cta:disabled { opacity: 0.65; cursor: default; transform: none; }
+    .spw-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0;
+    }
+    .spw-pills { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+    .spw-pill {
+      font-size: 10px; font-weight: 750; padding: 3px 8px; border-radius: 999px;
+      background: var(--dp-tint-2); border: 1px solid var(--dp-hairline); color: var(--dp-muted);
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; max-width: 155px;
+      overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+    }
+    .spw-pill.live {
+      background: rgba(168, 85, 247, 0.2); border-color: rgba(192, 132, 252, 0.5); color: #e9d5ff;
+    }
+    :root[data-theme-mode="light"] .spw-pill.live { color: #6b21a8; }
+    .spw-pill.rec {
+      background: rgba(239, 68, 68, 0.2); border-color: rgba(248, 113, 113, 0.5); color: #fecaca;
+    }
+    .spw-pill.health {
+      background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7;
+    }
+    :root[data-theme-mode="light"] .spw-pill.health { color: #047857; }
+    .spw-hype-box {
+      padding: 7px 10px; border-radius: 11px;
+      background: rgba(9, 13, 24, 0.46); border: 1px solid var(--dp-hairline);
+      display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; box-shadow: var(--dp-specular);
+    }
+    :root[data-theme-mode="light"] .spw-hype-box { background: var(--dp-card); }
+    .spw-hype-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10px; font-weight: 700; color: var(--dp-muted); font-variant-numeric: tabular-nums;
+    }
+    .spw-hype-head strong { color: var(--dp-text); font-size: 10.5px; }
+    .spw-hype-bar {
+      height: 6px; width: 100%; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden;
+    }
+    .spw-hype-fill {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #9333ea, #ec4899, #38bdf8);
+      box-shadow: 0 0 12px rgba(236, 72, 153, 0.48);
+      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .spw-actions {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; flex-shrink: 0;
+    }
+    .spw-btn {
+      height: 28px; padding: 0 6px; border-radius: 9px;
+      border: 1px solid var(--dp-hairline); background: var(--dp-card); color: var(--dp-text);
+      font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      box-shadow: var(--dp-specular);
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    }
+    .spw-btn:hover { background: var(--dp-card-hover); border-color: rgba(192, 132, 252, 0.55); transform: translateY(-1px); }
+    .spw-btn.primary { background: rgba(147, 51, 234, 0.24); border-color: rgba(192, 132, 252, 0.52); }
+    .spw-btn.danger:hover { border-color: rgba(248, 113, 113, 0.65); background: rgba(239, 68, 68, 0.2); }
+    .spw-btn.active { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.52); color: #6ee7b7; }
+    .spw-btn.ok { background: rgba(16, 185, 129, 0.24); border-color: #10b981; color: #6ee7b7; }
+    .spw-pads {
+      flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px;
+    }
+    .spw-pad {
+      border-radius: 10px; border: 1px solid var(--dp-hairline);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.14), rgba(255, 255, 255, 0.04));
+      color: var(--dp-text); font-size: 10.4px; font-weight: 700; padding: 5px 8px;
+      cursor: pointer; display: flex; align-items: center; gap: 6px; min-width: 0;
+      box-shadow: var(--dp-specular);
+      transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+    }
+    .spw-pad:hover {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.26), rgba(56, 189, 248, 0.14));
+      border-color: rgba(192, 132, 252, 0.55); transform: translateY(-1px);
+    }
+    .spw-pad:active { transform: scale(0.97); }
+    .spw-pad.ok { border-color: #10b981; background: rgba(16, 185, 129, 0.22); }
+    .spw-pad-ico { font-size: 13px; flex-shrink: 0; }
+    .spw-pad-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+    .spw-pads-empty {
+      grid-column: 1 / -1; display: grid; place-items: center;
+      border-radius: 10px; border: 1px dashed var(--dp-hairline);
+      font-size: 10.2px; color: var(--dp-muted); padding: 8px; text-align: center;
+    }
+
     /* RESIZE HANDLES */
     .resize-handle { position: absolute; z-index: 30; -webkit-app-region: no-drag; }
     .widget-shell.locked .resize-handle { display: none; }
@@ -1648,6 +1766,14 @@
     // Media live state
     let latestMedia = { active: false, title: '', artist: '', album: '', status: 'Stopped', appName: '' };
     let mediaMuted = false;
+
+    // StreamPulse Live-Deck state
+    const STREAMPULSE_RELEASE_URL = 'https://github.com/bengessert-ui/streampulse-studio/releases/latest';
+    let spInterval = null;
+    let spStatus = null;
+    let spLaunching = false;
+    let spFeedback = { key: '', text: '' };
+    let spFeedbackTimer = null;
 
     // Calendar state
     const initNow = new Date();
@@ -5114,6 +5240,216 @@
       loadScreenshots();
     }
 
+    /* ================= 15. STREAMPULSE LIVE-DECK ================= */
+    function cleanupStreamPulse() {
+      if (spInterval) {
+        clearInterval(spInterval);
+        spInterval = null;
+      }
+      if (spFeedbackTimer) {
+        clearTimeout(spFeedbackTimer);
+        spFeedbackTimer = null;
+      }
+    }
+
+    function flashStreamPulseFeedback(key, text) {
+      spFeedback = { key, text };
+      renderStreamPulseUI();
+      if (spFeedbackTimer) clearTimeout(spFeedbackTimer);
+      spFeedbackTimer = setTimeout(() => {
+        spFeedback = { key: '', text: '' };
+        if (currentWidget && currentWidget.type === 'streampulse') renderStreamPulseUI();
+      }, 1400);
+    }
+
+    async function loadStreamPulseStatus() {
+      if (!window.deskpulse || typeof window.deskpulse.streamPulseStatus !== 'function') return;
+      try {
+        const res = await window.deskpulse.streamPulseStatus();
+        if (res && typeof res === 'object') {
+          spStatus = res;
+          if (currentWidget && currentWidget.type === 'streampulse') renderStreamPulseUI();
+        }
+      } catch {}
+    }
+
+    function renderStreamPulseUI() {
+      const wrap = document.getElementById('spwWrap');
+      if (!wrap) return;
+      const st = spStatus;
+
+      if (!st) {
+        wrap.innerHTML = `
+          <div class="spw-card">
+            <div class="spw-card-ico">🎙️</div>
+            <div class="spw-card-title">StreamPulse Live-Deck</div>
+            <div class="spw-card-sub">Prüfe lokalen StreamPulse-Status …</div>
+          </div>
+        `;
+        return;
+      }
+
+      if (!st.installed) {
+        wrap.innerHTML = `
+          <div class="spw-card">
+            <div class="spw-card-ico">⚡</div>
+            <div class="spw-card-title">Pulse Suite · StreamPulse Studio</div>
+            <div class="spw-card-sub">Verbinde Twitch-Chat, OBS-Szenen, TTS &amp; Soundboard live mit DeskPulse Studio.</div>
+            <button class="spw-cta" id="spwGetBtn">⬇ StreamPulse holen</button>
+          </div>
+        `;
+        const getBtn = document.getElementById('spwGetBtn');
+        if (getBtn) {
+          getBtn.onclick = () => {
+            const url = st.url || STREAMPULSE_RELEASE_URL;
+            if (window.deskpulse && typeof window.deskpulse.openExternalUrl === 'function') {
+              window.deskpulse.openExternalUrl(url);
+            }
+          };
+        }
+        return;
+      }
+
+      if (!st.running) {
+        wrap.innerHTML = `
+          <div class="spw-card">
+            <div class="spw-card-ico">🎙️</div>
+            <div class="spw-card-title">StreamPulse Studio</div>
+            <div class="spw-card-sub">Installiert, aber aktuell geschlossen. Starte das Live-Deck mit einem Klick.</div>
+            <button class="spw-cta" id="spwLaunchBtn" ${spLaunching ? 'disabled' : ''}>
+              ${spLaunching ? '⏳ Startet …' : '▶ StreamPulse starten'}
+            </button>
+          </div>
+        `;
+        const launchBtn = document.getElementById('spwLaunchBtn');
+        if (launchBtn) {
+          launchBtn.onclick = async () => {
+            if (spLaunching) return;
+            spLaunching = true;
+            renderStreamPulseUI();
+            try {
+              await window.deskpulse.streamPulseLaunch();
+            } catch {}
+            setTimeout(() => {
+              spLaunching = false;
+              loadStreamPulseStatus();
+            }, 1800);
+          };
+        }
+        return;
+      }
+
+      const channel = String(st.channel || st.authUsername || '').replace(/^#/, '').trim();
+      const twitchLive = !!st.twitchConnected;
+      const hypeRaw = Number(st.hypeScore);
+      const hypePct = Number.isFinite(hypeRaw) ? Math.max(0, Math.min(100, Math.round(hypeRaw))) : 0;
+      const healthText = (st.healthScore !== null && st.healthScore !== undefined && String(st.healthScore).trim() !== '')
+        ? String(st.healthScore).trim()
+        : '';
+      const obsBadge = st.obsStreaming
+        ? '<span class="spw-pill rec">● LIVE</span>'
+        : (st.obsRecording ? '<span class="spw-pill rec">● REC</span>' : '');
+      const sounds = Array.isArray(st.topSounds) ? st.topSounds.slice(0, 4) : [];
+      const fb = spFeedback;
+
+      wrap.innerHTML = `
+        <div class="spw-top">
+          <div class="spw-pills">
+            <span class="spw-pill ${twitchLive ? 'live' : ''}" title="${escapeHtml(channel ? `#${channel}` : 'Twitch')}">
+              ${twitchLive ? '●' : '○'} ${escapeHtml(channel ? `#${channel}` : (twitchLive ? 'Twitch Live' : 'Offline'))}
+            </span>
+            ${obsBadge}
+          </div>
+          ${healthText ? `<span class="spw-pill health" title="System-Health">${escapeHtml(healthText)}</span>` : ''}
+        </div>
+        <div class="spw-hype-box">
+          <div class="spw-hype-head">
+            <span>🔥 Hype-Level</span>
+            <strong>${hypePct}%</strong>
+          </div>
+          <div class="spw-hype-bar">
+            <div class="spw-hype-fill" style="width:${hypePct}%;"></div>
+          </div>
+        </div>
+        <div class="spw-actions">
+          <button class="spw-btn primary ${fb.key === 'open' ? 'ok' : ''}" id="spwOpenBtn" title="StreamPulse öffnen / fokussieren">
+            ${fb.key === 'open' ? escapeHtml(fb.text) : '↗ Öffnen'}
+          </button>
+          <button class="spw-btn danger ${fb.key === 'tts' ? 'ok' : ''}" id="spwTtsBtn" title="TTS sofort stoppen">
+            ${fb.key === 'tts' ? escapeHtml(fb.text) : '🔇 TTS Stopp'}
+          </button>
+          <button class="spw-btn ${st.overlayOpen ? 'active' : ''} ${fb.key === 'overlay' ? 'ok' : ''}" id="spwOverlayBtn" title="Overlay umschalten">
+            ${fb.key === 'overlay' ? escapeHtml(fb.text) : '🖥️ Overlay'}
+          </button>
+        </div>
+        <div class="spw-pads">
+          ${
+            sounds.length
+              ? sounds.map((s, idx) => {
+                  const sid = String(s.id || s.name || idx);
+                  const sname = String(s.name || sid);
+                  const sico = String(s.icon || '🔊');
+                  const key = `pad-${sid}`;
+                  return `
+                    <button class="spw-pad ${fb.key === key ? 'ok' : ''}" data-sound-id="${escapeHtml(sid)}" data-sound-name="${escapeHtml(sname)}" title="${escapeHtml(sname)} abspielen">
+                      <span class="spw-pad-ico">${escapeHtml(sico)}</span>
+                      <span class="spw-pad-lbl">${fb.key === key ? '▶ Gespielt' : escapeHtml(sname)}</span>
+                    </button>
+                  `;
+                }).join('')
+              : '<div class="spw-pads-empty">Keine Soundboard-Pads gefunden</div>'
+          }
+        </div>
+      `;
+
+      const openBtn = document.getElementById('spwOpenBtn');
+      if (openBtn) {
+        openBtn.onclick = async () => {
+          try { await window.deskpulse.streamPulseLaunch(); } catch {}
+          flashStreamPulseFeedback('open', '✓ Offen');
+        };
+      }
+      const ttsBtn = document.getElementById('spwTtsBtn');
+      if (ttsBtn) {
+        ttsBtn.onclick = async () => {
+          try { await window.deskpulse.streamPulseAction('tts_stop', {}); } catch {}
+          flashStreamPulseFeedback('tts', '✓ Stopp');
+        };
+      }
+      const overlayBtn = document.getElementById('spwOverlayBtn');
+      if (overlayBtn) {
+        overlayBtn.onclick = async () => {
+          try { await window.deskpulse.streamPulseAction('overlay_toggle', {}); } catch {}
+          flashStreamPulseFeedback('overlay', '✓ OK');
+          setTimeout(loadStreamPulseStatus, 400);
+        };
+      }
+      wrap.querySelectorAll('.spw-pad').forEach((pad) => {
+        pad.onclick = async () => {
+          const sid = pad.dataset.soundId || '';
+          const sname = pad.dataset.soundName || sid;
+          try { await window.deskpulse.streamPulseAction('sound_play', { id: sid, name: sname }); } catch {}
+          flashStreamPulseFeedback(`pad-${sid}`, '▶');
+        };
+      });
+    }
+
+    function initStreamPulse() {
+      cleanupStreamPulse();
+      wBody.style.justifyContent = 'stretch';
+      btnExtra.style.display = 'inline-grid';
+      btnExtra.textContent = '↻';
+      btnExtra.title = 'StreamPulse-Status aktualisieren';
+      btnExtra.onclick = () => loadStreamPulseStatus();
+      wBody.innerHTML = '<div class="spw-wrap" id="spwWrap"></div>';
+      renderStreamPulseUI();
+      loadStreamPulseStatus();
+      spInterval = setInterval(() => {
+        if (!isWidgetVisibleNow()) return;
+        loadStreamPulseStatus();
+      }, 5000);
+    }
+
     /* ================= MAIN RENDER ================= */
     function render(state) {
       currentState = state;
@@ -5130,6 +5466,7 @@
       btnLock.classList.toggle('active', isLocked);
 
       if (initializedType !== widget.type) {
+        if (initializedType === 'streampulse') cleanupStreamPulse();
         initializedType = widget.type;
         btnExtra.style.display = 'none';
         if (widget.type === 'clock') initClock();
@@ -5146,6 +5483,7 @@
         else if (widget.type === 'ai-assistant') initAiAssistant();
         else if (widget.type === 'phone-sync') initPhoneSync();
         else if (widget.type === 'screenshot-hub') initScreenshotHub();
+        else if (widget.type === 'streampulse') initStreamPulse();
       } else if (widget.type === 'clock') {
         const nextStyle = (widget.config && widget.config.style) || 'modern-digital';
         if (nextStyle !== lastClockStyle) initClock();
@@ -5190,12 +5528,14 @@
     btnClose.onclick = () => {
       flushPendingNoteText();
       stopAiSpeech();
+      cleanupStreamPulse();
       window.deskpulse.toggleWidget(widgetId, false);
     };
 
     window.addEventListener('beforeunload', () => {
       stopAiSpeech();
       releaseWidgetMic();
+      cleanupStreamPulse();
     });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && screenshotLightboxItem) {

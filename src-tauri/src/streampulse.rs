@@ -37,7 +37,7 @@ fn http_client() -> &'static reqwest::Client {
             .no_proxy()
             .connect_timeout(Duration::from_millis(PROBE_TIMEOUT_MS))
             .pool_idle_timeout(Duration::from_secs(20))
-            .user_agent("DeskPulseStudio/3.3")
+            .user_agent("DeskPulseStudio/3.5")
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())
     })
@@ -436,6 +436,124 @@ fn u64_field(v: &Value, keys: &[&str]) -> Option<u64> {
     None
 }
 
+fn parse_u64_value(v: &Value) -> Option<u64> {
+    if let Some(n) = v.as_u64() {
+        return Some(n);
+    }
+    if let Some(n) = v.as_f64() {
+        if n.is_finite() && n >= 0.0 && (n - n.round()).abs() < 1e-6 {
+            return Some(n.round() as u64);
+        }
+    }
+    if let Some(s) = v.as_str() {
+        let t = s.trim();
+        if let Ok(n) = t.parse::<u64>() {
+            return Some(n);
+        }
+    }
+    None
+}
+
+fn parse_ratio_str(raw: &str) -> Option<(String, Option<u64>)> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some((left, right)) = trimmed.split_once('/') {
+        let s = left.trim().parse::<u64>().ok()?;
+        let t = right.trim().parse::<u64>().ok()?;
+        if t > 0 {
+            return Some((format!("{s}/{t}"), Some(t)));
+        }
+    }
+    None
+}
+
+fn format_numeric_score(v: &Value) -> Option<Value> {
+    if let Some(n) = v.as_u64() {
+        return Some(json!(n));
+    }
+    if let Some(n) = v.as_i64() {
+        if n >= 0 {
+            return Some(json!(n));
+        }
+    }
+    if let Some(n) = v.as_f64() {
+        if n.is_finite() && n >= 0.0 {
+            if (n - n.round()).abs() < 1e-6 {
+                return Some(json!(n.round() as u64));
+            }
+            return Some(json!((n * 10.0).round() / 10.0));
+        }
+    }
+    if let Some(s) = v.as_str() {
+        let t = s.trim();
+        if let Ok(n) = t.parse::<u64>() {
+            return Some(json!(n));
+        }
+        if let Ok(n) = t.parse::<f64>() {
+            if n.is_finite() && n >= 0.0 {
+                return Some(json!((n * 10.0).round() / 10.0));
+            }
+        }
+    }
+    None
+}
+
+pub fn parse_health_score(health: &Value, status: &Value) -> (Value, Option<u64>) {
+    let total_opt = ["total", "max", "healthTotal"]
+        .iter()
+        .find_map(|k| health.get(*k).and_then(parse_u64_value))
+        .or_else(|| {
+            ["healthTotal", "total"]
+                .iter()
+                .find_map(|k| status.get(*k).and_then(parse_u64_value))
+        })
+        .filter(|&t| t > 0);
+
+    let raw_score = ["score", "healthScore", "overall"]
+        .iter()
+        .find_map(|k| health.get(*k).filter(|v| !v.is_null()))
+        .or_else(|| {
+            ["healthScore", "score"]
+                .iter()
+                .find_map(|k| status.get(*k).filter(|v| !v.is_null()))
+        });
+
+    let Some(score_val) = raw_score else {
+        return (Value::Null, total_opt);
+    };
+
+    if let Some(s) = score_val.as_str() {
+        if let Some((ratio, parsed_total)) = parse_ratio_str(s) {
+            return (json!(ratio), total_opt.or(parsed_total));
+        }
+    }
+
+    if let Some(total) = total_opt {
+        if let Some(score_u) = parse_u64_value(score_val) {
+            return (json!(format!("{score_u}/{total}")), Some(total));
+        }
+        if let Some(score_f) = score_val.as_f64().filter(|n| n.is_finite() && *n >= 0.0) {
+            let rounded = (score_f * 10.0).round() / 10.0;
+            return (json!(format!("{rounded}/{total}")), Some(total));
+        }
+    }
+
+    if let Some(num) = format_numeric_score(score_val) {
+        return (num, total_opt);
+    }
+
+    if let Some(s) = score_val.as_str() {
+        let t = s.trim();
+        if !t.is_empty() {
+            return (json!(t), total_opt);
+        }
+    }
+
+    (Value::Null, total_opt)
+}
+
 fn extract_sounds_slice(v: &Value) -> &[Value] {
     if let Some(arr) = v.as_array() {
         return arr.as_slice();
@@ -562,9 +680,7 @@ pub async fn get_status() -> Value {
     let total_messages = u64_field(&stats, &["totalMessages", "messages"])
         .or_else(|| u64_field(&status, &["totalMessages"]))
         .unwrap_or(0);
-    let health_score = f64_field(&health, &["score", "healthScore", "overall"])
-        .or_else(|| f64_field(&status, &["healthScore"]))
-        .unwrap_or(0.0);
+    let (health_score, health_total) = parse_health_score(&health, &status);
     let top_sounds = extract_top_sounds(sounds_opt.as_ref());
 
     json!({
@@ -587,6 +703,7 @@ pub async fn get_status() -> Value {
         "totalMessages": total_messages,
         "topSounds": top_sounds,
         "healthScore": health_score,
+        "healthTotal": health_total,
         "url": STREAMPULSE_RELEASE_URL,
     })
 }
@@ -1024,6 +1141,79 @@ pub async fn execute_action(action: &str, payload: &Value) -> Value {
     }
 }
 
+pub async fn get_automations() -> Value {
+    let client = http_client();
+    let Some((_port, base_url, _status)) = find_live_base_url(client).await else {
+        return json!({
+            "ok": false,
+            "error": "StreamPulse läuft nicht."
+        });
+    };
+    let url = format!("{base_url}/api/deskpulse/automations");
+    match fetch_json(client, &url, ACTION_TIMEOUT_MS).await {
+        Some(data) => {
+            if let Some(obj) = data.as_object() {
+                if obj.contains_key("ok") {
+                    return data;
+                }
+            }
+            json!({
+                "ok": true,
+                "automations": data
+            })
+        }
+        None => json!({
+            "ok": false,
+            "error": "Automationen konnten nicht geladen werden."
+        }),
+    }
+}
+
+pub async fn set_automations(payload: &Value) -> Value {
+    let client = http_client();
+    let Some((_port, base_url, _status)) = find_live_base_url(client).await else {
+        return json!({
+            "ok": false,
+            "error": "StreamPulse läuft nicht."
+        });
+    };
+    let url = format!("{base_url}/api/deskpulse/automations");
+    let body = if payload.is_object() {
+        payload.clone()
+    } else {
+        json!({})
+    };
+    match post_json(client, &url, &body, ACTION_TIMEOUT_MS).await {
+        Ok(data) => data,
+        Err(e) => json!({
+            "ok": false,
+            "error": e
+        }),
+    }
+}
+
+pub async fn send_chat_promo(custom_text: Option<&str>) -> Value {
+    let client = http_client();
+    let Some((_port, base_url, _status)) = find_live_base_url(client).await else {
+        return json!({
+            "ok": false,
+            "error": "StreamPulse läuft nicht."
+        });
+    };
+    let url = format!("{base_url}/api/pulse-suite/chat-promo");
+    let body = match custom_text.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(text) => json!({ "text": text }),
+        None => json!({}),
+    };
+    match post_json(client, &url, &body, ACTION_TIMEOUT_MS).await {
+        Ok(data) => data,
+        Err(e) => json!({
+            "ok": false,
+            "error": e
+        }),
+    }
+}
+
 pub async fn build_ai_context_summary() -> String {
     let status = get_status().await;
     if status.get("installed").and_then(Value::as_bool) != Some(true) {
@@ -1204,6 +1394,38 @@ mod tests {
                 "StreamPulse Studio.exe"
             ),
             None
+        );
+    }
+
+    #[test]
+    fn parse_health_score_formats_ratio_and_numeric_values() {
+        assert_eq!(
+            parse_health_score(&json!({ "score": 5, "total": 6 }), &Value::Null),
+            (json!("5/6"), Some(6))
+        );
+        assert_eq!(
+            parse_health_score(&json!({ "score": 6.0, "total": 6.0 }), &Value::Null),
+            (json!("6/6"), Some(6))
+        );
+        assert_eq!(
+            parse_health_score(&json!({ "score": "4/6" }), &Value::Null),
+            (json!("4/6"), Some(6))
+        );
+        assert_eq!(
+            parse_health_score(&json!({ "score": 87 }), &Value::Null),
+            (json!(87), None)
+        );
+        assert_eq!(
+            parse_health_score(&json!({ "score": 92.5 }), &Value::Null),
+            (json!(92.5), None)
+        );
+        assert_eq!(
+            parse_health_score(&Value::Null, &json!({ "healthScore": "3/5" })),
+            (json!("3/5"), Some(5))
+        );
+        assert_eq!(
+            parse_health_score(&Value::Null, &Value::Null),
+            (Value::Null, None)
         );
     }
 }

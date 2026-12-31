@@ -491,6 +491,7 @@
     const btnAiClose = document.getElementById('btnAiClose');
 
     let latestState = null;
+    let streamPulseState = null;
     let startApps = [];
     let sysCatalog = [];
     let lastThemeSig = '';
@@ -568,6 +569,75 @@
       { id: 'cmd-restart', title: 'Neustarten', sub: 'PC neu starten (2× bestätigen)', keywords: 'neustarten restart reboot', icon: '🔄', dangerous: true, run: () => window.deskpulse.systemAction('restart-pc') },
       { id: 'cmd-shutdown', title: 'Herunterfahren', sub: 'PC herunterfahren (2× bestätigen)', keywords: 'herunterfahren shutdown ausschalten power off', icon: '⏻', dangerous: true, run: () => window.deskpulse.systemAction('shutdown-pc') }
     ];
+
+    const STREAMPULSE_COMMANDS = [
+      {
+        id: 'sp-open',
+        title: 'StreamPulse öffnen',
+        sub: 'StreamPulse Studio starten oder fokussieren',
+        keywords: 'streampulse pulse suite öffnen starten fokus live stream',
+        icon: '🚀',
+        run: () => window.deskpulse.streamPulseLaunch()
+      },
+      {
+        id: 'sp-tts-stop',
+        title: 'StreamPulse TTS Not-Aus',
+        sub: 'Aktive Neural Chat-TTS Wiedergabe sofort abbrechen',
+        keywords: 'streampulse pulse suite tts not-aus stopp stimme chat mute',
+        icon: '🔇',
+        run: () => window.deskpulse.streamPulseAction('tts_stop')
+      },
+      {
+        id: 'sp-overlay',
+        title: 'StreamPulse Overlay umschalten',
+        sub: 'Stream-Overlay ein- oder ausblenden',
+        keywords: 'streampulse pulse suite overlay umschalten toggle hud',
+        icon: '🖥️',
+        run: () => window.deskpulse.streamPulseAction('overlay_toggle')
+      },
+      {
+        id: 'sp-sound-stop',
+        title: 'StreamPulse Soundboard Stopp',
+        sub: 'Alle laufenden Soundboard-Sounds sofort stoppen',
+        keywords: 'streampulse pulse suite soundboard sound stopp audio mute',
+        icon: '🛑',
+        run: () => window.deskpulse.streamPulseAction('sound_stop')
+      },
+      {
+        id: 'sp-airhorn',
+        title: 'StreamPulse Airhorn',
+        sub: 'Airhorn-Sound im StreamPulse Soundboard abspielen',
+        keywords: 'streampulse pulse suite airhorn soundboard sound play hupe',
+        icon: '📯',
+        run: () => window.deskpulse.streamPulseAction('sound_play', { id: 'airhorn' })
+      },
+      {
+        id: 'sp-chat-promo',
+        title: 'Pulse Suite Chat-Promo posten',
+        sub: 'Teile dein Pulse Suite Setup direkt im Twitch-Chat',
+        keywords: 'pulse suite streampulse chat promo twitch teilen posten',
+        icon: '📣',
+        run: () => {
+          if (typeof window.deskpulse.streamPulseChatPromo === 'function') {
+            return window.deskpulse.streamPulseChatPromo('');
+          }
+          return window.deskpulse.streamPulseAction('chat_send', { message: '' });
+        }
+      }
+    ];
+
+    async function refreshStreamPulseStatus() {
+      if (typeof window.deskpulse.streamPulseStatus !== 'function') {
+        streamPulseState = null;
+        return;
+      }
+      try {
+        const st = await window.deskpulse.streamPulseStatus();
+        streamPulseState = st && st.installed ? st : null;
+      } catch {
+        streamPulseState = null;
+      }
+    }
 
     function evaluateSafeMath(rawQuery) {
       let q = rawQuery.trim();
@@ -797,6 +867,12 @@
       for (const cmd of COMMANDS) {
         const score = Math.max(fuzzyScore(cmd.title, q), q ? fuzzyScore(cmd.keywords, q) * 0.7 : 0);
         if (!q || score > 0) cmdMatches.push({ ...cmd, type: 'cmd', section: 'Befehle', badge: 'Befehl', score });
+      }
+      if (streamPulseState && streamPulseState.installed) {
+        for (const cmd of STREAMPULSE_COMMANDS) {
+          const score = Math.max(fuzzyScore(cmd.title, q), q ? fuzzyScore(cmd.keywords, q) * 0.8 : 0);
+          if (!q || score > 0) cmdMatches.push({ ...cmd, type: 'cmd', section: 'Pulse Suite', badge: 'Pulse Suite', score: q ? score + 25 : score });
+        }
       }
       if (q) {
         const hideFirstActs = new Set(['snipping-tool', 'clipboard', 'notifications', 'emoji', 'task-view', 'project', 'win-run']);
@@ -1069,13 +1145,18 @@
     window.deskpulse.onPanelOpen(async () => {
       openSpotlightUI();
 
-      const [state, data] = await Promise.all([window.deskpulse.getState(), window.deskpulse.getStartMenuData()]);
+      const [state, data] = await Promise.all([
+        window.deskpulse.getState(),
+        window.deskpulse.getStartMenuData(),
+        refreshStreamPulseStatus()
+      ]);
       if (state) { latestState = state; applyTheme(state); }
       const nextApps = (data && Array.isArray(data.apps)) ? data.apps : startApps;
       const nextCat = (data && Array.isArray(data.catalog)) ? data.catalog : sysCatalog;
       const changed = nextApps.length !== startApps.length || nextCat.length !== sysCatalog.length;
       startApps = nextApps;
       sysCatalog = nextCat;
+      render();
       if (changed && input.value.trim()) render();
     });
 
@@ -1097,7 +1178,11 @@
     window.deskpulse.onStateChanged((state) => { latestState = state; applyTheme(state); });
 
     (async function init() {
-      const [state, data] = await Promise.all([window.deskpulse.getState(), window.deskpulse.getStartMenuData()]);
+      const [state, data] = await Promise.all([
+        window.deskpulse.getState(),
+        window.deskpulse.getStartMenuData(),
+        refreshStreamPulseStatus()
+      ]);
       latestState = state;
       applyTheme(state);
       if (data && Array.isArray(data.apps)) startApps = data.apps;
