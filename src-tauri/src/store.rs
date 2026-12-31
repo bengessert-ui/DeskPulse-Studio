@@ -181,12 +181,13 @@ fn atomic_replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
     fs::rename(src, dst)
 }
 
-/// All 8 built-in DeskPulse Studio themes (100% compatible with v2.5 `THEMES`).
+/// All 18 built-in DeskPulse Studio curated designer themes (8 classic + 10 v3.2 themes).
 pub fn themes_json() -> Value {
     json!({
         "glass-dark": {
             "id": "glass-dark",
             "name": "Frosted Glass",
+            "category": "glass",
             "description": "Modernes dunkles Milchglas mit klarem Cyan-Akzent",
             "mode": "dark",
             "accentColor": "#38bdf8",
@@ -203,6 +204,7 @@ pub fn themes_json() -> Value {
         "midnight-neon": {
             "id": "midnight-neon",
             "name": "Midnight Neon",
+            "category": "neon",
             "description": "Tiefes Obsidian mit violettem Studio-Glow",
             "mode": "dark",
             "accentColor": "#a855f7",
@@ -219,6 +221,7 @@ pub fn themes_json() -> Value {
         "minimal-clean": {
             "id": "minimal-clean",
             "name": "Minimal Clean",
+            "category": "glass",
             "description": "Schlichtes dunkles Matt-Design mit feinen Linien",
             "mode": "dark",
             "accentColor": "#10b981",
@@ -235,6 +238,7 @@ pub fn themes_json() -> Value {
         "nordic-light": {
             "id": "nordic-light",
             "name": "Nordic Light",
+            "category": "light",
             "description": "Helles skandinavisches Glas-Design für helle Wallpaper",
             "mode": "light",
             "accentColor": "#2563eb",
@@ -251,6 +255,7 @@ pub fn themes_json() -> Value {
         "studio-warm": {
             "id": "studio-warm",
             "name": "Studio Amber",
+            "category": "cozy",
             "description": "Warmes dunkles Graphit mit modernem Bernstein-Akzent",
             "mode": "dark",
             "accentColor": "#f97316",
@@ -267,6 +272,7 @@ pub fn themes_json() -> Value {
         "cyberpunk-neon": {
             "id": "cyberpunk-neon",
             "name": "Cyberpunk Neon",
+            "category": "neon",
             "description": "Tiefes Mitternachts-Violett mit elektrischem Neon-Pink & Cyber-Glow",
             "mode": "dark",
             "accentColor": "#f43f5e",
@@ -283,6 +289,7 @@ pub fn themes_json() -> Value {
         "emerald-carbon": {
             "id": "emerald-carbon",
             "name": "Emerald Carbon",
+            "category": "neon",
             "description": "Stealth-Mattschwarz mit präzisem Smaragdgrün-Akzent im Gaming-Look",
             "mode": "dark",
             "accentColor": "#22c55e",
@@ -299,6 +306,7 @@ pub fn themes_json() -> Value {
         "obsidian-oled": {
             "id": "obsidian-oled",
             "name": "Obsidian OLED",
+            "category": "glass",
             "description": "Ultra-minimales tiefes OLED-Schwarz mit klarem Eisweiß-Akzent",
             "mode": "dark",
             "accentColor": "#e2e8f0",
@@ -311,11 +319,181 @@ pub fn themes_json() -> Value {
             "borderRadius": 12,
             "blurIntensity": 10,
             "glow": "0 8px 28px rgba(0, 0, 0, 0.78)"
+        },
+        "aurora-borealis": {
+            "id": "aurora-borealis",
+            "name": "Aurora Borealis",
+            "category": "glass",
+            "description": "Tiefes Polarnacht-Schieferblau mit leuchtendem Polarlicht-Türkis",
+            "mode": "dark",
+            "accentColor": "#2dd4bf",
+            "surfaceBg": "7, 19, 30",
+            "headerBg": "13, 30, 46",
+            "textColor": "#f0fdfa",
+            "mutedText": "#7dd3c8",
+            "borderColor": "rgba(45, 212, 191, 0.28)",
+            "opacity": 0.76,
+            "borderRadius": 18,
+            "blurIntensity": 22,
+            "glow": "0 0 26px rgba(45, 212, 191, 0.22), 0 10px 30px rgba(0, 0, 0, 0.58)"
+        },
+        "tokyo-sakura": {
+            "id": "tokyo-sakura",
+            "name": "Tokyo Sakura",
+            "category": "cozy",
+            "description": "Sanftes Nacht-Pflaume mit warmem Kirschblüten-Rosa",
+            "mode": "dark",
+            "accentColor": "#f472b6",
+            "surfaceBg": "25, 16, 28",
+            "headerBg": "38, 24, 42",
+            "textColor": "#fdf2f8",
+            "mutedText": "#d8a4c4",
+            "borderColor": "rgba(244, 114, 182, 0.28)",
+            "opacity": 0.80,
+            "borderRadius": 18,
+            "blurIntensity": 18,
+            "glow": "0 0 22px rgba(244, 114, 182, 0.20), 0 10px 30px rgba(0, 0, 0, 0.54)"
+        },
+        "crimson-rog": {
+            "id": "crimson-rog",
+            "name": "Crimson ROG",
+            "category": "neon",
+            "description": "Mattschwarzes Gaming-Obsidian mit scharfem Crimson-Rot-Akzent",
+            "mode": "dark",
+            "accentColor": "#ef4444",
+            "surfaceBg": "15, 10, 12",
+            "headerBg": "26, 16, 20",
+            "textColor": "#fef2f2",
+            "mutedText": "#d4a0a5",
+            "borderColor": "rgba(239, 68, 68, 0.36)",
+            "opacity": 0.86,
+            "borderRadius": 12,
+            "blurIntensity": 14,
+            "glow": "0 0 24px rgba(239, 68, 68, 0.24), 0 10px 30px rgba(0, 0, 0, 0.68)"
+        },
+        "gold-obsidian": {
+            "id": "gold-obsidian",
+            "name": "Gold Obsidian",
+            "category": "cozy",
+            "description": "Edles tiefes Schwarz mit feinem Champagner-Gold-Finish",
+            "mode": "dark",
+            "accentColor": "#eab308",
+            "surfaceBg": "13, 12, 10",
+            "headerBg": "24, 21, 16",
+            "textColor": "#fefce8",
+            "mutedText": "#cfc397",
+            "borderColor": "rgba(234, 179, 8, 0.28)",
+            "opacity": 0.85,
+            "borderRadius": 14,
+            "blurIntensity": 16,
+            "glow": "0 0 20px rgba(234, 179, 8, 0.16), 0 10px 30px rgba(0, 0, 0, 0.64)"
+        },
+        "catppuccin-mocha": {
+            "id": "catppuccin-mocha",
+            "name": "Catppuccin Mocha",
+            "category": "cozy",
+            "description": "Beliebtes warmes Pastel-Nacht-Design mit sanftem Mauve-Akzent",
+            "mode": "dark",
+            "accentColor": "#cba6f7",
+            "surfaceBg": "30, 30, 46",
+            "headerBg": "49, 50, 68",
+            "textColor": "#cdd6f4",
+            "mutedText": "#a6adc8",
+            "borderColor": "rgba(203, 166, 247, 0.24)",
+            "opacity": 0.84,
+            "borderRadius": 16,
+            "blurIntensity": 16,
+            "glow": "0 8px 28px rgba(17, 17, 27, 0.55)"
+        },
+        "ocean-abyss": {
+            "id": "ocean-abyss",
+            "name": "Ocean Abyss",
+            "category": "glass",
+            "description": "Tiefsee-Mitternachtsblau mit klarem Himmelblau-Glas-Glanz",
+            "mode": "dark",
+            "accentColor": "#0ea5e9",
+            "surfaceBg": "6, 21, 38",
+            "headerBg": "12, 34, 58",
+            "textColor": "#f0f9ff",
+            "mutedText": "#7dd3fc",
+            "borderColor": "rgba(14, 165, 233, 0.30)",
+            "opacity": 0.78,
+            "borderRadius": 16,
+            "blurIntensity": 20,
+            "glow": "0 0 24px rgba(14, 165, 233, 0.22), 0 10px 32px rgba(2, 6, 23, 0.62)"
+        },
+        "forest-moss": {
+            "id": "forest-moss",
+            "name": "Forest Moss",
+            "category": "cozy",
+            "description": "Ruhiges Wald-Dunkelgrün mit natürlichem Moosgrün-Akzent",
+            "mode": "dark",
+            "accentColor": "#4ade80",
+            "surfaceBg": "15, 23, 18",
+            "headerBg": "23, 36, 28",
+            "textColor": "#f0fdf4",
+            "mutedText": "#9cc7ab",
+            "borderColor": "rgba(74, 222, 128, 0.24)",
+            "opacity": 0.82,
+            "borderRadius": 14,
+            "blurIntensity": 14,
+            "glow": "0 8px 28px rgba(0, 0, 0, 0.52)"
+        },
+        "sunset-vapor": {
+            "id": "sunset-vapor",
+            "name": "Sunset Vapor",
+            "category": "neon",
+            "description": "Atmosphärisches Vaporwave-Violett mit leuchtendem Korall-Akzent",
+            "mode": "dark",
+            "accentColor": "#fb7185",
+            "surfaceBg": "26, 13, 36",
+            "headerBg": "42, 20, 56",
+            "textColor": "#fff1f2",
+            "mutedText": "#f2a7be",
+            "borderColor": "rgba(251, 113, 133, 0.38)",
+            "opacity": 0.80,
+            "borderRadius": 18,
+            "blurIntensity": 20,
+            "glow": "0 0 26px rgba(251, 113, 133, 0.26), 0 12px 32px rgba(10, 4, 18, 0.6)"
+        },
+        "frost-pearl": {
+            "id": "frost-pearl",
+            "name": "Frost Pearl",
+            "category": "light",
+            "description": "Klares Perlweiß-Glas mit edlem Violett-Akzent",
+            "mode": "light",
+            "accentColor": "#7c3aed",
+            "surfaceBg": "238, 242, 247",
+            "headerBg": "255, 255, 255",
+            "textColor": "#1e1b4b",
+            "mutedText": "#475569",
+            "borderColor": "rgba(124, 58, 237, 0.16)",
+            "opacity": 0.80,
+            "borderRadius": 16,
+            "blurIntensity": 22,
+            "glow": "0 8px 28px rgba(30, 27, 75, 0.14)"
+        },
+        "latte-cream": {
+            "id": "latte-cream",
+            "name": "Latte Cream",
+            "category": "light",
+            "description": "Warmes Creme-Papier mit kräftigem Espresso-Terrakotta-Akzent",
+            "mode": "light",
+            "accentColor": "#c2410c",
+            "surfaceBg": "246, 241, 235",
+            "headerBg": "255, 252, 247",
+            "textColor": "#29201a",
+            "mutedText": "#6b5a4e",
+            "borderColor": "rgba(120, 80, 50, 0.16)",
+            "opacity": 0.84,
+            "borderRadius": 14,
+            "blurIntensity": 16,
+            "glow": "0 8px 26px rgba(60, 40, 20, 0.12)"
         }
     })
 }
 
-/// All 4 built-in DeskPulse Studio Quick Setups.
+/// All 6 built-in DeskPulse Studio Quick Setups.
 pub fn quick_setups_json() -> Value {
     json!([
         {
@@ -370,6 +548,33 @@ pub fn quick_setups_json() -> Value {
             "fences": [
                 { "title": "Arbeitsbereich", "x": 44, "y": 44, "width": 320, "height": 260 },
                 { "title": "Favoriten", "x": 388, "y": 44, "width": 320, "height": 260 }
+            ]
+        },
+        {
+            "id": "aurora-workspace",
+            "name": "Aurora Glass Workspace",
+            "badge": "Neu",
+            "description": "Polarlicht-Türkis auf tiefem Nachtglas mit 3 ruhigen Bereichen für Fokus & Arbeit.",
+            "themeId": "aurora-borealis",
+            "dockPosition": "bottom",
+            "dockSize": "normal",
+            "fences": [
+                { "title": "Täglich", "x": 40, "y": 44, "width": 320, "height": 260 },
+                { "title": "Projekte", "x": 384, "y": 44, "width": 320, "height": 260 },
+                { "title": "Tools", "x": 40, "y": 328, "width": 320, "height": 240 }
+            ]
+        },
+        {
+            "id": "sakura-cozy",
+            "name": "Tokyo Sakura Cozy",
+            "badge": "Cozy",
+            "description": "Warmes Kirschblüten-Design mit abgerundeten Kacheln und entspanntem Dock.",
+            "themeId": "tokyo-sakura",
+            "dockPosition": "bottom",
+            "dockSize": "normal",
+            "fences": [
+                { "title": "Favoriten", "x": 44, "y": 44, "width": 310, "height": 260 },
+                { "title": "Medien & Musik", "x": 378, "y": 44, "width": 310, "height": 260 }
             ]
         }
     ])
@@ -650,7 +855,19 @@ pub fn default_config_json() -> Value {
             "animHoverEffects": true,
             "animStagger": true,
             "iconSize": 40,
-            "fontScale": 1
+            "fontScale": 1.0,
+            "surfaceStyle": "glass",
+            "accentBorderStrength": 35,
+            "borderWidth": 1,
+            "glowIntensity": 50,
+            "fontFamily": "system",
+            "winStyleEnabled": false,
+            "winStyleCaptionMode": "theme",
+            "winStyleCaptionColor": "#1e293b",
+            "winStyleBorderMode": "accent",
+            "winStyleBorderColor": "#38bdf8",
+            "winStyleCorners": "round",
+            "winStyleBackdrop": "default"
         }),
     );
 
@@ -777,6 +994,9 @@ pub fn default_config_json() -> Value {
 
             "perAppMixerEnabled": true,
             "audioDeviceSwitcherEnabled": true,
+            "audioControlMode": "auto",
+            "audioVoicemeeterBus": 0,
+            "audioMasterDeviceId": "",
 
             "dynamicShelfEnabled": false,
             "dynamicShelfPinned": false,
@@ -1164,7 +1384,7 @@ impl AppStore {
         self.get_enriched_state()
     }
 
-    /// Applies one of the 8 built-in themes by `theme_id`, saves, and returns enriched state.
+    /// Applies one of the 18 built-in themes by `theme_id`, saves, and returns enriched state.
     pub fn apply_theme(&self, theme_id: &str) -> Value {
         let themes = themes_json();
         let Some(theme) = themes.get(theme_id) else {

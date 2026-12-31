@@ -1,23 +1,27 @@
-//! Native Rust Win32 DWM Live Thumbnail GPU Overlay Animator for DeskPulse Studio
+//! Native Rust Win32 0-Double Layered DIB Window Animator for DeskPulse Studio
 //!
-//! 100% GPU-composited, zero-flicker, zero-lag external window animations:
-//! - Works seamlessly on BOTH maximized (`IsZoomed`) AND normal windows (Opera GX, Chrome,
-//!   Discord, Explorer, Spotify, VS Code, etc.).
-//! - NEVER modifies `WS_EX_LAYERED` on external windows and NEVER resizes them (`SetWindowPos`
-//!   is never called on external windows!), so Chromium / DirectComposition apps have 0ms lag
-//!   and 0 flicker.
-//! - Uses a single reusable, hidden, borderless, click-through, topmost transparent glass
-//!   overlay (`DwmExtendFrameIntoClientArea(-1)` + `BLACK_BRUSH`) with `DwmRegisterThumbnail`
-//!   and `DwmUpdateThumbnailProperties` at 60–120 FPS.
-//! - Hooks `EVENT_OBJECT_SHOW`, `EVENT_SYSTEM_MINIMIZEEND`, `EVENT_OBJECT_UNCLOAKED`, and
-//!   `EVENT_SYSTEM_FOREGROUND`.
-//! - Strict RAII `OverlayGuard` guarantees `DwmUnregisterThumbnail` + `ShowWindow(SW_HIDE)`
-//!   always run on completion, cancellation, or early exit.
+//! Eliminates BOTH missing triggers AND double-window ghost animations:
+//! - Suppresses Windows' stock minimize/restore animation via `SPI_SETANIMATION`
+//!   while active, and always restores the original `iMinAnimate` value when
+//!   disabled or on `shutdown_window_animator()`.
+//! - Hooks `EVENT_OBJECT_SHOW`, `EVENT_SYSTEM_MINIMIZEEND`, `EVENT_OBJECT_UNCLOAKED`,
+//!   and `EVENT_SYSTEM_MINIMIZESTART` (keeps `EVENT_SYSTEM_FOREGROUND` unhooked so
+//!   plain focus switches never animate).
+//! - Clears `RECENT_HWNDS` immediately on `EVENT_SYSTEM_MINIMIZESTART` and uses a
+//!   350ms debounce so rapid minimize/restore cycles always animate.
+//! - Polls candidate windows up to 80ms (every 4ms) on the worker thread until
+//!   `!IsIconic && !cloaked && rect.w >= 300 && rect.left > -20000`.
+//! - Captures a crisp 1-frame 32-bit DIB snapshot via `PrintWindow(PW_RENDERFULLCONTENT)`
+//!   (with `BitBlt` fallback from `GetWindowDC`), forces opaque alpha = 255, hides the
+//!   real target solely via `WS_EX_LAYERED` + `LWA_ALPHA = 0` guarded by a panic-safe
+//!   RAII `TargetHideGuard` (never `SW_HIDE`, never resizing, aborts cleanly if access
+//!   is denied e.g. elevated windows), and renders all 16 styles at 60–120 FPS onto a
+//!   topmost click-through layered overlay via `UpdateLayeredWindow` + `HALFTONE` `StretchBlt`.
 
 use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -42,15 +46,26 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 static RECENT_HWNDS: Lazy<Mutex<HashMap<isize, Instant>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 static ANIM_GEN: AtomicU64 = AtomicU64::new(0);
 static OVERLAY_HWND: AtomicIsize = AtomicIsize::new(0);
+static CURRENT_ANIM_HWND: AtomicIsize = AtomicIsize::new(0);
+static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+static ORIG_MIN_ANIMATE: AtomicI32 = AtomicI32::new(-1);
+static STOCK_SUPPRESSED: AtomicBool = AtomicBool::new(false);
 
 pub fn update_config(enabled: bool, style: &str, speed: f64) {
     let active = enabled && style != "off";
-    let mut cfg = CONFIG.write();
-    cfg.enabled = active;
-    cfg.style = style.to_string();
-    cfg.speed = speed.clamp(0.4, 2.5);
+    {
+        let mut cfg = CONFIG.write();
+        cfg.enabled = active;
+        cfg.style = style.to_string();
+        cfg.speed = speed.clamp(0.4, 2.5);
+    }
     if !active {
         ANIM_GEN.fetch_add(1, Ordering::SeqCst);
+        #[cfg(windows)]
+        imp::restore_stock_min_animate();
+    } else {
+        #[cfg(windows)]
+        imp::suppress_stock_min_animate();
     }
 }
 
@@ -59,10 +74,13 @@ pub fn start_window_animator() {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
+    if CONFIG.read().enabled {
+        imp::suppress_stock_min_animate();
+    }
     std::thread::Builder::new()
         .name("deskpulse-win-anim-hook".into())
         .spawn(|| {
-            run_hook_loop();
+            imp::run_hook_loop();
         })
         .ok();
 }
@@ -71,35 +89,69 @@ pub fn start_window_animator() {
 pub fn start_window_animator() {}
 
 #[cfg(windows)]
+pub fn shutdown_window_animator() {
+    ANIM_GEN.fetch_add(1, Ordering::SeqCst);
+    imp::restore_stock_min_animate();
+    let tid = HOOK_THREAD_ID.load(Ordering::SeqCst);
+    if tid != 0 {
+        imp::post_quit_to_hook(tid);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn shutdown_window_animator() {}
+
+#[cfg(windows)]
 mod imp {
     use super::*;
+    use std::ffi::c_void;
     use std::sync::mpsc::{self, Sender};
     use windows::core::w;
-    use windows::Win32::Foundation::{BOOL, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{
+        GetLastError, SetLastError, BOOL, COLORREF, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT,
+        POINT, RECT, SIZE, WIN32_ERROR, WPARAM,
+    };
     use windows::Win32::Graphics::Dwm::{
-        DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmRegisterThumbnail,
-        DwmSetWindowAttribute, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties, DWMWA_CLOAKED,
-        DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_TRANSITIONS_FORCEDISABLED, DWM_THUMBNAIL_PROPERTIES,
-        DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
+        DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+        DWMWA_TRANSITIONS_FORCEDISABLED,
     };
     use windows::Win32::Graphics::Gdi::{
-        BeginPaint, EndPaint, FillRect, GetMonitorInfoW, GetStockObject, MonitorFromWindow,
-        BLACK_BRUSH, HBRUSH, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
+        BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC,
+        GetMonitorInfoW, GetWindowDC, MonitorFromWindow, ReleaseDC, SelectObject, SetBrushOrgEx,
+        SetStretchBltMode, StretchBlt, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
+        BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST, SRCCOPY,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
-    use windows::Win32::UI::Controls::MARGINS;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetAncestor,
-        GetClassNameW, GetMessageW, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-        IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterClassW, SetWindowPos, ShowWindow,
-        TranslateMessage, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
-        EVENT_SYSTEM_MINIMIZEEND, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, HTTRANSPARENT, HWND_TOPMOST,
-        MA_NOACTIVATE, MSG, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SW_HIDE,
-        SW_SHOWNOACTIVATE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_ERASEBKGND,
-        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WNDCLASSW, WS_CAPTION, WS_CHILD,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetClassNameW, GetLayeredWindowAttributes, GetMessageW, GetWindowLongW, GetWindowRect,
+        GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostThreadMessageW,
+        RegisterClassW, SetLayeredWindowAttributes, SetWindowLongW, ShowWindow,
+        SystemParametersInfoW, TranslateMessage, UpdateLayeredWindow, ANIMATIONINFO,
+        EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_MINIMIZEEND,
+        EVENT_SYSTEM_MINIMIZESTART, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, HTTRANSPARENT,
+        LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, MA_NOACTIVATE, MSG, OBJID_WINDOW,
+        SPI_GETANIMATION, SPI_SETANIMATION, SW_HIDE, SW_SHOWNOACTIVATE,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, WINEVENT_OUTOFCONTEXT,
+        WINEVENT_SKIPOWNPROCESS, WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_QUIT,
+        WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
+
+    // PrintWindow lives in user32.dll (Win32_Storage_Xps is not enabled in Cargo.toml).
+    #[link(name = "user32")]
+    extern "system" {
+        fn PrintWindow(hwnd: HWND, hdcblt: HDC, nflags: u32) -> BOOL;
+    }
+
+    const PW_RENDERFULLCONTENT: u32 = 0x0000_0002;
+    const DEBOUNCE_DURATION: Duration = Duration::from_millis(350);
+    const POLL_MAX_WAIT: Duration = Duration::from_millis(80);
+    const POLL_INTERVAL: Duration = Duration::from_millis(4);
+    const MAX_CAPTURE_DIM: i32 = 8192;
 
     const OVERLAY_CLASS_NAME: &str = "DeskPulseDwmAnimOverlay";
 
@@ -135,6 +187,80 @@ mod imp {
 
     static ANIM_TX: Lazy<Mutex<Option<Sender<AnimRequest>>>> = Lazy::new(|| Mutex::new(None));
 
+    pub fn post_quit_to_hook(tid: u32) {
+        unsafe {
+            let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    fn ensure_orig_min_animate() {
+        if ORIG_MIN_ANIMATE.load(Ordering::SeqCst) >= 0 {
+            return;
+        }
+        unsafe {
+            let mut ai = ANIMATIONINFO {
+                cbSize: std::mem::size_of::<ANIMATIONINFO>() as u32,
+                iMinAnimate: 0,
+            };
+            if SystemParametersInfoW(
+                SPI_GETANIMATION,
+                ai.cbSize,
+                Some(&mut ai as *mut ANIMATIONINFO as *mut c_void),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+            {
+                let _ = ORIG_MIN_ANIMATE.compare_exchange(
+                    -1,
+                    ai.iMinAnimate,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                );
+            }
+        }
+    }
+
+    pub fn suppress_stock_min_animate() {
+        ensure_orig_min_animate();
+        if STOCK_SUPPRESSED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        unsafe {
+            let mut ai = ANIMATIONINFO {
+                cbSize: std::mem::size_of::<ANIMATIONINFO>() as u32,
+                iMinAnimate: 0,
+            };
+            let _ = SystemParametersInfoW(
+                SPI_SETANIMATION,
+                ai.cbSize,
+                Some(&mut ai as *mut ANIMATIONINFO as *mut c_void),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            );
+        }
+    }
+
+    pub fn restore_stock_min_animate() {
+        if !STOCK_SUPPRESSED.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let orig = ORIG_MIN_ANIMATE.load(Ordering::SeqCst);
+        if orig < 0 {
+            return;
+        }
+        unsafe {
+            let mut ai = ANIMATIONINFO {
+                cbSize: std::mem::size_of::<ANIMATIONINFO>() as u32,
+                iMinAnimate: orig,
+            };
+            let _ = SystemParametersInfoW(
+                SPI_SETANIMATION,
+                ai.cbSize,
+                Some(&mut ai as *mut ANIMATIONINFO as *mut c_void),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            );
+        }
+    }
+
     unsafe extern "system" fn overlay_wnd_proc(
         hwnd: HWND,
         msg: u32,
@@ -145,16 +271,6 @@ mod imp {
             WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
             WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
             WM_ERASEBKGND => LRESULT(1),
-            WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
-                if !hdc.0.is_null() {
-                    let black = HBRUSH(GetStockObject(BLACK_BRUSH).0);
-                    let _ = FillRect(hdc, &ps.rcPaint, black);
-                }
-                let _ = EndPaint(hwnd, &ps);
-                LRESULT(0)
-            }
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
     }
@@ -164,19 +280,20 @@ mod imp {
             let hmod = GetModuleHandleW(None).ok()?;
             let hinstance = HINSTANCE(hmod.0);
             let class_name = w!("DeskPulseDwmAnimOverlay");
-            let black_brush = HBRUSH(GetStockObject(BLACK_BRUSH).0);
 
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(overlay_wnd_proc),
                 hInstance: hinstance,
-                hbrBackground: black_brush,
                 lpszClassName: class_name,
                 ..Default::default()
             };
             let _ = RegisterClassW(&wc);
 
-            let ex_style =
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+            let ex_style = WS_EX_LAYERED
+                | WS_EX_TOOLWINDOW
+                | WS_EX_TOPMOST
+                | WS_EX_TRANSPARENT
+                | WS_EX_NOACTIVATE;
 
             let hwnd = CreateWindowExW(
                 ex_style,
@@ -194,22 +311,12 @@ mod imp {
             )
             .ok()?;
 
-            // Extend DWM glass frame across entire client area so BLACK_BRUSH renders 100% transparent
-            // outside the DWM thumbnail's rcDestination while preserving crisp GPU thumbnail opacity.
-            let margins = MARGINS {
-                cxLeftWidth: -1,
-                cxRightWidth: -1,
-                cyTopHeight: -1,
-                cyBottomHeight: -1,
-            };
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-
             // Disable Windows' own DWM show/hide fade transitions on the overlay for instant 0-ghosting handoff.
             let disable_transitions: u32 = 1;
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_TRANSITIONS_FORCEDISABLED,
-                &disable_transitions as *const u32 as *const _,
+                &disable_transitions as *const u32 as *const c_void,
                 std::mem::size_of::<u32>() as u32,
             );
 
@@ -219,29 +326,38 @@ mod imp {
     }
 
     pub fn run_hook_loop() {
+        let tid = unsafe { GetCurrentThreadId() };
+        HOOK_THREAD_ID.store(tid, Ordering::SeqCst);
+
         let overlay = match create_overlay_window() {
             Some(h) => h,
-            None => return,
+            None => {
+                HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+                restore_stock_min_animate();
+                STARTED.store(false, Ordering::SeqCst);
+                return;
+            }
         };
         OVERLAY_HWND.store(overlay.0 as isize, Ordering::SeqCst);
 
         let (tx, rx) = mpsc::channel::<AnimRequest>();
         *ANIM_TX.lock() = Some(tx);
 
-        // Single dedicated GPU animation worker thread owns the overlay lifecycle exclusively
+        // Single dedicated animation worker thread owns the overlay & destination DIB exclusively
         // so concurrent events never race and rapid app switches cancel cleanly in <8ms.
         let _ = std::thread::Builder::new()
             .name("deskpulse-win-anim-worker".into())
             .spawn(move || {
+                let mut dst_surface: Option<DibSurface> = None;
+                let mut last_dirty: Option<(i32, i32, i32, i32)> = None;
                 while let Ok(mut req) = rx.recv() {
-                    // Drain any superseded requests queued before we start
                     while let Ok(newer) = rx.try_recv() {
                         req = newer;
                     }
                     if ANIM_GEN.load(Ordering::Acquire) != req.gen {
                         continue;
                     }
-                    animate_window_dwm(req);
+                    animate_window_layered(req, &mut dst_surface, &mut last_dirty);
                 }
             });
 
@@ -274,6 +390,15 @@ mod imp {
                 0,
                 flags,
             );
+            let h4 = SetWinEventHook(
+                EVENT_SYSTEM_MINIMIZESTART,
+                EVENT_SYSTEM_MINIMIZESTART,
+                None,
+                Some(win_event_proc),
+                0,
+                0,
+                flags,
+            );
 
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -281,25 +406,25 @@ mod imp {
                 DispatchMessageW(&msg);
             }
 
-            if !h1.is_invalid() {
-                let _ = UnhookWinEvent(h1);
-            }
-            if !h2.is_invalid() {
-                let _ = UnhookWinEvent(h2);
-            }
-            if !h3.is_invalid() {
-                let _ = UnhookWinEvent(h3);
+            for h in [h1, h2, h3, h4] {
+                if !h.is_invalid() {
+                    let _ = UnhookWinEvent(h);
+                }
             }
 
             *ANIM_TX.lock() = None;
             OVERLAY_HWND.store(0, Ordering::SeqCst);
             let _ = DestroyWindow(overlay);
         }
+
+        restore_stock_min_animate();
+        HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+        STARTED.store(false, Ordering::SeqCst);
     }
 
     unsafe extern "system" fn win_event_proc(
         _hook: HWINEVENTHOOK,
-        _event: u32,
+        event: u32,
         hwnd: HWND,
         id_object: i32,
         id_child: i32,
@@ -309,13 +434,24 @@ mod imp {
         if id_object != OBJID_WINDOW.0 || id_child != 0 || hwnd.0.is_null() {
             return;
         }
+        let raw = hwnd.0 as isize;
+        if raw == OVERLAY_HWND.load(Ordering::Relaxed) {
+            return;
+        }
+
+        // Immediately clear debounce on minimize start so restoring even 150ms later ALWAYS animates.
+        if event == EVENT_SYSTEM_MINIMIZESTART {
+            RECENT_HWNDS.lock().remove(&raw);
+            return;
+        }
+
         let cfg = CONFIG.read().clone();
         if !cfg.enabled || cfg.style == "off" {
             return;
         }
 
-        let raw = hwnd.0 as isize;
-        if raw == OVERLAY_HWND.load(Ordering::Relaxed) {
+        // Avoid cancelling or duplicating an animation already playing for this exact window.
+        if raw == CURRENT_ANIM_HWND.load(Ordering::Relaxed) {
             return;
         }
 
@@ -326,17 +462,29 @@ mod imp {
                 rec.retain(|_, t| now.duration_since(*t) < Duration::from_secs(5));
             }
             if let Some(prev) = rec.get(&raw) {
-                if prev.elapsed() < Duration::from_millis(900) {
+                if prev.elapsed() < DEBOUNCE_DURATION {
                     return;
                 }
             }
         }
 
-        if !is_animatable_window(hwnd) {
+        if !is_candidate_window(hwnd) {
             return;
         }
 
-        RECENT_HWNDS.lock().insert(raw, Instant::now());
+        // Do NOT reject transiently iconic, cloaked, or off-screen (-32000) windows here;
+        // the worker thread polls up to 80ms for them to settle. However, if a window is
+        // already visible, uncloaked, not iconic, and on-screen but smaller than 300x200
+        // (e.g. a tooltip/dropdown), skip it so it doesn't abort a running animation.
+        if IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() && !is_cloaked(hwnd) {
+            if let Some(r) = get_visible_window_rect(hwnd) {
+                let w = r.right - r.left;
+                let h = r.bottom - r.top;
+                if r.left > -20000 && (w < 300 || h < 200) {
+                    return;
+                }
+            }
+        }
 
         let gen = ANIM_GEN.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(tx) = ANIM_TX.lock().as_ref() {
@@ -348,13 +496,27 @@ mod imp {
         }
     }
 
+    fn is_cloaked(hwnd: HWND) -> bool {
+        unsafe {
+            let mut cloaked: u32 = 0;
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut c_void,
+                std::mem::size_of::<u32>() as u32,
+            )
+            .is_ok()
+                && cloaked != 0
+        }
+    }
+
     fn get_visible_window_rect(hwnd: HWND) -> Option<RECT> {
         unsafe {
             let mut rect = RECT::default();
             if DwmGetWindowAttribute(
                 hwnd,
                 DWMWA_EXTENDED_FRAME_BOUNDS,
-                &mut rect as *mut RECT as *mut _,
+                &mut rect as *mut RECT as *mut c_void,
                 std::mem::size_of::<RECT>() as u32,
             )
             .is_ok()
@@ -373,14 +535,10 @@ mod imp {
         }
     }
 
-    fn is_animatable_window(hwnd: HWND) -> bool {
+    /// Fast, non-transient window eligibility check safe to run inside `win_event_proc`.
+    fn is_candidate_window(hwnd: HWND) -> bool {
         unsafe {
-            // Note: Do NOT skip IsZoomed — maximized windows (Opera GX, Discord, Explorer,
-            // Chrome, Spotify, etc.) are fully animated via the GPU DWM live thumbnail overlay!
-            if !IsWindow(hwnd).as_bool()
-                || !IsWindowVisible(hwnd).as_bool()
-                || IsIconic(hwnd).as_bool()
-            {
+            if !IsWindow(hwnd).as_bool() {
                 return false;
             }
             if GetAncestor(hwnd, GA_ROOT) != hwnd {
@@ -389,19 +547,6 @@ mod imp {
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
             if pid == 0 || pid == std::process::id() {
-                return false;
-            }
-
-            let mut cloaked: u32 = 0;
-            if DwmGetWindowAttribute(
-                hwnd,
-                DWMWA_CLOAKED,
-                &mut cloaked as *mut u32 as *mut _,
-                std::mem::size_of::<u32>() as u32,
-            )
-            .is_ok()
-                && cloaked != 0
-            {
                 return false;
             }
 
@@ -423,76 +568,401 @@ mod imp {
                 }
             }
 
-            let rect = match get_visible_window_rect(hwnd) {
-                Some(r) => r,
-                None => return false,
-            };
-            let w = rect.right - rect.left;
-            let h = rect.bottom - rect.top;
-            if w < 300 || h < 200 {
-                return false;
-            }
-
-            // Skip borderless fullscreen games / videos (no WS_CAPTION AND !IsZoomed AND covers full monitor)
-            if (style & WS_CAPTION.0) == 0 && !IsZoomed(hwnd).as_bool() {
-                let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-                let mut mi = MONITORINFO {
-                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                    ..Default::default()
-                };
-                if GetMonitorInfoW(hmon, &mut mi).as_bool() {
-                    let mw = mi.rcMonitor.right - mi.rcMonitor.left;
-                    let mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
-                    if w >= mw - 4 && h >= mh - 4 {
-                        return false;
-                    }
-                }
-            }
-
             true
         }
     }
 
-    /// Strict RAII guard: ALWAYS unregisters the DWM thumbnail and hides the overlay window
-    /// on completion, cancellation, error, or panic so the overlay can never get stuck on screen.
+    fn is_borderless_fullscreen(hwnd: HWND, rect: RECT) -> bool {
+        unsafe {
+            let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+            if (style & WS_CAPTION.0) != 0 || IsZoomed(hwnd).as_bool() {
+                return false;
+            }
+            let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut mi = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+                let w = rect.right - rect.left;
+                let h = rect.bottom - rect.top;
+                let mw = mi.rcMonitor.right - mi.rcMonitor.left;
+                let mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+                return w >= mw - 4 && h >= mh - 4;
+            }
+            false
+        }
+    }
+
+    /// Top-down 32-bit BGRA DIB section owned via RAII.
+    struct DibSurface {
+        hdc: HDC,
+        hbmp: HBITMAP,
+        old_obj: HGDIOBJ,
+        bits: *mut u32,
+        w: i32,
+        h: i32,
+    }
+
+    impl DibSurface {
+        fn new(w: i32, h: i32) -> Option<Self> {
+            if w <= 0 || h <= 0 || w > MAX_CAPTURE_DIM || h > MAX_CAPTURE_DIM {
+                return None;
+            }
+            let _ = (w as usize).checked_mul(h as usize)?;
+            unsafe {
+                let screen_dc = GetDC(HWND::default());
+                if screen_dc.0.is_null() {
+                    return None;
+                }
+                let hdc = CreateCompatibleDC(screen_dc);
+                if hdc.0.is_null() {
+                    let _ = ReleaseDC(HWND::default(), screen_dc);
+                    return None;
+                }
+
+                let bmi = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: w,
+                        biHeight: -h, // top-down DIB
+                        biPlanes: 1,
+                        biBitCount: 32,
+                        biCompression: BI_RGB.0,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+
+                let mut raw_bits: *mut c_void = std::ptr::null_mut();
+                let hbmp = match CreateDIBSection(
+                    screen_dc,
+                    &bmi,
+                    DIB_RGB_COLORS,
+                    &mut raw_bits,
+                    HANDLE::default(),
+                    0,
+                ) {
+                    Ok(b) if !b.0.is_null() && !raw_bits.is_null() => b,
+                    _ => {
+                        let _ = DeleteDC(hdc);
+                        let _ = ReleaseDC(HWND::default(), screen_dc);
+                        return None;
+                    }
+                };
+                let _ = ReleaseDC(HWND::default(), screen_dc);
+
+                let old_obj = SelectObject(hdc, HGDIOBJ(hbmp.0));
+                Some(Self {
+                    hdc,
+                    hbmp,
+                    old_obj,
+                    bits: raw_bits as *mut u32,
+                    w,
+                    h,
+                })
+            }
+        }
+
+        fn clear_rect(&mut self, rect: (i32, i32, i32, i32)) {
+            let x0 = rect.0.clamp(0, self.w) as usize;
+            let y0 = rect.1.clamp(0, self.h) as usize;
+            let x1 = rect.2.clamp(0, self.w) as usize;
+            let y1 = rect.3.clamp(0, self.h) as usize;
+            if x1 <= x0 || y1 <= y0 {
+                return;
+            }
+            let stride = self.w as usize;
+            let span = x1 - x0;
+            unsafe {
+                let slice = std::slice::from_raw_parts_mut(self.bits, stride * (self.h as usize));
+                for y in y0..y1 {
+                    let start = y * stride + x0;
+                    slice[start..start + span].fill(0);
+                }
+            }
+        }
+
+        fn force_alpha_opaque_rect(&mut self, rect: (i32, i32, i32, i32)) {
+            let x0 = rect.0.clamp(0, self.w) as usize;
+            let y0 = rect.1.clamp(0, self.h) as usize;
+            let x1 = rect.2.clamp(0, self.w) as usize;
+            let y1 = rect.3.clamp(0, self.h) as usize;
+            if x1 <= x0 || y1 <= y0 {
+                return;
+            }
+            let stride = self.w as usize;
+            unsafe {
+                let slice = std::slice::from_raw_parts_mut(self.bits, stride * (self.h as usize));
+                for y in y0..y1 {
+                    let row = y * stride;
+                    for px in &mut slice[row + x0..row + x1] {
+                        *px |= 0xFF00_0000;
+                    }
+                }
+            }
+        }
+
+        fn force_all_opaque(&mut self) {
+            let len = (self.w as usize) * (self.h as usize);
+            unsafe {
+                let slice = std::slice::from_raw_parts_mut(self.bits, len);
+                for px in slice {
+                    *px |= 0xFF00_0000;
+                }
+            }
+        }
+    }
+
+    impl Drop for DibSurface {
+        fn drop(&mut self) {
+            unsafe {
+                if !self.old_obj.0.is_null() {
+                    let _ = SelectObject(self.hdc, self.old_obj);
+                }
+                if !self.hbmp.0.is_null() {
+                    let _ = DeleteObject(HGDIOBJ(self.hbmp.0));
+                }
+                if !self.hdc.0.is_null() {
+                    let _ = DeleteDC(self.hdc);
+                }
+            }
+        }
+    }
+
+    struct CapturedWindow {
+        surface: DibSurface,
+        crop_x: i32,
+        crop_y: i32,
+        crop_w: i32,
+        crop_h: i32,
+    }
+
+    fn capture_window_dib(target: HWND, visible_rect: RECT) -> Option<CapturedWindow> {
+        unsafe {
+            let mut wr = RECT::default();
+            let wr_ok = GetWindowRect(target, &mut wr).is_ok()
+                && wr.right > wr.left
+                && wr.bottom > wr.top;
+            let cap_rect = if wr_ok { wr } else { visible_rect };
+            let cap_w = cap_rect.right - cap_rect.left;
+            let cap_h = cap_rect.bottom - cap_rect.top;
+            let mut surface = DibSurface::new(cap_w, cap_h)?;
+
+            let mut captured = PrintWindow(target, surface.hdc, PW_RENDERFULLCONTENT).as_bool();
+            if !captured {
+                let win_dc = GetWindowDC(target);
+                if !win_dc.0.is_null() {
+                    captured = BitBlt(surface.hdc, 0, 0, cap_w, cap_h, win_dc, 0, 0, SRCCOPY).is_ok();
+                    let _ = ReleaseDC(target, win_dc);
+                }
+            }
+            if !captured {
+                return None;
+            }
+
+            // Chromium / DirectComposition windows sometimes leave alpha = 0 in PrintWindow DIBs.
+            surface.force_all_opaque();
+
+            // Crop to DWMWA_EXTENDED_FRAME_BOUNDS so the snapshot aligns pixel-for-pixel with the real window.
+            let (crop_x, crop_y, crop_w, crop_h) = if wr_ok
+                && visible_rect.left >= wr.left
+                && visible_rect.top >= wr.top
+                && visible_rect.right <= wr.right
+                && visible_rect.bottom <= wr.bottom
+            {
+                (
+                    visible_rect.left - wr.left,
+                    visible_rect.top - wr.top,
+                    visible_rect.right - visible_rect.left,
+                    visible_rect.bottom - visible_rect.top,
+                )
+            } else {
+                (0, 0, cap_w, cap_h)
+            };
+
+            if crop_w <= 0 || crop_h <= 0 {
+                return None;
+            }
+
+            Some(CapturedWindow {
+                surface,
+                crop_x,
+                crop_y,
+                crop_w,
+                crop_h,
+            })
+        }
+    }
+
+    /// Strict panic-safe RAII guard for the real target window's temporary transparency.
+    /// Always restores alpha = 255 (or prior layered attributes) and original `GWL_EXSTYLE`.
+    struct TargetHideGuard {
+        target: HWND,
+        orig_ex_style: i32,
+        had_layered: bool,
+        orig_cr: COLORREF,
+        orig_alpha: u8,
+        orig_flags: LAYERED_WINDOW_ATTRIBUTES_FLAGS,
+    }
+
+    impl TargetHideGuard {
+        fn hide(target: HWND) -> Option<Self> {
+            unsafe {
+                let orig_ex_style = GetWindowLongW(target, GWL_EXSTYLE);
+                let had_layered = (orig_ex_style as u32 & WS_EX_LAYERED.0) != 0;
+
+                let mut orig_cr = COLORREF(0);
+                let mut orig_alpha = 255u8;
+                let mut orig_flags = LWA_ALPHA;
+
+                if had_layered {
+                    // If the window uses UpdateLayeredWindow rather than SetLayeredWindowAttributes,
+                    // GetLayeredWindowAttributes fails — abort safely without touching it.
+                    if GetLayeredWindowAttributes(
+                        target,
+                        Some(&mut orig_cr),
+                        Some(&mut orig_alpha),
+                        Some(&mut orig_flags),
+                    )
+                    .is_err()
+                    {
+                        return None;
+                    }
+                } else {
+                    SetLastError(WIN32_ERROR(0));
+                    let prev = SetWindowLongW(
+                        target,
+                        GWL_EXSTYLE,
+                        orig_ex_style | WS_EX_LAYERED.0 as i32,
+                    );
+                    if prev == 0 && GetLastError().0 != 0 {
+                        return None;
+                    }
+                }
+
+                if SetLayeredWindowAttributes(target, COLORREF(0), 0, LWA_ALPHA).is_err() {
+                    if !had_layered {
+                        let _ = SetWindowLongW(target, GWL_EXSTYLE, orig_ex_style);
+                    }
+                    return None;
+                }
+
+                Some(Self {
+                    target,
+                    orig_ex_style,
+                    had_layered,
+                    orig_cr,
+                    orig_alpha,
+                    orig_flags,
+                })
+            }
+        }
+    }
+
+    impl Drop for TargetHideGuard {
+        fn drop(&mut self) {
+            unsafe {
+                if IsWindow(self.target).as_bool() {
+                    if self.had_layered {
+                        let _ = SetLayeredWindowAttributes(
+                            self.target,
+                            self.orig_cr,
+                            self.orig_alpha,
+                            self.orig_flags,
+                        );
+                    } else {
+                        let _ = SetLayeredWindowAttributes(self.target, COLORREF(0), 255, LWA_ALPHA);
+                        let _ = SetWindowLongW(self.target, GWL_EXSTYLE, self.orig_ex_style);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Strict RAII guard: always hides the overlay and clears CURRENT_ANIM_HWND on exit/panic.
     struct OverlayGuard {
         overlay: HWND,
-        thumb: isize,
         target_raw: isize,
     }
 
     impl Drop for OverlayGuard {
         fn drop(&mut self) {
             unsafe {
-                if self.thumb != 0 {
-                    let _ = DwmUnregisterThumbnail(self.thumb);
-                }
                 let _ = ShowWindow(self.overlay, SW_HIDE);
             }
+            CURRENT_ANIM_HWND.compare_exchange(
+                self.target_raw,
+                0,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ).ok();
             RECENT_HWNDS.lock().insert(self.target_raw, Instant::now());
         }
     }
 
-    fn animate_window_dwm(req: AnimRequest) {
+    fn poll_window_ready(req: &AnimRequest, target: HWND) -> Option<RECT> {
+        let deadline = Instant::now() + POLL_MAX_WAIT;
+        loop {
+            if ANIM_GEN.load(Ordering::Acquire) != req.gen {
+                return None;
+            }
+            unsafe {
+                if !IsWindow(target).as_bool() {
+                    return None;
+                }
+                if IsWindowVisible(target).as_bool()
+                    && !IsIconic(target).as_bool()
+                    && !is_cloaked(target)
+                {
+                    if let Some(rect) = get_visible_window_rect(target) {
+                        let w = rect.right - rect.left;
+                        let h = rect.bottom - rect.top;
+                        if w >= 300 && h >= 200 && rect.left > -20000 {
+                            return Some(rect);
+                        }
+                    }
+                }
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        }
+    }
+
+    fn animate_window_layered(
+        req: AnimRequest,
+        dst_surface_slot: &mut Option<DibSurface>,
+        last_dirty: &mut Option<(i32, i32, i32, i32)>,
+    ) {
         let overlay_raw = OVERLAY_HWND.load(Ordering::Acquire);
         if overlay_raw == 0 {
             return;
         }
-        let overlay = HWND(overlay_raw as *mut _);
-        let target = HWND(req.target_raw as *mut _);
+        let overlay = HWND(overlay_raw as *mut c_void);
+        let target = HWND(req.target_raw as *mut c_void);
 
-        let (mon_rect, target_rect) = unsafe {
-            if !IsWindow(target).as_bool()
-                || !IsWindowVisible(target).as_bool()
-                || IsIconic(target).as_bool()
-            {
-                return;
+        let mut target_rect = match poll_window_ready(&req, target) {
+            Some(r) => r,
+            None => return,
+        };
+
+        // Re-check debounce after polling so back-to-back events for the same window stay coalesced.
+        {
+            let rec = RECENT_HWNDS.lock();
+            if let Some(prev) = rec.get(&req.target_raw) {
+                if prev.elapsed() < DEBOUNCE_DURATION {
+                    return;
+                }
             }
-            let mut tr = match get_visible_window_rect(target) {
-                Some(r) => r,
-                None => return,
-            };
+        }
 
+        if is_borderless_fullscreen(target, target_rect) {
+            return;
+        }
+
+        let mon_rect = unsafe {
             let hmon = MonitorFromWindow(target, MONITOR_DEFAULTTONEAREST);
             let mut mi = MONITORINFO {
                 cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -503,17 +973,17 @@ mod imp {
             }
             let mr = mi.rcMonitor;
 
-            // Clamp maximized windows to monitor bounds so DWM frame overshoot doesn't shift center
+            // Clamp maximized windows to monitor bounds so DWM frame overshoot doesn't shift center.
             if IsZoomed(target).as_bool() {
-                tr.left = tr.left.max(mr.left);
-                tr.top = tr.top.max(mr.top);
-                tr.right = tr.right.min(mr.right);
-                tr.bottom = tr.bottom.min(mr.bottom);
+                target_rect.left = target_rect.left.max(mr.left);
+                target_rect.top = target_rect.top.max(mr.top);
+                target_rect.right = target_rect.right.min(mr.right);
+                target_rect.bottom = target_rect.bottom.min(mr.bottom);
             }
-            if tr.right <= tr.left || tr.bottom <= tr.top {
+            if target_rect.right <= target_rect.left || target_rect.bottom <= target_rect.top {
                 return;
             }
-            (mr, tr)
+            mr
         };
 
         let mon_w = mon_rect.right - mon_rect.left;
@@ -522,28 +992,45 @@ mod imp {
             return;
         }
 
-        // Position overlay over the target window's monitor while still hidden
-        unsafe {
-            let _ = SetWindowPos(
-                overlay,
-                HWND_TOPMOST,
-                mon_rect.left,
-                mon_rect.top,
-                mon_w,
-                mon_h,
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            );
-        }
-
-        let thumb = match unsafe { DwmRegisterThumbnail(overlay, target) } {
-            Ok(t) if t != 0 => t,
-            _ => return,
+        // Capture a crisp 1-frame 32-bit DIB of the real window before hiding it.
+        let captured = match capture_window_dib(target, target_rect) {
+            Some(c) => c,
+            None => return,
         };
 
-        let _guard = OverlayGuard {
+        // Abort before hiding if a newer request arrived during capture.
+        if ANIM_GEN.load(Ordering::Acquire) != req.gen {
+            return;
+        }
+
+        // Ensure reusable monitor-sized destination DIB exists.
+        let need_alloc = match dst_surface_slot.as_ref() {
+            Some(s) => s.w != mon_w || s.h != mon_h,
+            None => true,
+        };
+        if need_alloc {
+            *dst_surface_slot = DibSurface::new(mon_w, mon_h);
+            *last_dirty = None;
+        }
+        let dst = match dst_surface_slot.as_mut() {
+            Some(s) => s,
+            None => return,
+        };
+
+        CURRENT_ANIM_HWND.store(req.target_raw, Ordering::SeqCst);
+        RECENT_HWNDS.lock().insert(req.target_raw, Instant::now());
+
+        // Declare OverlayGuard BEFORE TargetHideGuard so Rust drops TargetHideGuard FIRST
+        // (reveals real window at 100% alpha), then drops OverlayGuard (hides overlay).
+        let overlay_guard = OverlayGuard {
             overlay,
-            thumb,
             target_raw: req.target_raw,
+        };
+
+        // Hide real target safely; abort cleanly without ghosting if SetWindowLongW/LWA fails (e.g. Admin window).
+        let target_guard = match TargetHideGuard::hide(target) {
+            Some(g) => g,
+            None => return,
         };
 
         let base_left = (target_rect.left - mon_rect.left) as f64;
@@ -563,33 +1050,88 @@ mod imp {
         let duration_ms = (base_ms / req.cfg.speed.clamp(0.4, 2.5)).clamp(110.0, 520.0);
         let duration = Duration::from_secs_f64(duration_ms / 1000.0);
 
-        let update_frame = |t: f64| -> bool {
-            let (sx, sy, dx, dy, opacity) = sample_transform(&req.cfg.style, t);
-            let cur_w = (base_w * sx).max(8.0);
-            let cur_h = (base_h * sy).max(8.0);
-            let rc_dest = RECT {
-                left: (cx - cur_w * 0.5 + dx).round() as i32,
-                top: (cy - cur_h * 0.5 + dy).round() as i32,
-                right: (cx + cur_w * 0.5 + dx).round() as i32,
-                bottom: (cy + cur_h * 0.5 + dy).round() as i32,
-            };
-
-            let props = DWM_THUMBNAIL_PROPERTIES {
-                dwFlags: DWM_TNP_RECTDESTINATION
-                    | DWM_TNP_OPACITY
-                    | DWM_TNP_VISIBLE
-                    | DWM_TNP_SOURCECLIENTAREAONLY,
-                rcDestination: rc_dest,
-                rcSource: RECT::default(),
-                opacity,
-                fVisible: BOOL(1),
-                fSourceClientAreaOnly: BOOL(0),
-            };
-            unsafe { DwmUpdateThumbnailProperties(thumb, &props).is_ok() }
+        let pt_dst = POINT {
+            x: mon_rect.left,
+            y: mon_rect.top,
+        };
+        let pt_src = POINT { x: 0, y: 0 };
+        let win_size = SIZE {
+            cx: mon_w,
+            cy: mon_h,
         };
 
-        // Prime frame 0 before revealing the overlay to guarantee zero flash
-        if !update_frame(0.0) {
+        let mut render_frame = |t: f64| -> bool {
+            let (sx, sy, dx, dy, opacity) = sample_transform(&req.cfg.style, t);
+            let cur_w = (base_w * sx).max(8.0).round() as i32;
+            let cur_h = (base_h * sy).max(8.0).round() as i32;
+            let dst_x = (cx - cur_w as f64 * 0.5 + dx).round() as i32;
+            let dst_y = (cy - cur_h as f64 * 0.5 + dy).round() as i32;
+
+            if let Some(prev) = last_dirty.take() {
+                dst.clear_rect(prev);
+            }
+
+            let clamped = (
+                dst_x.max(0),
+                dst_y.max(0),
+                (dst_x + cur_w).min(mon_w),
+                (dst_y + cur_h).min(mon_h),
+            );
+
+            unsafe {
+                let _ = SetStretchBltMode(dst.hdc, HALFTONE);
+                let _ = SetBrushOrgEx(dst.hdc, 0, 0, None);
+                let ok = StretchBlt(
+                    dst.hdc,
+                    dst_x,
+                    dst_y,
+                    cur_w,
+                    cur_h,
+                    captured.surface.hdc,
+                    captured.crop_x,
+                    captured.crop_y,
+                    captured.crop_w,
+                    captured.crop_h,
+                    SRCCOPY,
+                )
+                .as_bool();
+                if !ok {
+                    return false;
+                }
+            }
+
+            // GDI StretchBlt(HALFTONE) may clear alpha bytes — re-stamp opaque alpha inside drawn rect
+            // so SourceConstantAlpha drives exact hardware premultiplied fading in UpdateLayeredWindow.
+            dst.force_alpha_opaque_rect(clamped);
+            *last_dirty = Some(clamped);
+
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: opacity,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+
+            unsafe {
+                UpdateLayeredWindow(
+                    overlay,
+                    HDC::default(),
+                    Some(&pt_dst),
+                    Some(&win_size),
+                    dst.hdc,
+                    Some(&pt_src),
+                    COLORREF(0),
+                    Some(&blend),
+                    ULW_ALPHA,
+                )
+                .is_ok()
+            }
+        };
+
+        // Prime frame 0 before showing overlay to guarantee zero flash.
+        if !render_frame(0.0) {
+            drop(target_guard);
+            drop(overlay_guard);
             return;
         }
         unsafe {
@@ -597,10 +1139,11 @@ mod imp {
         }
 
         let start = Instant::now();
+        let mut completed = false;
         loop {
-            std::thread::sleep(Duration::from_millis(8)); // 60–120 FPS DWM GPU cadence
+            std::thread::sleep(Duration::from_millis(8)); // 60–120 FPS tight cadence
 
-            // Abort cleanly in <8ms if user switched to another window or disabled animations
+            // Abort cleanly in <8ms if user switched to another window or disabled animations.
             if ANIM_GEN.load(Ordering::Acquire) != req.gen {
                 break;
             }
@@ -614,13 +1157,22 @@ mod imp {
             }
 
             let t = (start.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
-            if !update_frame(t) {
+            if !render_frame(t) {
                 break;
             }
             if t >= 1.0 {
+                completed = true;
                 break;
             }
         }
+
+        if completed {
+            let _ = render_frame(1.0);
+        }
+
+        // Exact handoff order: reveal real target at 100% alpha FIRST, then hide overlay.
+        drop(target_guard);
+        drop(overlay_guard);
     }
 
     /// Returns `(scale_x, scale_y, dx, dy, opacity_0_255)` for all 16 DeskPulse animation styles.
@@ -766,6 +1318,3 @@ mod imp {
         }
     }
 }
-
-#[cfg(windows)]
-use imp::run_hook_loop;

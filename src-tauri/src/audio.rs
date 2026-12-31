@@ -1,3 +1,5 @@
+use once_cell::sync::Lazy;
+use parking_lot::RwLock;
 use rustfft::{num_complex::Complex, FftPlanner};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -111,10 +113,94 @@ unsafe fn pwstr_to_string_and_free(ptr: PWSTR) -> String {
     s
 }
 
+#[derive(Debug, Clone)]
+struct AudioRoutingConfig {
+    mode: String,
+    vm_bus: i32,
+    master_device_id: String,
+}
+
+impl Default for AudioRoutingConfig {
+    fn default() -> Self {
+        Self {
+            mode: "auto".to_string(),
+            vm_bus: 0,
+            master_device_id: String::new(),
+        }
+    }
+}
+
+static AUDIO_ROUTING: Lazy<RwLock<AudioRoutingConfig>> =
+    Lazy::new(|| RwLock::new(AudioRoutingConfig::default()));
+
+/// Configures universal audio routing (`"auto"`, `"windows"`, or `"voicemeeter"`),
+/// target Voicemeeter bus (`-1` = A1..A3, `0..=7` = specific bus), and optional Windows endpoint ID.
+pub fn configure_audio_routing(mode: &str, vm_bus: i32, master_device_id: &str) {
+    let norm_mode = match mode.trim().to_ascii_lowercase().as_str() {
+        "windows" => "windows",
+        "voicemeeter" => "voicemeeter",
+        _ => "auto",
+    };
+    let mut cfg = AUDIO_ROUTING.write();
+    cfg.mode = norm_mode.to_string();
+    cfg.vm_bus = vm_bus.clamp(-1, 7);
+    cfg.master_device_id = master_device_id.trim().to_string();
+}
+
+fn is_voicemeeter_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.contains("voicemeeter") || lower.contains("vb-audio")
+}
+
+/// Returns `true` when the default Windows render endpoint belongs to Voicemeeter / VB-Audio.
+pub fn is_default_device_voicemeeter() -> bool {
+    #[cfg(windows)]
+    {
+        let _com = ComGuard::new_mta();
+        unsafe {
+            let Ok(enumerator): windows::core::Result<IMMDeviceEnumerator> =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+            else {
+                return false;
+            };
+            let Ok(device) = enumerator
+                .GetDefaultAudioEndpoint(eRender, eMultimedia)
+                .or_else(|_| enumerator.GetDefaultAudioEndpoint(eRender, eConsole))
+            else {
+                return false;
+            };
+            let name = get_device_friendly_name(&device);
+            is_voicemeeter_name(&name)
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Returns `true` when master audio calls should route through Voicemeeter Remote API.
+pub fn should_use_voicemeeter() -> bool {
+    let mode = AUDIO_ROUTING.read().mode.clone();
+    match mode.as_str() {
+        "voicemeeter" => crate::voicemeeter::is_running(),
+        "windows" => false,
+        _ => crate::voicemeeter::is_running() && is_default_device_voicemeeter(),
+    }
+}
+
 #[cfg(windows)]
-unsafe fn open_default_endpoint_volume() -> Option<IAudioEndpointVolume> {
+unsafe fn open_configured_endpoint_volume(device_id: &str) -> Option<IAudioEndpointVolume> {
     let enumerator: IMMDeviceEnumerator =
         CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+    if !device_id.is_empty() {
+        let h_id = windows::core::HSTRING::from(device_id);
+        if let Ok(device) = enumerator.GetDevice(&h_id) {
+            if let Ok(vol) = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                return Some(vol);
+            }
+        }
+    }
     let device = enumerator
         .GetDefaultAudioEndpoint(eRender, eMultimedia)
         .or_else(|_| enumerator.GetDefaultAudioEndpoint(eRender, eConsole))
@@ -122,13 +208,24 @@ unsafe fn open_default_endpoint_volume() -> Option<IAudioEndpointVolume> {
     device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
 }
 
-/// Reads the Windows master output volume (0..=100) and mute flag via native CoreAudio COM (<1ms).
+/// Reads master output volume (0..=100) and mute flag via Voicemeeter or native CoreAudio COM (<1ms).
 pub fn get_audio_state() -> AudioState {
+    let cfg = AUDIO_ROUTING.read().clone();
+    let use_vm = match cfg.mode.as_str() {
+        "voicemeeter" => crate::voicemeeter::is_running(),
+        "windows" => false,
+        _ => crate::voicemeeter::is_running() && is_default_device_voicemeeter(),
+    };
+    if use_vm {
+        if let Some(state) = crate::voicemeeter::get_bus_audio_state(cfg.vm_bus) {
+            return state;
+        }
+    }
     #[cfg(windows)]
     {
         let _com = ComGuard::new_mta();
         unsafe {
-            let Some(vol) = open_default_endpoint_volume() else {
+            let Some(vol) = open_configured_endpoint_volume(&cfg.master_device_id) else {
                 return AudioState::default();
             };
             let scalar = vol.GetMasterVolumeLevelScalar().unwrap_or(0.5);
@@ -143,14 +240,25 @@ pub fn get_audio_state() -> AudioState {
     }
 }
 
-/// Sets Windows master output volume (0..=100). Automatically unmutes if `percent > 0`.
+/// Sets master output volume (0..=100). Automatically unmutes if `percent > 0`.
 pub fn set_master_volume(percent: u32) -> u32 {
     let clamped = percent.min(100);
+    let cfg = AUDIO_ROUTING.read().clone();
+    let use_vm = match cfg.mode.as_str() {
+        "voicemeeter" => crate::voicemeeter::is_running(),
+        "windows" => false,
+        _ => crate::voicemeeter::is_running() && is_default_device_voicemeeter(),
+    };
+    if use_vm {
+        if let Some(actual) = crate::voicemeeter::set_bus_volume(cfg.vm_bus, clamped) {
+            return actual;
+        }
+    }
     #[cfg(windows)]
     {
         let _com = ComGuard::new_mta();
         unsafe {
-            let Some(vol) = open_default_endpoint_volume() else {
+            let Some(vol) = open_configured_endpoint_volume(&cfg.master_device_id) else {
                 return clamped;
             };
             let scalar = (clamped as f32) / 100.0;
@@ -169,11 +277,22 @@ pub fn set_master_volume(percent: u32) -> u32 {
 
 /// Toggles master mute and returns the updated `AudioState`.
 pub fn toggle_master_mute() -> AudioState {
+    let cfg = AUDIO_ROUTING.read().clone();
+    let use_vm = match cfg.mode.as_str() {
+        "voicemeeter" => crate::voicemeeter::is_running(),
+        "windows" => false,
+        _ => crate::voicemeeter::is_running() && is_default_device_voicemeeter(),
+    };
+    if use_vm {
+        if let Some(state) = crate::voicemeeter::toggle_bus_mute(cfg.vm_bus) {
+            return state;
+        }
+    }
     #[cfg(windows)]
     {
         let _com = ComGuard::new_mta();
         unsafe {
-            let Some(vol) = open_default_endpoint_volume() else {
+            let Some(vol) = open_configured_endpoint_volume(&cfg.master_device_id) else {
                 return AudioState::default();
             };
             let current = vol.GetMute().map(|b| b.as_bool()).unwrap_or(false);
@@ -416,8 +535,12 @@ unsafe fn collect_sessions_from_device(
     }
 }
 
-/// Enumerates active audio output devices and per-application audio sessions.
+/// Enumerates active audio output devices, per-application audio sessions, and Voicemeeter state.
 pub fn get_audio_mixer_state() -> Value {
+    let cfg = AUDIO_ROUTING.read().clone();
+    let vm_status = crate::voicemeeter::get_status();
+    let vm_running = vm_status["running"].as_bool().unwrap_or(false);
+
     #[cfg(windows)]
     {
         let _com = ComGuard::new_mta();
@@ -425,13 +548,38 @@ pub fn get_audio_mixer_state() -> Value {
             let Ok(dev_enum): windows::core::Result<IMMDeviceEnumerator> =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
             else {
-                return json!({ "devices": [], "sessions": [] });
+                let active_backend = if cfg.mode == "voicemeeter" && vm_running {
+                    "voicemeeter"
+                } else {
+                    "windows"
+                };
+                return json!({
+                    "devices": [],
+                    "sessions": [],
+                    "voicemeeter": vm_status,
+                    "audioControlMode": cfg.mode,
+                    "audioVoicemeeterBus": cfg.vm_bus,
+                    "audioMasterDeviceId": cfg.master_device_id,
+                    "activeBackend": active_backend,
+                });
             };
 
             let default_dev = dev_enum
                 .GetDefaultAudioEndpoint(eRender, eMultimedia)
                 .or_else(|_| dev_enum.GetDefaultAudioEndpoint(eRender, eConsole))
                 .ok();
+
+            let default_is_vm = default_dev
+                .as_ref()
+                .map(|d| is_voicemeeter_name(&get_device_friendly_name(d)))
+                .unwrap_or(false);
+
+            let active_backend = match cfg.mode.as_str() {
+                "voicemeeter" if vm_running => "voicemeeter",
+                "windows" => "windows",
+                _ if vm_running && default_is_vm => "voicemeeter",
+                _ => "windows",
+            };
 
             let default_id = default_dev
                 .as_ref()
@@ -507,12 +655,26 @@ pub fn get_audio_mixer_state() -> Value {
             return json!({
                 "devices": devices_json,
                 "sessions": sessions_json,
+                "voicemeeter": vm_status,
+                "audioControlMode": cfg.mode,
+                "audioVoicemeeterBus": cfg.vm_bus,
+                "audioMasterDeviceId": cfg.master_device_id,
+                "activeBackend": active_backend,
             });
         }
     }
     #[cfg(not(windows))]
     {
-        json!({ "devices": [], "sessions": [] })
+        let _ = vm_running;
+        json!({
+            "devices": [],
+            "sessions": [],
+            "voicemeeter": vm_status,
+            "audioControlMode": cfg.mode,
+            "audioVoicemeeterBus": cfg.vm_bus,
+            "audioMasterDeviceId": cfg.master_device_id,
+            "activeBackend": "windows",
+        })
     }
 }
 

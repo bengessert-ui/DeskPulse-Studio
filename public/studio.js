@@ -1,6 +1,93 @@
 let appState = null;
 
-const ACCENT_PRESETS = ['#38bdf8', '#a855f7', '#10b981', '#f97316', '#f43f5e', '#eab308', '#2563eb'];
+const ACCENT_PRESETS = [
+  '#38bdf8', '#0ea5e9', '#06b6d4', '#2563eb', '#6366f1',
+  '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e',
+  '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
+  '#22c55e', '#10b981', '#14b8a6', '#e2e8f0', '#94a3b8'
+];
+
+const THEME_CAT_LABELS = {
+  glass: 'Dunkel & Glas',
+  neon: 'Neon & Gaming',
+  light: 'Hell & Clean',
+  cozy: 'Warm & Gemütlich'
+};
+
+const DESIGN_DEFAULTS = {
+  surfaceStyle: 'glass',
+  accentBorderStrength: 32,
+  borderWidth: 1,
+  glowIntensity: 45,
+  fontFamily: 'system',
+  fontScale: 1,
+  opacity: 0.72,
+  borderRadius: 16,
+  blurIntensity: 18
+};
+
+const FONT_FAMILY_MAP = {
+  system: '"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif',
+  modern: '"Inter", "Segoe UI Variable", "Helvetica Neue", Arial, sans-serif',
+  mono: '"Cascadia Mono", "JetBrains Mono", Consolas, monospace',
+  rounded: '"Nunito", "Quicksand", "Segoe UI", system-ui, sans-serif'
+};
+
+let activeThemeCategory = 'all';
+
+function hexToRgbString(hex) {
+  const clean = String(hex || '').trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '56, 189, 248';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `${r}, ${g}, ${b}`;
+}
+
+function getThemeCategory(theme) {
+  if (theme && theme.category && THEME_CAT_LABELS[theme.category]) return theme.category;
+  if (theme && theme.mode === 'light') return 'light';
+  return 'glass';
+}
+
+function applyLocalDesignTokens(state) {
+  if (!state) return;
+  if (typeof window.deskpulse.applyDesignTokens === 'function') {
+    try { window.deskpulse.applyDesignTokens(state); } catch {}
+  }
+  const s = state.settings || {};
+  const themes = state.themes || {};
+  const theme = themes[s.themeId] || Object.values(themes)[0] || {};
+  const root = document.documentElement;
+  const accent = s.accentColor || theme.accentColor || '#38bdf8';
+  const accentRgb = hexToRgbString(accent);
+  const surfaceRgb = theme.surfaceBg || '15, 23, 42';
+  const headerRgb = theme.headerBg || '30, 41, 59';
+  const mode = theme.mode === 'light' ? 'light' : 'dark';
+  const surfaceStyle = s.surfaceStyle || DESIGN_DEFAULTS.surfaceStyle;
+  const accentBorder = Number.isFinite(Number(s.accentBorderStrength)) ? Number(s.accentBorderStrength) : DESIGN_DEFAULTS.accentBorderStrength;
+  const borderWidth = Math.max(1, Math.min(3, Number(s.borderWidth) || DESIGN_DEFAULTS.borderWidth));
+  const glowIntensity = Number.isFinite(Number(s.glowIntensity)) ? Number(s.glowIntensity) : DESIGN_DEFAULTS.glowIntensity;
+  const fontKey = s.fontFamily || DESIGN_DEFAULTS.fontFamily;
+  const fontScale = Math.max(0.85, Math.min(1.2, Number(s.fontScale) || DESIGN_DEFAULTS.fontScale));
+
+  root.setAttribute('data-theme-mode', mode);
+  root.setAttribute('data-surface-style', surfaceStyle);
+  root.style.setProperty('--dp-accent', accent);
+  root.style.setProperty('--dp-accent-rgb', accentRgb);
+  root.style.setProperty('--dp-surface-rgb', surfaceRgb);
+  root.style.setProperty('--dp-header-rgb', headerRgb);
+  if (theme.textColor) root.style.setProperty('--dp-text', theme.textColor);
+  if (theme.mutedColor) root.style.setProperty('--dp-muted', theme.mutedColor);
+  root.style.setProperty('--dp-opacity', String(s.opacity ?? DESIGN_DEFAULTS.opacity));
+  root.style.setProperty('--dp-radius', `${s.borderRadius ?? DESIGN_DEFAULTS.borderRadius}px`);
+  root.style.setProperty('--dp-blur', `${s.blurIntensity ?? DESIGN_DEFAULTS.blurIntensity}px`);
+  root.style.setProperty('--dp-border-width', `${borderWidth}px`);
+  root.style.setProperty('--dp-accent-border-strength', String(accentBorder));
+  root.style.setProperty('--dp-glow-intensity', String(glowIntensity));
+  root.style.setProperty('--dp-font-family', FONT_FAMILY_MAP[fontKey] || FONT_FAMILY_MAP.system);
+  root.style.setProperty('--dp-font-scale', String(fontScale));
+}
 
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -33,6 +120,9 @@ function switchTab(tabId) {
     loadAiTtsVoices();
     refreshUndoSortButtons();
     loadAiMemoryAndHistory();
+  }
+  if (resolved === 'system') {
+    loadAudioMixerState();
   }
   if (resolved === 'info') {
     initUpdaterInfo();
@@ -407,7 +497,155 @@ function queueSettingsUpdate(patch) {
   }, 60);
 }
 
-accentPicker.oninput = () => queueSettingsUpdate({ accentColor: accentPicker.value });
+accentPicker.oninput = () => {
+  const hex = accentPicker.value;
+  document.documentElement.style.setProperty('--dp-accent', hex);
+  document.documentElement.style.setProperty('--dp-accent-rgb', hexToRgbString(hex));
+  queueSettingsUpdate({ accentColor: hex });
+};
+
+// Theme Category Filter Pills
+document.querySelectorAll('#themeCatBar .wp-cat-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeThemeCategory = btn.dataset.tcat || 'all';
+    document.querySelectorAll('#themeCatBar .wp-cat-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tcat === activeThemeCategory);
+    });
+    if (appState) renderThemes(appState);
+  });
+});
+
+// Design-Hub Surface & Typography controls
+const selSurfaceStyle = document.getElementById('selSurfaceStyle');
+const slAccentBorder = document.getElementById('slAccentBorder');
+const valAccentBorder = document.getElementById('valAccentBorder');
+const slBorderWidth = document.getElementById('slBorderWidth');
+const valBorderWidth = document.getElementById('valBorderWidth');
+const slGlowIntensity = document.getElementById('slGlowIntensity');
+const valGlowIntensity = document.getElementById('valGlowIntensity');
+const selFontFamily = document.getElementById('selFontFamily');
+const slFontScale = document.getElementById('slFontScale');
+const valFontScale = document.getElementById('valFontScale');
+const btnResetDesign = document.getElementById('btnResetDesign');
+
+// Global Windows 11 Window Styler controls
+const chkWinStyleEnabled = document.getElementById('chkWinStyleEnabled');
+const selWinCaptionMode = document.getElementById('selWinCaptionMode');
+const inpWinCaptionColor = document.getElementById('inpWinCaptionColor');
+const selWinBorderMode = document.getElementById('selWinBorderMode');
+const inpWinBorderColor = document.getElementById('inpWinBorderColor');
+const selWinCorners = document.getElementById('selWinCorners');
+const selWinBackdrop = document.getElementById('selWinBackdrop');
+const btnResetWinStyle = document.getElementById('btnResetWinStyle');
+
+function syncWinStyleColorVisibility() {
+  if (inpWinCaptionColor && selWinCaptionMode) {
+    inpWinCaptionColor.style.display = selWinCaptionMode.value === 'custom' ? 'inline-block' : 'none';
+  }
+  if (inpWinBorderColor && selWinBorderMode) {
+    inpWinBorderColor.style.display = selWinBorderMode.value === 'custom' ? 'inline-block' : 'none';
+  }
+}
+
+selSurfaceStyle?.addEventListener('change', () => {
+  const styleVal = selSurfaceStyle.value;
+  document.documentElement.setAttribute('data-surface-style', styleVal);
+  window.deskpulse.updateSettings({ surfaceStyle: styleVal });
+  showToast(`Oberflächen-Stil: ${selSurfaceStyle.options[selSurfaceStyle.selectedIndex]?.text || styleVal}`);
+});
+slAccentBorder?.addEventListener('input', () => {
+  const v = Number(slAccentBorder.value);
+  if (valAccentBorder) valAccentBorder.textContent = `${v}%`;
+  document.documentElement.style.setProperty('--dp-accent-border-strength', String(v));
+  queueSettingsUpdate({ accentBorderStrength: v });
+});
+slBorderWidth?.addEventListener('input', () => {
+  const v = Number(slBorderWidth.value);
+  if (valBorderWidth) valBorderWidth.textContent = `${v}px`;
+  document.documentElement.style.setProperty('--dp-border-width', `${v}px`);
+  queueSettingsUpdate({ borderWidth: v });
+});
+slGlowIntensity?.addEventListener('input', () => {
+  const v = Number(slGlowIntensity.value);
+  if (valGlowIntensity) valGlowIntensity.textContent = `${v}%`;
+  document.documentElement.style.setProperty('--dp-glow-intensity', String(v));
+  queueSettingsUpdate({ glowIntensity: v });
+});
+selFontFamily?.addEventListener('change', () => {
+  const key = selFontFamily.value;
+  document.documentElement.style.setProperty('--dp-font-family', FONT_FAMILY_MAP[key] || FONT_FAMILY_MAP.system);
+  window.deskpulse.updateSettings({ fontFamily: key });
+  showToast(`Schriftart: ${selFontFamily.options[selFontFamily.selectedIndex]?.text || key}`);
+});
+slFontScale?.addEventListener('input', () => {
+  const pct = Number(slFontScale.value);
+  const scale = Math.round(pct) / 100;
+  if (valFontScale) valFontScale.textContent = `${pct}%`;
+  document.documentElement.style.setProperty('--dp-font-scale', String(scale));
+  queueSettingsUpdate({ fontScale: scale });
+});
+btnResetDesign?.addEventListener('click', async () => {
+  if (settingsDebounceTimer) {
+    clearTimeout(settingsDebounceTimer);
+    settingsDebounceTimer = null;
+    pendingSettingsPatch = {};
+  }
+  await window.deskpulse.updateSettings({ ...DESIGN_DEFAULTS });
+  if (appState) {
+    appState.settings = { ...appState.settings, ...DESIGN_DEFAULTS };
+    applyLocalDesignTokens(appState);
+  }
+  showToast('↺ Design-Einstellungen auf Standard zurückgesetzt');
+});
+
+chkWinStyleEnabled?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ winStyleEnabled: e.target.checked });
+  showToast(e.target.checked ? '🪟 Globales Windows-11-Fenster-Design aktiviert' : 'Windows-11-Fenster-Design deaktiviert');
+});
+selWinCaptionMode?.addEventListener('change', (e) => {
+  syncWinStyleColorVisibility();
+  window.deskpulse.updateSettings({ winStyleCaptionMode: e.target.value });
+});
+inpWinCaptionColor?.addEventListener('input', (e) => {
+  if (selWinCaptionMode) selWinCaptionMode.value = 'custom';
+  syncWinStyleColorVisibility();
+  queueSettingsUpdate({ winStyleCaptionMode: 'custom', winStyleCaptionColor: e.target.value });
+});
+selWinBorderMode?.addEventListener('change', (e) => {
+  syncWinStyleColorVisibility();
+  window.deskpulse.updateSettings({ winStyleBorderMode: e.target.value });
+});
+inpWinBorderColor?.addEventListener('input', (e) => {
+  if (selWinBorderMode) selWinBorderMode.value = 'custom';
+  syncWinStyleColorVisibility();
+  queueSettingsUpdate({ winStyleBorderMode: 'custom', winStyleBorderColor: e.target.value });
+});
+selWinCorners?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ winStyleCorners: e.target.value });
+});
+selWinBackdrop?.addEventListener('change', (e) => {
+  window.deskpulse.updateSettings({ winStyleBackdrop: e.target.value });
+});
+btnResetWinStyle?.addEventListener('click', async () => {
+  btnResetWinStyle.disabled = true;
+  try {
+    if (typeof window.deskpulse.winStyleReset === 'function') {
+      await window.deskpulse.winStyleReset();
+    }
+    await window.deskpulse.updateSettings({
+      winStyleEnabled: false,
+      winStyleCaptionMode: 'default',
+      winStyleBorderMode: 'default',
+      winStyleCorners: 'default',
+      winStyleBackdrop: 'default'
+    });
+    showToast('↺ Alle Windows-Fenster auf Standard zurückgesetzt');
+  } catch {
+    showToast('Zurücksetzen fehlgeschlagen');
+  } finally {
+    btnResetWinStyle.disabled = false;
+  }
+});
 slOpacity.oninput = () => {
   valOpacity.textContent = `${slOpacity.value}%`;
   queueSettingsUpdate({ opacity: Number(slOpacity.value) / 100 });
@@ -571,18 +809,37 @@ function renderQuickSetups(state) {
 }
 
 function renderThemes(state) {
+  const allThemes = Object.values(state.themes || {});
+  const counts = { all: allThemes.length, glass: 0, neon: 0, light: 0, cozy: 0 };
+  for (const t of allThemes) {
+    const cat = getThemeCategory(t);
+    if (counts[cat] !== undefined) counts[cat] += 1;
+  }
+  document.querySelectorAll('#themeCatBar .wp-cat-pill').forEach((pill) => {
+    const cat = pill.dataset.tcat || 'all';
+    const baseLabel = cat === 'all' ? 'Alle' : (THEME_CAT_LABELS[cat] || cat);
+    pill.textContent = `${baseLabel} (${counts[cat] ?? 0})`;
+    pill.classList.toggle('active', cat === activeThemeCategory);
+  });
+
+  const filteredThemes = activeThemeCategory === 'all'
+    ? allThemes
+    : allThemes.filter((t) => getThemeCategory(t) === activeThemeCategory);
+
   const grid = document.getElementById('themesGrid');
   grid.innerHTML = '';
-  for (const theme of Object.values(state.themes || {})) {
+  for (const theme of filteredThemes) {
+    const cat = getThemeCategory(theme);
     const btn = document.createElement('button');
     btn.className = 'theme-card' + (state.settings.themeId === theme.id ? ' active' : '');
     btn.innerHTML = `
       <div class="theme-swatch-bar" style="background: rgb(${theme.surfaceBg}); border: 1px solid ${theme.borderColor};">
         <span class="theme-swatch-dot" style="background: ${theme.accentColor}; box-shadow: 0 0 8px ${theme.accentColor};"></span>
         <span style="font-size:11px; color:${theme.textColor}; font-weight:600;">${theme.name}</span>
+        <span class="theme-cat-badge">${THEME_CAT_LABELS[cat] || 'Glas'}</span>
       </div>
       <strong>${theme.name}</strong>
-      <span>${theme.description}</span>
+      <span>${theme.description || ''}</span>
     `;
     btn.onclick = async () => {
       if (settingsDebounceTimer) {
@@ -596,15 +853,22 @@ function renderThemes(state) {
     grid.appendChild(btn);
   }
 
-  // Swatches
+  // Swatches (20 curated + live custom picker)
   const swatchesWrap = document.getElementById('accentSwatches');
+  if (!swatchesWrap) return;
   swatchesWrap.querySelectorAll('.color-swatch').forEach((n) => n.remove());
+  const curAccent = (state.settings.accentColor || '').toLowerCase();
   for (const hex of ACCENT_PRESETS) {
     const sw = document.createElement('button');
-    sw.className = 'color-swatch' + ((state.settings.accentColor || '').toLowerCase() === hex ? ' active' : '');
+    sw.type = 'button';
+    sw.className = 'color-swatch' + (curAccent === hex.toLowerCase() ? ' active' : '');
     sw.style.background = hex;
     sw.title = hex;
-    sw.onclick = () => window.deskpulse.updateSettings({ accentColor: hex });
+    sw.onclick = () => {
+      document.documentElement.style.setProperty('--dp-accent', hex);
+      document.documentElement.style.setProperty('--dp-accent-rgb', hexToRgbString(hex));
+      window.deskpulse.updateSettings({ accentColor: hex });
+    };
     swatchesWrap.insertBefore(sw, accentPicker);
   }
 }
@@ -930,8 +1194,9 @@ function renderDockList(state) {
 
 function renderState(state) {
   appState = state;
-  const s = state.settings;
-  const theme = state.themes[s.themeId] || Object.values(state.themes)[0];
+  const s = state.settings || {};
+  const theme = (state.themes && state.themes[s.themeId]) || Object.values(state.themes || {})[0] || { name: 'Frosted Glass', accentColor: '#38bdf8' };
+  applyLocalDesignTokens(state);
 
   // Master Mode banner
   const masterActive = s.deskPulseActive !== false;
@@ -976,6 +1241,27 @@ function renderState(state) {
   // Sliders & pickers (skip overwriting an actively dragged slider)
   const ae = document.activeElement;
   if (ae !== accentPicker) accentPicker.value = s.accentColor || theme.accentColor;
+  if (selSurfaceStyle && ae !== selSurfaceStyle) selSurfaceStyle.value = s.surfaceStyle || DESIGN_DEFAULTS.surfaceStyle;
+  const abVal = Number.isFinite(Number(s.accentBorderStrength)) ? Number(s.accentBorderStrength) : DESIGN_DEFAULTS.accentBorderStrength;
+  if (slAccentBorder && ae !== slAccentBorder) { slAccentBorder.value = abVal; if (valAccentBorder) valAccentBorder.textContent = `${abVal}%`; }
+  const bwVal = Math.max(1, Math.min(3, Number(s.borderWidth) || DESIGN_DEFAULTS.borderWidth));
+  if (slBorderWidth && ae !== slBorderWidth) { slBorderWidth.value = bwVal; if (valBorderWidth) valBorderWidth.textContent = `${bwVal}px`; }
+  const glowVal = Number.isFinite(Number(s.glowIntensity)) ? Number(s.glowIntensity) : DESIGN_DEFAULTS.glowIntensity;
+  if (slGlowIntensity && ae !== slGlowIntensity) { slGlowIntensity.value = glowVal; if (valGlowIntensity) valGlowIntensity.textContent = `${glowVal}%`; }
+  if (selFontFamily && ae !== selFontFamily) selFontFamily.value = s.fontFamily || DESIGN_DEFAULTS.fontFamily;
+  const fsPct = Math.round(Math.max(0.85, Math.min(1.2, Number(s.fontScale) || DESIGN_DEFAULTS.fontScale)) * 100);
+  if (slFontScale && ae !== slFontScale) { slFontScale.value = fsPct; if (valFontScale) valFontScale.textContent = `${fsPct}%`; }
+
+  // Global Windows 11 Window Styler controls
+  if (chkWinStyleEnabled) chkWinStyleEnabled.checked = !!s.winStyleEnabled;
+  if (selWinCaptionMode && ae !== selWinCaptionMode) selWinCaptionMode.value = s.winStyleCaptionMode || 'default';
+  if (inpWinCaptionColor && ae !== inpWinCaptionColor) inpWinCaptionColor.value = s.winStyleCaptionColor || '#0f172a';
+  if (selWinBorderMode && ae !== selWinBorderMode) selWinBorderMode.value = s.winStyleBorderMode || 'default';
+  if (inpWinBorderColor && ae !== inpWinBorderColor) inpWinBorderColor.value = s.winStyleBorderColor || (s.accentColor || '#38bdf8');
+  if (selWinCorners && ae !== selWinCorners) selWinCorners.value = s.winStyleCorners || 'default';
+  if (selWinBackdrop && ae !== selWinBackdrop) selWinBackdrop.value = s.winStyleBackdrop || 'default';
+  syncWinStyleColorVisibility();
+
   const opPct = Math.round((s.opacity ?? 0.72) * 100);
   if (ae !== slOpacity) { slOpacity.value = opPct; valOpacity.textContent = `${opPct}%`; }
   if (ae !== slRadius) { slRadius.value = s.borderRadius; valRadius.textContent = `${s.borderRadius}px`; }
@@ -2418,8 +2704,8 @@ document.getElementById('btnAiTestKey')?.addEventListener('click', async () => {
   const provider = document.getElementById('selAiProvider')?.value || 'local';
   if (stEl) {
     stEl.style.display = 'block';
-    stEl.style.background = 'rgba(56,189,248,0.12)';
-    stEl.style.color = '#7dd3fc';
+    stEl.style.background = 'color-mix(in srgb, var(--dp-accent, #38bdf8) 14%, transparent)';
+    stEl.style.color = 'var(--dp-accent, #38bdf8)';
     stEl.textContent = '⏳ Teste API-Verbindung…';
   }
   const res = await window.deskpulse.aiTestConnection({ aiApiKey: key, aiProvider: key && provider === 'local' ? 'gemini' : provider });
@@ -2480,6 +2766,283 @@ document.getElementById('inpAiQuickPrompt')?.addEventListener('keydown', (e) => 
 });
 document.getElementById('chkPerAppMixer')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ perAppMixerEnabled: e.target.checked }));
 document.getElementById('chkAudioDeviceSwitch')?.addEventListener('change', (e) => window.deskpulse.updateSettings({ audioDeviceSwitcherEnabled: e.target.checked }));
+
+// --- Universal Audio Routing & Live Voicemeeter Mixer ---
+let lastAudioMixerState = null;
+const vmSliderTimers = new Map();
+
+function formatDbOrPct(item) {
+  if (item && typeof item.gainDb === 'number' && Number.isFinite(item.gainDb)) {
+    const sign = item.gainDb > 0.05 ? '+' : '';
+    return `${sign}${item.gainDb.toFixed(1)} dB`;
+  }
+  const pct = Math.round(Number(item?.volumePct ?? 0));
+  return `${pct}%`;
+}
+
+async function applyAudioRoutingChange(patch) {
+  const curMode = patch.mode ?? document.getElementById('selAudioControlMode')?.value ?? 'auto';
+  const curBus = patch.vmBus ?? Number(document.getElementById('selAudioVmBus')?.value ?? -1);
+  const curDev = patch.masterDeviceId ?? document.getElementById('selAudioMasterDevice')?.value ?? '';
+  try {
+    if (typeof window.deskpulse.audioSetRouting === 'function') {
+      await window.deskpulse.audioSetRouting({
+        mode: curMode,
+        vmBus: Number.isFinite(Number(curBus)) ? Number(curBus) : -1,
+        masterDeviceId: String(curDev || '')
+      });
+    } else {
+      await window.deskpulse.updateSettings({
+        audioControlMode: curMode,
+        audioVoicemeeterBus: Number.isFinite(Number(curBus)) ? Number(curBus) : -1,
+        audioMasterDeviceId: String(curDev || '')
+      });
+    }
+    await loadAudioMixerState();
+  } catch {
+    showToast('Audio-Routing konnte nicht aktualisiert werden');
+  }
+}
+
+async function sendVoicemeeterParam(kind, index, param, value) {
+  if (typeof window.deskpulse.audioVoicemeeterSet !== 'function') return;
+  try {
+    await window.deskpulse.audioVoicemeeterSet({ kind, index, param, value });
+  } catch {
+    showToast('Voicemeeter-Befehl fehlgeschlagen');
+  }
+}
+
+function buildVmChannelCard(kind, ch) {
+  const card = document.createElement('div');
+  const isMuted = !!ch.muted;
+  card.className = 'vm-strip-card' + (isMuted ? ' is-muted' : '');
+
+  const head = document.createElement('div');
+  head.className = 'vm-strip-head';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'vm-strip-title';
+  const nameEl = document.createElement('strong');
+  nameEl.textContent = ch.label || ch.name || `${kind === 'bus' ? 'Bus' : 'Strip'} ${ch.index + 1}`;
+  const subEl = document.createElement('small');
+  const kindTag = kind === 'bus'
+    ? (ch.name || `Bus ${ch.index + 1}`)
+    : `${ch.name || `Strip ${ch.index + 1}`}${ch.isVirtual ? ' · Virtuell' : ' · Hardware'}`;
+  subEl.textContent = kindTag;
+  titleWrap.append(nameEl, subEl);
+
+  const valEl = document.createElement('span');
+  valEl.className = 'vm-strip-val';
+  valEl.textContent = formatDbOrPct(ch);
+  head.append(titleWrap, valEl);
+
+  const ctrls = document.createElement('div');
+  ctrls.className = 'vm-strip-controls';
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = '100';
+  slider.value = String(Math.max(0, Math.min(100, Math.round(Number(ch.volumePct ?? 0)))));
+  const key = `${kind}-${ch.index}`;
+  slider.oninput = () => {
+    const pct = Number(slider.value);
+    valEl.textContent = `${pct}%`;
+    if (vmSliderTimers.has(key)) clearTimeout(vmSliderTimers.get(key));
+    vmSliderTimers.set(key, setTimeout(() => {
+      vmSliderTimers.delete(key);
+      sendVoicemeeterParam(kind, ch.index, 'volumePct', pct);
+    }, 45));
+  };
+
+  const muteBtn = document.createElement('button');
+  muteBtn.type = 'button';
+  muteBtn.className = 'vm-mute-btn' + (isMuted ? ' active' : '');
+  muteBtn.textContent = isMuted ? '🔇 Mute' : '🔊 An';
+  muteBtn.onclick = async () => {
+    const nextMuted = !card.classList.contains('is-muted');
+    card.classList.toggle('is-muted', nextMuted);
+    muteBtn.classList.toggle('active', nextMuted);
+    muteBtn.textContent = nextMuted ? '🔇 Mute' : '🔊 An';
+    await sendVoicemeeterParam(kind, ch.index, 'mute', nextMuted);
+  };
+
+  ctrls.append(slider, muteBtn);
+  card.append(head, ctrls);
+
+  if (kind === 'strip') {
+    const routeRow = document.createElement('div');
+    routeRow.className = 'vm-route-pills';
+    const routes = [
+      { key: 'a1', label: 'A1' },
+      { key: 'a2', label: 'A2' },
+      { key: 'a3', label: 'A3' },
+      { key: 'b1', label: 'B1' },
+      { key: 'b2', label: 'B2' }
+    ];
+    for (const r of routes) {
+      if (typeof ch[r.key] !== 'boolean') continue;
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'vm-route-pill' + (ch[r.key] ? ' active' : '');
+      pill.textContent = r.label;
+      pill.title = `Routing ${r.label} umschalten`;
+      pill.onclick = async () => {
+        const nextVal = !pill.classList.contains('active');
+        pill.classList.toggle('active', nextVal);
+        await sendVoicemeeterParam('strip', ch.index, r.key.toUpperCase(), nextVal);
+      };
+      routeRow.appendChild(pill);
+    }
+    if (routeRow.childElementCount > 0) {
+      card.appendChild(routeRow);
+    }
+  }
+
+  return card;
+}
+
+function renderAudioMixerState(mixer) {
+  lastAudioMixerState = mixer || null;
+  const s = appState?.settings || {};
+  const vm = (mixer && mixer.voicemeeter) || { installed: false, running: false, buses: [], strips: [] };
+  const mode = (mixer && mixer.audioControlMode) || s.audioControlMode || 'auto';
+  const vmBus = mixer && mixer.audioVoicemeeterBus !== undefined && mixer.audioVoicemeeterBus !== null
+    ? Number(mixer.audioVoicemeeterBus)
+    : Number(s.audioVoicemeeterBus ?? -1);
+  const masterDevId = (mixer && mixer.audioMasterDeviceId !== undefined)
+    ? String(mixer.audioMasterDeviceId || '')
+    : String(s.audioMasterDeviceId || '');
+  const activeBackend = (mixer && mixer.activeBackend) || (vm.running && mode !== 'windows' ? 'voicemeeter' : 'windows');
+
+  // Banner
+  const banner = document.getElementById('audioAutoStatusBanner');
+  const titleEl = document.getElementById('audioAutoStatusTitle');
+  const subEl = document.getElementById('audioAutoStatusSub');
+  const badgeEl = document.getElementById('audioBackendBadge');
+  if (banner && titleEl && subEl && badgeEl) {
+    banner.classList.remove('is-voicemeeter', 'is-warning');
+    if (activeBackend === 'voicemeeter' && vm.running) {
+      const vmName = vm.typeName || 'Voicemeeter';
+      banner.classList.add('is-voicemeeter');
+      titleEl.textContent = `🎛️ ${vmName} erkannt — Automatische Bus-Steuerung aktiv`;
+      subEl.textContent = 'Lautstärke, Mute & Quick-Routing werden direkt und verlustfrei über Voicemeeter Remote gesteuert.';
+      badgeEl.textContent = vmName;
+    } else if (mode === 'voicemeeter' && !vm.running) {
+      banner.classList.add('is-warning');
+      titleEl.textContent = '⚠️ Voicemeeter-Modus aktiv, aber Voicemeeter läuft derzeit nicht';
+      subEl.textContent = vm.installed
+        ? 'Starte Voicemeeter oder stelle den Modus auf „Automatisch (Empfohlen)“ um.'
+        : 'Voicemeeter wurde auf diesem PC nicht gefunden. DeskPulse nutzt sicher Windows CoreAudio als Fallback.';
+      badgeEl.textContent = 'Fallback: Windows';
+    } else {
+      titleEl.textContent = '✅ Windows Standard-Audio aktiv';
+      subEl.textContent = vm.installed && !vm.running
+        ? 'Voicemeeter ist installiert, aber aktuell geschlossen — DeskPulse steuert automatisch Windows CoreAudio.'
+        : 'Einfach & sofort einsatzbereit: Lautstärke, Stummschaltung und Geräte laufen über Windows CoreAudio.';
+      badgeEl.textContent = 'Windows Audio';
+    }
+  }
+
+  // Controls sync
+  const selMode = document.getElementById('selAudioControlMode');
+  if (selMode && document.activeElement !== selMode) selMode.value = mode;
+
+  const rowVmBus = document.getElementById('rowAudioVmBus');
+  if (rowVmBus) rowVmBus.style.display = vm.installed ? 'flex' : 'none';
+  const selVmBus = document.getElementById('selAudioVmBus');
+  if (selVmBus && document.activeElement !== selVmBus) selVmBus.value = String(vmBus);
+
+  const selMasterDev = document.getElementById('selAudioMasterDevice');
+  if (selMasterDev && document.activeElement !== selMasterDev) {
+    const devices = Array.isArray(mixer?.devices) ? mixer.devices : [];
+    const desiredIds = [''].concat(devices.map((d) => String(d.id || d.deviceId || '')));
+    const currentIds = Array.from(selMasterDev.options).map((o) => o.value);
+    const sameList = desiredIds.length === currentIds.length && desiredIds.every((id, idx) => id === currentIds[idx]);
+    if (!sameList) {
+      selMasterDev.innerHTML = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = 'Windows-Standardgerät';
+      selMasterDev.appendChild(defOpt);
+      for (const dev of devices) {
+        const id = String(dev.id || dev.deviceId || '');
+        if (!id) continue;
+        const opt = document.createElement('option');
+        opt.value = id;
+        const label = dev.name || dev.label || id;
+        opt.textContent = (dev.isDefault || dev.default) ? `${label} (Standard)` : label;
+        selMasterDev.appendChild(opt);
+      }
+    }
+    selMasterDev.value = Array.from(selMasterDev.options).some((o) => o.value === masterDevId) ? masterDevId : '';
+  }
+
+  // Live Voicemeeter Mixer Grid (completely hidden when not running)
+  const vmSection = document.getElementById('vmMixerSection');
+  const busesGrid = document.getElementById('vmBusesGrid');
+  const stripsGrid = document.getElementById('vmStripsGrid');
+  if (!vmSection || !busesGrid || !stripsGrid) return;
+  if (!vm.running) {
+    vmSection.style.display = 'none';
+    busesGrid.innerHTML = '';
+    stripsGrid.innerHTML = '';
+    return;
+  }
+  vmSection.style.display = 'flex';
+  const activeEl = document.activeElement;
+  if (activeEl && vmSection.contains(activeEl) && activeEl.tagName === 'INPUT') {
+    return;
+  }
+  busesGrid.innerHTML = '';
+  for (const b of Array.isArray(vm.buses) ? vm.buses : []) {
+    busesGrid.appendChild(buildVmChannelCard('bus', b));
+  }
+  stripsGrid.innerHTML = '';
+  for (const st of Array.isArray(vm.strips) ? vm.strips : []) {
+    stripsGrid.appendChild(buildVmChannelCard('strip', st));
+  }
+}
+
+async function loadAudioMixerState() {
+  if (typeof window.deskpulse.audioGetMixerState !== 'function') {
+    renderAudioMixerState(null);
+    return;
+  }
+  try {
+    const res = await window.deskpulse.audioGetMixerState();
+    renderAudioMixerState(res);
+  } catch {
+    renderAudioMixerState(null);
+  }
+}
+
+document.getElementById('btnAudioRefreshMixer')?.addEventListener('click', async () => {
+  await loadAudioMixerState();
+  showToast('Audio-Status aktualisiert');
+});
+document.getElementById('selAudioControlMode')?.addEventListener('change', (e) => {
+  applyAudioRoutingChange({ mode: e.target.value });
+  showToast(`Audio-Modus: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+});
+document.getElementById('selAudioVmBus')?.addEventListener('change', (e) => {
+  applyAudioRoutingChange({ vmBus: Number(e.target.value) });
+  showToast(`Voicemeeter Ziel-Bus: ${e.target.options[e.target.selectedIndex]?.text || e.target.value}`);
+});
+document.getElementById('selAudioMasterDevice')?.addEventListener('change', (e) => {
+  applyAudioRoutingChange({ masterDeviceId: e.target.value });
+  showToast(`Master-Ausgabegerät: ${e.target.options[e.target.selectedIndex]?.text || 'Windows-Standardgerät'}`);
+});
+
+// Gentle live refresh while Settings & Audio tab is visible
+setInterval(() => {
+  const sysTab = document.getElementById('tab-system');
+  if (!sysTab || !sysTab.classList.contains('active')) return;
+  const card = document.getElementById('audioSettingsCard');
+  if (card && document.activeElement && card.contains(document.activeElement)) return;
+  loadAudioMixerState();
+}, 4000);
 
 // --- Neural-Stimme (Edge Neural TTS) ---
 const DEFAULT_TTS_VOICES = [
@@ -2892,6 +3455,7 @@ window.deskpulse.getState().then((st) => {
   initUpdaterInfo();
   loadAiTtsVoices();
   loadAiMemoryAndHistory();
+  loadAudioMixerState();
   if (st?.settings?.autoCheckUpdates !== false) {
     setTimeout(() => runUpdateCheck(false), 3500);
   }

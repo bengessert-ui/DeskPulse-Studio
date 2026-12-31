@@ -154,11 +154,11 @@
     }
 
     .hero-toggle.active {
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 48%, var(--dp-accent) 100%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 72%, #312e81) 0%, color-mix(in srgb, var(--dp-accent) 85%, #6d28d9) 48%, var(--dp-accent) 100%);
       border-color: rgba(255, 255, 255, 0.34);
       color: #ffffff;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36),
-                  0 8px 22px color-mix(in srgb, var(--dp-accent) 40%, rgba(99, 102, 241, 0.32));
+                  0 8px 22px rgba(var(--dp-accent-rgb, 56, 189, 248), 0.40);
     }
 
     .hero-toggle.active .hero-toggle-ico {
@@ -422,7 +422,7 @@
       height: 100%;
       width: 0%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #6366f1, var(--dp-accent));
+      background: linear-gradient(90deg, color-mix(in srgb, var(--dp-accent) 70%, #312e81), var(--dp-accent));
       transition: width 0.35s ease;
     }
 
@@ -814,6 +814,114 @@
       gap: 6px;
     }
 
+    /* Voicemeeter live integration (hidden unless Voicemeeter is running) */
+    .vm-live-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 2px;
+      padding: 7px 8px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--dp-accent) 9%, var(--dp-tint-1));
+      border: 1px solid color-mix(in srgb, var(--dp-accent) 30%, var(--dp-border));
+    }
+    .vm-live-wrap.visible { display: flex; }
+    .vm-live-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .vm-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--dp-accent);
+      background: rgba(var(--dp-accent-rgb, 56, 189, 248), 0.14);
+      border: 1px solid rgba(var(--dp-accent-rgb, 56, 189, 248), 0.36);
+      white-space: nowrap;
+    }
+    .vm-bus-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .vm-bus-pill {
+      flex: 1 1 calc(50% - 4px);
+      min-width: 110px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 5px 7px;
+      border-radius: 8px;
+      background: var(--dp-tint-1);
+      border: 1px solid var(--dp-border);
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .vm-bus-pill.is-muted {
+      opacity: 0.68;
+      border-color: color-mix(in srgb, var(--dp-danger) 42%, var(--dp-border));
+    }
+    .vm-bus-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .vm-bus-mute {
+      border: 1px solid var(--dp-border);
+      background: transparent;
+      color: var(--dp-text);
+      border-radius: 6px;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      cursor: pointer;
+    }
+    .vm-bus-mute:hover { border-color: var(--dp-accent); }
+    .vm-bus-pill.is-muted .vm-bus-mute {
+      color: var(--dp-danger);
+      border-color: color-mix(in srgb, var(--dp-danger) 50%, transparent);
+      background: color-mix(in srgb, var(--dp-danger) 12%, transparent);
+    }
+    .vm-bus-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--dp-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .vm-bus-pct {
+      font-size: 9.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--dp-muted);
+    }
+    .vm-bus-slider {
+      width: 100%;
+      height: 4px;
+      -webkit-appearance: none;
+      appearance: none;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--dp-accent) 0%, var(--dp-accent) var(--range-pct, 75%), rgba(255,255,255,0.16) var(--range-pct, 75%), rgba(255,255,255,0.16) 100%);
+      outline: none;
+      cursor: pointer;
+    }
+    .vm-bus-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1.5px solid var(--dp-accent);
+      cursor: pointer;
+    }
+
     .dp2-qa-btn {
       padding: 7px 9px;
       border-radius: 10px;
@@ -923,6 +1031,13 @@
         <button class="cc-mute-btn" id="btnCcMute" title="Stummschalten"></button>
         <input type="range" id="volSlider" min="0" max="100" value="50" />
         <span class="slider-val" id="volVal">50%</span>
+      </div>
+      <div class="vm-live-wrap" id="vmLiveWrap" aria-label="Voicemeeter">
+        <div class="vm-live-head">
+          <span class="vm-live-pill" id="vmLivePill">🎛️ Voicemeeter A1</span>
+          <span class="vm-bus-pct" id="vmLiveSub"></span>
+        </div>
+        <div class="vm-bus-grid" id="vmBusGrid"></div>
       </div>
       <div class="slider-row" id="brightRow" style="display:none;">
         <span style="font-size:13px; width:28px; text-align:center;">☀</span>
@@ -1100,6 +1215,10 @@
     const appMixerList = document.getElementById('appMixerList');
     const btnQuickSnap = document.getElementById('btnQuickSnap');
     const btnQuickShelf = document.getElementById('btnQuickShelf');
+    const vmLiveWrap = document.getElementById('vmLiveWrap');
+    const vmLivePill = document.getElementById('vmLivePill');
+    const vmLiveSub = document.getElementById('vmLiveSub');
+    const vmBusGrid = document.getElementById('vmBusGrid');
 
     const SVG_VOL_HIGH = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
     const SVG_VOL_LOW = '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>';
@@ -1122,8 +1241,9 @@
     let devicesDrawerOpen = false;
     let mixerDrawerOpen = false;
     let mixerLoading = false;
-    let latestMixerState = { devices: [], sessions: [] };
+    let latestMixerState = { devices: [], sessions: [], voicemeeter: null };
     const appVolTimers = new Map();
+    const vmBusTimers = new Map();
 
     function isLightSurface(rgbStr) {
       const parts = String(rgbStr || '').split(',').map((n) => parseFloat(n.trim()));
@@ -1640,22 +1760,116 @@
       }
     }
 
-    async function fetchAudioMixerState() {
-      if (!isPanelOpen || (!devicesDrawerOpen && !mixerDrawerOpen)) return;
+    function renderVoicemeeterSection() {
+      if (!vmLiveWrap || !vmBusGrid || !vmLivePill) return;
+      const vm = latestMixerState && latestMixerState.voicemeeter;
+      if (!vm || !vm.running) {
+        vmLiveWrap.classList.remove('visible');
+        vmBusGrid.innerHTML = '';
+        return;
+      }
+
+      const rawKind = String(vm.label || vm.variant || vm.type || vm.edition || '').trim();
+      let kindLabel = 'Voicemeeter A1';
+      if (/potato/i.test(rawKind)) kindLabel = 'Voicemeeter Potato';
+      else if (/banana/i.test(rawKind)) kindLabel = 'Voicemeeter Banana';
+      else if (/a1/i.test(rawKind)) kindLabel = `Voicemeeter ${rawKind.replace(/^voicemeeter\s*/i, '')}`;
+      else if (rawKind) kindLabel = rawKind.toLowerCase().includes('voicemeeter') ? rawKind : `Voicemeeter ${rawKind}`;
+      vmLivePill.textContent = `🎛️ ${kindLabel}`;
+      if (vmLiveSub) vmLiveSub.textContent = vm.activeBusLabel ? `Aktiv: ${vm.activeBusLabel}` : 'Live';
+
+      const buses = Array.isArray(vm.buses) ? vm.buses.slice(0, 5) : [];
+      vmBusGrid.innerHTML = '';
+      buses.forEach((bus, idx) => {
+        const busIdx = Number.isFinite(Number(bus.index)) ? Number(bus.index) : idx;
+        const busLabel = String(bus.name || bus.label || `A${busIdx + 1}`);
+        const isMuted = !!bus.muted;
+        const pct = Number.isFinite(Number(bus.volume))
+          ? Math.max(0, Math.min(100, Math.round(Number(bus.volume))))
+          : Number.isFinite(Number(bus.gain))
+            ? Math.max(0, Math.min(100, Math.round(((Number(bus.gain) + 60) / 72) * 100)))
+            : 75;
+
+        const pill = document.createElement('div');
+        pill.className = 'vm-bus-pill' + (isMuted ? ' is-muted' : '');
+
+        const top = document.createElement('div');
+        top.className = 'vm-bus-top';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'vm-bus-lbl';
+        lbl.textContent = busLabel;
+
+        const muteBtn = document.createElement('button');
+        muteBtn.type = 'button';
+        muteBtn.className = 'vm-bus-mute';
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        muteBtn.title = isMuted ? `${busLabel} aktivieren` : `${busLabel} stummschalten`;
+        muteBtn.onclick = async () => {
+          const nextMuted = !bus.muted;
+          bus.muted = nextMuted;
+          pill.classList.toggle('is-muted', nextMuted);
+          muteBtn.textContent = nextMuted ? '🔇' : '🔊';
+          if (typeof window.deskpulse.audioVoicemeeterSet === 'function') {
+            try {
+              await window.deskpulse.audioVoicemeeterSet({ bus: busIdx, muted: nextMuted });
+            } catch {}
+          }
+        };
+
+        top.appendChild(lbl);
+        top.appendChild(muteBtn);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.className = 'vm-bus-slider';
+        slider.min = '0';
+        slider.max = '100';
+        slider.value = String(pct);
+        slider.style.setProperty('--range-pct', `${pct}%`);
+        slider.oninput = () => {
+          const v = Math.max(0, Math.min(100, Math.round(Number(slider.value))));
+          bus.volume = v;
+          slider.style.setProperty('--range-pct', `${v}%`);
+          if (vmBusTimers.has(busIdx)) clearTimeout(vmBusTimers.get(busIdx));
+          vmBusTimers.set(busIdx, setTimeout(() => {
+            if (typeof window.deskpulse.audioVoicemeeterSet === 'function') {
+              window.deskpulse.audioVoicemeeterSet({ bus: busIdx, volume: v }).catch(() => {});
+            }
+          }, 45));
+        };
+
+        pill.appendChild(top);
+        pill.appendChild(slider);
+        vmBusGrid.appendChild(pill);
+      });
+
+      vmLiveWrap.classList.add('visible');
+    }
+
+    async function fetchAudioMixerState(silentProbe = false) {
+      if (!isPanelOpen) return;
+      if (!silentProbe && !devicesDrawerOpen && !mixerDrawerOpen) return;
       if (typeof window.deskpulse.audioGetMixerState !== 'function') return;
-      mixerLoading = true;
-      renderAudioDrawers();
+      if (!silentProbe) {
+        mixerLoading = true;
+        renderAudioDrawers();
+      }
       try {
         const res = await window.deskpulse.audioGetMixerState();
-        if (res && (Array.isArray(res.devices) || Array.isArray(res.sessions))) {
+        if (res && typeof res === 'object') {
           latestMixerState = {
-            devices: Array.isArray(res.devices) ? res.devices : [],
-            sessions: Array.isArray(res.sessions) ? res.sessions : []
+            devices: Array.isArray(res.devices) ? res.devices : latestMixerState.devices,
+            sessions: Array.isArray(res.sessions) ? res.sessions : latestMixerState.sessions,
+            voicemeeter: res.voicemeeter || null
           };
         }
       } catch {}
-      mixerLoading = false;
-      renderAudioDrawers();
+      if (!silentProbe) {
+        mixerLoading = false;
+        renderAudioDrawers();
+      }
+      renderVoicemeeterSection();
     }
 
     if (btnToggleDevices) {
@@ -1704,7 +1918,9 @@
       syncHardwareSliders();
       refreshStats();
       if (devicesDrawerOpen || mixerDrawerOpen) {
-        fetchAudioMixerState();
+        fetchAudioMixerState(false);
+      } else {
+        fetchAudioMixerState(true);
       }
       if (statsInterval) clearInterval(statsInterval);
       statsInterval = setInterval(refreshStats, 2000);

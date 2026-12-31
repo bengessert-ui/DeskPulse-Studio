@@ -50,9 +50,9 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.1.0";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.1.0";
-pub const MOBILE_APP_VERSION_CODE: u32 = 6;
+pub const DESKTOP_VERSION: &str = "3.2.0";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.2.0";
+pub const MOBILE_APP_VERSION_CODE: u32 = 8;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
 const MAX_JSON_BODY_BYTES: usize = 70 * 1024 * 1024; // ~50 MB raw + base64 overhead
@@ -281,6 +281,23 @@ pub trait PhoneSyncCallbacks: Send + Sync + 'static {
     }
     fn on_set_app_mute(&self, _pid: u32, _muted: bool) -> BoxFuture<Value> {
         Box::pin(async { json!({ "ok": false }) })
+    }
+    fn on_voicemeeter_set(&self, _payload: Value) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false, "error": "Voicemeeter nicht verfügbar." }) })
+    }
+    fn on_audio_set_routing(&self, _payload: Value) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false }) })
+    }
+    fn on_get_design_tokens(&self) -> BoxFuture<Value> {
+        Box::pin(async {
+            json!({
+                "ok": true,
+                "accentColor": "#38bdf8",
+                "themeId": "glass-dark",
+                "surfaceStyle": "glass",
+                "mode": "dark"
+            })
+        })
     }
 
     fn on_get_apps_and_windows(&self) -> BoxFuture<Value> {
@@ -1854,6 +1871,9 @@ fn build_router(state: Arc<PhoneSyncInner>) -> Router {
         .route("/api/audio-device", post(route_audio_device))
         .route("/api/app-volume", post(route_app_volume))
         .route("/api/app-mute", post(route_app_mute))
+        .route("/api/voicemeeter/set", post(route_voicemeeter_set))
+        .route("/api/audio/routing", post(route_audio_routing))
+        .route("/api/design", get(route_design))
         .route("/api/apps", get(route_apps))
         .route("/api/launch-app", post(route_launch_app))
         .route("/api/focus-window", post(route_focus_window))
@@ -2987,6 +3007,52 @@ async fn route_app_mute(
     let muted = body.get("muted").and_then(|v| v.as_bool()).unwrap_or(false);
     let res = inner.callbacks.on_set_app_mute(pid, muted).await;
     json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_voicemeeter_set(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let res = inner.callbacks.on_voicemeeter_set(body).await;
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_audio_routing(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let res = inner.callbacks.on_audio_set_routing(body).await;
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_design(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let data = inner.callbacks.on_get_design_tokens().await;
+    json_response(StatusCode::OK, merge_ok(data))
 }
 
 async fn route_apps(
@@ -4232,7 +4298,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060913">
-<title>DeskPulse Mobile v3.1 – Koppeln</title>
+<title>DeskPulse Mobile v3.2 – Koppeln</title>
 <style>
   :root{{--bg:#060913;--card:rgba(15,23,42,.74);--border:rgba(255,255,255,.11);--accent:#38bdf8;--accent2:#818cf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
   *{{box-sizing:border-box}}
@@ -4253,7 +4319,7 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
   <div class="card">
     <div class="logo">DP</div>
     <h1>DeskPulse Mobile</h1>
-    <div class="ver">v3.1 Obsidian Deck</div>
+    <div class="ver">v3.2 Obsidian Deck</div>
     <p>Bitte gib den 6-stelligen Kopplungs-Code von <strong>{safe_pc}</strong> ein oder scanne den QR-Code in DeskPulse Studio.</p>
     {err_banner}
     <form method="GET" action="/">
@@ -4295,12 +4361,12 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 <meta name="theme-color" content="#060913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Mobile v3.1 – __DP_PC_NAME__</title>
+<title>DeskPulse Mobile v3.2 – __DP_PC_NAME__</title>
 <style>
   :root{
     --bg:#060913;--surface:rgba(15,23,42,.72);--surface-2:rgba(24,35,62,.68);
     --border:rgba(255,255,255,.10);--border-hi:rgba(255,255,255,.16);
-    --accent:#38bdf8;--accent-2:#818cf8;--accent-3:#c084fc;
+    --accent:#38bdf8;--accent-rgb:56,189,248;--accent-2:#818cf8;--accent-3:#c084fc;
     --on-accent:#051526;--text:#f8fafc;--muted:#94a3b8;
     --success:#4ade80;--warn:#fbbf24;--danger:#f87171;--radius:18px;
   }
@@ -4308,7 +4374,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   html,body{margin:0;padding:0;min-height:100dvh;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none}
   body{
     background:
-      radial-gradient(circle at 12% 0%,rgba(56,189,248,.19),transparent 44%),
+      radial-gradient(circle at 12% 0%,rgba(var(--accent-rgb),.19),transparent 44%),
       radial-gradient(circle at 88% 14%,rgba(129,140,248,.18),transparent 42%),
       radial-gradient(circle at 50% 96%,rgba(168,85,247,.11),transparent 48%),
       var(--bg);
@@ -4321,14 +4387,14 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     border-bottom:1px solid rgba(255,255,255,.08);
   }
   .brand{display:flex;align-items:center;gap:10px;min-width:0}
-  .brand-icon{width:35px;height:35px;border-radius:11px;background:linear-gradient(135deg,#38bdf8,#818cf8,#c084fc);color:#051526;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 20px rgba(56,189,248,.32),inset 0 1px 0 rgba(255,255,255,.45)}
+  .brand-icon{width:35px;height:35px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent-2),var(--accent-3));color:var(--on-accent);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 20px rgba(var(--accent-rgb),.32),inset 0 1px 0 rgba(255,255,255,.45)}
   .brand-title{font-size:14.5px;font-weight:800;line-height:1.15;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
-  .ver-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:linear-gradient(135deg,rgba(56,189,248,.22),rgba(129,140,248,.24));border:1px solid rgba(56,189,248,.40);color:#bae6fd;flex-shrink:0}
+  .ver-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.22),rgba(129,140,248,.24));border:1px solid rgba(var(--accent-rgb),.40);color:var(--accent);flex-shrink:0}
   .brand-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
   .topbar-right{display:flex;align-items:center;gap:7px;flex-shrink:0}
   .native-switch-btn{
     display:none;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;
-    border:1px solid rgba(56,189,248,.36);background:rgba(56,189,248,.14);color:var(--accent);
+    border:1px solid rgba(var(--accent-rgb),.36);background:rgba(var(--accent-rgb),.14);color:var(--accent);
     font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
   }
   .native-switch-btn:active{transform:scale(.96)}
@@ -4340,9 +4406,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .container{max-width:620px;margin:0 auto;padding:14px}
   .apk-banner{
     position:relative;margin-bottom:14px;padding:14px 16px;border-radius:var(--radius);
-    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.16),rgba(192,132,252,.10)),var(--surface);
+    background:linear-gradient(135deg,rgba(var(--accent-rgb),.18),rgba(129,140,248,.16),rgba(192,132,252,.10)),var(--surface);
     backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
-    border:1px solid rgba(56,189,248,.34);box-shadow:0 12px 32px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12);
+    border:1px solid rgba(var(--accent-rgb),.34);box-shadow:0 12px 32px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12);
   }
   .apk-banner-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
   .apk-banner-title{font-size:14.5px;font-weight:800;color:var(--text);margin:0 0 3px}
@@ -4364,7 +4430,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   }
   .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
   .card-title{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:7px;margin:0;letter-spacing:-.01em}
-  .badge{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.28)}
+  .badge{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent);border:1px solid rgba(var(--accent-rgb),.28)}
   .badge.ok{background:rgba(74,222,128,.14);color:var(--success);border-color:rgba(74,222,128,.32)}
   .badge.purple{background:rgba(167,139,250,.16);color:#ddd6fe;border-color:rgba(167,139,250,.36)}
   .muted{color:var(--muted);font-size:12.5px}
@@ -4399,7 +4465,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     cursor:pointer;transition:transform .12s,background .15s;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
   }
   .media-btn:active{transform:scale(.92)}
-  .media-btn.play{width:64px;height:64px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#051526;border:none;box-shadow:0 8px 26px rgba(56,189,248,.38),inset 0 1px 0 rgba(255,255,255,.45)}
+  .media-btn.play{width:64px;height:64px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border:none;box-shadow:0 8px 26px rgba(var(--accent-rgb),.38),inset 0 1px 0 rgba(255,255,255,.45)}
 
   .vol-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:rgba(4,8,18,.48);border:1px solid var(--border)}
   .vol-row + .vol-row{margin-top:8px}
@@ -4418,9 +4484,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   }
   .deck-tile:active{transform:scale(.94)}
   .deck-tile.on{
-    background:linear-gradient(145deg,rgba(56,189,248,.26),rgba(129,140,248,.22));
-    border-color:rgba(56,189,248,.58);color:#e0f2fe;
-    box-shadow:0 6px 20px rgba(56,189,248,.22),inset 0 1px 0 rgba(255,255,255,.18);
+    background:linear-gradient(145deg,rgba(var(--accent-rgb),.26),rgba(129,140,248,.22));
+    border-color:rgba(var(--accent-rgb),.58);color:#f0f9ff;
+    box-shadow:0 6px 20px rgba(var(--accent-rgb),.22),inset 0 1px 0 rgba(255,255,255,.18);
   }
   .deck-tile .ico{font-size:20px;line-height:1}
   .deck-tile .sub{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1.1}
@@ -4434,8 +4500,8 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     color:var(--text);font-size:13px;font-weight:700;cursor:pointer;text-align:left;min-width:0;
     transition:transform .12s,border-color .16s,background .16s;
   }
-  .launcher-tile:active{transform:scale(.96);border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.16)}
-  .launcher-ico{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.18));border:1px solid rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+  .launcher-tile:active{transform:scale(.96);border-color:rgba(var(--accent-rgb),.5);background:rgba(var(--accent-rgb),.16)}
+  .launcher-ico{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.18),rgba(129,140,248,.18));border:1px solid rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
   .launcher-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   .chip-row{display:flex;gap:7px;flex-wrap:wrap}
@@ -4447,12 +4513,52 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   }
   .chip:active{transform:scale(.95)}
   .chip.active{
-    background:linear-gradient(135deg,rgba(56,189,248,.26),rgba(129,140,248,.24));
-    border-color:rgba(56,189,248,.56);color:#e0f2fe;
-    box-shadow:0 4px 14px rgba(56,189,248,.18),inset 0 1px 0 rgba(255,255,255,.14);
+    background:linear-gradient(135deg,rgba(var(--accent-rgb),.26),rgba(129,140,248,.24));
+    border-color:rgba(var(--accent-rgb),.56);color:#f0f9ff;
+    box-shadow:0 4px 14px rgba(var(--accent-rgb),.18),inset 0 1px 0 rgba(255,255,255,.14);
   }
   .chip.danger{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.38);color:#fecaca}
   .theme-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;box-shadow:0 0 8px currentColor}
+
+  .audio-backend-pill{
+    display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+    padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;
+    background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.28);color:#cbd5e1;
+  }
+  .audio-backend-pill.vm-active{
+    background:linear-gradient(135deg,rgba(var(--accent-rgb),.22),rgba(129,140,248,.22));
+    border-color:rgba(var(--accent-rgb),.52);color:var(--accent);
+    box-shadow:0 0 14px rgba(var(--accent-rgb),.18);
+  }
+  .vm-routing-panel{
+    display:flex;flex-direction:column;gap:8px;padding:10px 11px;margin-bottom:10px;border-radius:14px;
+    background:rgba(4,8,18,.52);border:1px solid rgba(var(--accent-rgb),.24);
+  }
+  .vm-routing-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .vm-lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .vm-routing-panel .chip{padding:5px 10px;font-size:11.5px}
+  .vm-section{margin-bottom:10px}
+  .vm-section-title{
+    font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--accent);margin:4px 0 7px;display:flex;align-items:center;gap:6px;
+  }
+  .vm-row{
+    display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;
+    background:linear-gradient(145deg,rgba(var(--accent-rgb),.08),rgba(4,8,18,.55));
+    border:1px solid rgba(var(--accent-rgb),.20);margin-bottom:8px;
+  }
+  .vm-row.muted{opacity:.72;border-color:rgba(248,113,113,.30);background:rgba(248,113,113,.06)}
+  .vm-row-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .vm-chan-name{font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vm-chan-tag{font-size:10px;font-weight:700;padding:1.5px 6px;border-radius:999px;background:rgba(255,255,255,.07);color:var(--muted);margin-right:5px}
+  .vm-row-ctrl{display:flex;align-items:center;gap:10px}
+  .vm-fader{flex:1;height:28px;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
+  .vm-db{min-width:54px;text-align:right;font-size:11.5px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+  .vm-mute-btn{
+    padding:5px 10px;border-radius:999px;border:1px solid var(--border);
+    background:rgba(255,255,255,.07);color:var(--text);font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;
+  }
+  .vm-mute-btn.danger{background:rgba(248,113,113,.18);border-color:rgba(248,113,113,.45);color:#fecaca}
 
   .mixer-row{
     display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:13px;
@@ -4468,11 +4574,11 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .touchpad{
     position:relative;width:100%;height:210px;border-radius:16px;
     background:linear-gradient(145deg,rgba(12,20,38,.92),rgba(24,35,62,.76));
-    border:1.5px solid rgba(56,189,248,.34);touch-action:none;user-select:none;
+    border:1.5px solid rgba(var(--accent-rgb),.34);touch-action:none;user-select:none;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-    box-shadow:inset 0 0 38px rgba(56,189,248,.09);
+    box-shadow:inset 0 0 38px rgba(var(--accent-rgb),.09);
   }
-  .touchpad.active{border-color:var(--accent);box-shadow:inset 0 0 44px rgba(56,189,248,.22)}
+  .touchpad.active{border-color:var(--accent);box-shadow:inset 0 0 44px rgba(var(--accent-rgb),.22)}
   .tp-hint{font-size:12.5px;color:var(--muted);pointer-events:none;text-align:center;padding:0 16px}
   .key-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}
   .key-btn{
@@ -4480,7 +4586,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     color:var(--text);font-size:12px;font-weight:700;cursor:pointer;text-align:center;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
   }
-  .key-btn:active{transform:scale(.95);background:rgba(56,189,248,.22)}
+  .key-btn:active{transform:scale(.95);background:rgba(var(--accent-rgb),.22)}
 
   .app-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .app-tile{
@@ -4701,7 +4807,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   /* v2.4 Monect + AnyDesk Remote, Macro Pad, Task-Manager & File Explorer */
   .seg-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:4px;border-radius:13px;background:rgba(0,0,0,.32);border:1px solid var(--border);margin-bottom:12px}
   .seg-tab{padding:8px 3px;border-radius:9px;border:0;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;text-align:center;line-height:1.25;transition:background .15s,color .15s}
-  .seg-tab.active{background:rgba(56,189,248,.22);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(56,189,248,.42)}
+  .seg-tab.active{background:rgba(var(--accent-rgb),.22);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.42)}
   .macro-pane{display:none;flex-direction:column;gap:9px}
   .macro-pane.active{display:flex}
   .macro-sec-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.45px;color:var(--muted);margin:2px 0 -3px}
@@ -4714,7 +4820,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .num-btn{min-height:46px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.075);color:var(--text);font-size:15px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center}
   .num-btn:active{transform:scale(.94);background:rgba(56,189,248,.24)}
   .num-btn.op{background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.3);color:#bae6fd;font-size:13.5px}
-  .num-btn.accent{background:linear-gradient(135deg,var(--accent),#0ea5e9);color:var(--on-accent);border-color:transparent}
+  .num-btn.accent{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border-color:transparent}
   .num-btn.span2{grid-column:span 2}
   .key-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
   .key-grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -4765,7 +4871,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.1</span></div>
+        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.2</span></div>
         <div class="brand-sub" id="pcNameLabel">__DP_PC_NAME__</div>
       </div>
     </div>
@@ -4779,8 +4885,8 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Mobile v3.1 (.apk)</div>
-          <p class="apk-banner-sub">Obsidian Command Deck, April KI mit Langzeit-Gedächtnis, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
+          <div class="apk-banner-title">DeskPulse Mobile v3.2 (.apk)</div>
+          <p class="apk-banner-sub">Voicemeeter-Mixer, Live-Accent-Sync, April KI, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
       </div>
@@ -4808,7 +4914,10 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       <div class="card" id="remoteMediaCard">
         <div class="card-head">
           <h2 class="card-title">🎵 Audio &amp; Display</h2>
-          <span class="badge" id="npBadge">Bereit</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <span class="audio-backend-pill" id="npBackendPill">🔊 Windows Audio</span>
+            <span class="badge" id="npBadge">Bereit</span>
+          </div>
         </div>
         <div class="now-playing">
           <div class="np-meta">
@@ -4903,7 +5012,24 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       <div class="card" id="remoteMixerCard">
         <div class="card-head">
           <h2 class="card-title">🎛️ Audio-Geräte &amp; App-Mixer</h2>
-          <button class="btn subtle sm" id="btnRefreshMixer" style="flex:0" title="Neu laden">↻</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <span class="audio-backend-pill" id="audioBackendPill">🔊 Windows Audio</span>
+            <button class="btn subtle sm" id="btnRefreshMixer" style="flex:0" title="Neu laden">↻</button>
+          </div>
+        </div>
+        <div id="vmRoutingPanel" class="vm-routing-panel" style="display:none">
+          <div class="vm-routing-row">
+            <span class="vm-lbl">Steuerung</span>
+            <div class="chip-row" id="vmModeChips"></div>
+          </div>
+          <div class="vm-routing-row">
+            <span class="vm-lbl">Bus-Ziel</span>
+            <div class="chip-row" id="vmBusChips"></div>
+          </div>
+        </div>
+        <div id="vmMixerWrap" style="display:none">
+          <div id="vmBusList"></div>
+          <div id="vmStripList"></div>
         </div>
         <div class="chip-row" id="audioDeviceChips" style="margin-bottom:10px">
           <span class="muted">Lade Audio-Geräte…</span>
@@ -5353,7 +5479,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.1.0 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.2.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -5778,6 +5904,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         volSlider.value = d.audio.volume;
         volValue.textContent = d.audio.volume + '%';
       }
+      if (d.audio && (d.audio.activeBackend || d.audio.backend)) {
+        updateAudioBackendPills(d.audio.activeBackend || d.audio.backend, d.audio.voicemeeter || null, d.audio.audioVoicemeeterBus || d.audio.bus || '');
+      }
       const st = d.states || {};
       const setOn = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle('on', !!on); };
       const fencesVis = typeof st.fencesVisible === 'boolean' ? st.fencesVisible : (typeof st.fences === 'boolean' ? st.fences : true);
@@ -5864,12 +5993,287 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     });
   });
 
+  // ---- DESIGN TOKEN & ACCENT SYNC ----
+  function normalizeHexColor(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+    const m3 = s.match(/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/);
+    if (m3) return ('#' + m3[1] + m3[1] + m3[2] + m3[2] + m3[3] + m3[3]).toLowerCase();
+    return null;
+  }
+  function hexToRgbTriplet(hex) {
+    const clean = normalizeHexColor(hex);
+    if (!clean) return null;
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    return { r, g, b, css: r + ',' + g + ',' + b };
+  }
+  function applyDesignTokens(tokens) {
+    if (!tokens || typeof tokens !== 'object') return;
+    const root = document.documentElement;
+    const hex = normalizeHexColor(tokens.accentColor || tokens.accent);
+    if (hex) {
+      const rgb = hexToRgbTriplet(hex);
+      root.style.setProperty('--accent', hex);
+      if (rgb) {
+        root.style.setProperty('--accent-rgb', rgb.css);
+        const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+        root.style.setProperty('--on-accent', lum > 0.56 ? '#051526' : '#f8fafc');
+      }
+      try { localStorage.setItem('dp_mobile_accent', hex); } catch {}
+    }
+    if (tokens.themeId) root.dataset.themeId = String(tokens.themeId);
+    if (tokens.surfaceStyle) root.dataset.surfaceStyle = String(tokens.surfaceStyle);
+    if (tokens.mode) root.dataset.mode = String(tokens.mode);
+  }
+  try {
+    const cachedAccent = localStorage.getItem('dp_mobile_accent');
+    if (cachedAccent) applyDesignTokens({ accentColor: cachedAccent });
+  } catch {}
+  async function syncDesignTokens() {
+    try {
+      const res = await api('/api/design');
+      if (res && res.ok !== false) applyDesignTokens(res);
+    } catch {}
+  }
+
+  function normalizeVmBusIndex(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return Math.max(0, Math.min(7, Math.round(raw)));
+    const s = String(raw || '').trim().toUpperCase();
+    const m = s.match(/^A(\d+)$/);
+    if (m) return Math.max(0, parseInt(m[1], 10) - 1);
+    const n = parseInt(s, 10);
+    if (!Number.isNaN(n) && n >= 0 && n <= 7) return n;
+    return 0;
+  }
+  function formatVmBusLabel(raw) {
+    if (typeof raw === 'string' && /^A\d+$/i.test(raw.trim())) return raw.trim().toUpperCase();
+    if (raw === undefined || raw === null || raw === '') return '';
+    return 'A' + (normalizeVmBusIndex(raw) + 1);
+  }
+  function updateAudioBackendPills(activeBackend, vm, bus) {
+    const isVm = String(activeBackend || '').toLowerCase().includes('voicemeeter');
+    const vmType = vm && vm.type ? (' ' + String(vm.type)) : '';
+    const busLbl = formatVmBusLabel(bus);
+    const busSuffix = busLbl ? (' · ' + busLbl) : '';
+    const label = isVm ? ('🎛️ Voicemeeter' + vmType + busSuffix) : '🔊 Windows Audio';
+    ['audioBackendPill', 'npBackendPill'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = label;
+      el.classList.toggle('vm-active', isVm);
+    });
+  }
+
+  function formatVmGain(val, isDb) {
+    if (isDb) return (val > 0 ? '+' : '') + Number(val).toFixed(1) + ' dB';
+    return Math.round(Number(val)) + '%';
+  }
+
+  function buildVmChannelRow(ch, kind) {
+    const idx = typeof ch.index === 'number' ? ch.index : 0;
+    const tagPrefix = kind === 'bus' ? 'BUS' : 'IN';
+    const rawLabel = ch.label || ch.name || (kind === 'bus' ? ('A' + (idx + 1)) : ('Strip ' + (idx + 1)));
+    const isDb = (typeof ch.gain === 'number') || (typeof ch.gainDb === 'number');
+    const rawVal = typeof ch.gainDb === 'number'
+      ? ch.gainDb
+      : (typeof ch.gain === 'number' ? ch.gain : (typeof ch.volume === 'number' ? ch.volume : (typeof ch.percent === 'number' ? ch.percent : 0)));
+    let isMuted = !!(ch.mute || ch.muted);
+
+    const row = document.createElement('div');
+    row.className = 'vm-row' + (isMuted ? ' muted' : '');
+
+    const top = document.createElement('div');
+    top.className = 'vm-row-top';
+
+    const nameWrap = document.createElement('div');
+    nameWrap.style.minWidth = '0';
+    nameWrap.style.display = 'flex';
+    nameWrap.style.alignItems = 'center';
+    const tag = document.createElement('span');
+    tag.className = 'vm-chan-tag';
+    tag.textContent = tagPrefix + ' ' + (idx + 1);
+    const nm = document.createElement('span');
+    nm.className = 'vm-chan-name';
+    nm.textContent = rawLabel;
+    nameWrap.appendChild(tag);
+    nameWrap.appendChild(nm);
+
+    const mBtn = document.createElement('button');
+    mBtn.type = 'button';
+    mBtn.className = 'vm-mute-btn' + (isMuted ? ' danger' : '');
+    mBtn.textContent = isMuted ? '🔇 Stumm' : '🔊 Aktiv';
+
+    top.appendChild(nameWrap);
+    top.appendChild(mBtn);
+
+    const ctrl = document.createElement('div');
+    ctrl.className = 'vm-row-ctrl';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'vm-fader';
+    if (isDb) {
+      slider.min = '-60'; slider.max = '12'; slider.step = '0.5';
+    } else {
+      slider.min = '0'; slider.max = '100'; slider.step = '1';
+    }
+    slider.value = String(rawVal);
+
+    const dbVal = document.createElement('span');
+    dbVal.className = 'vm-db';
+    dbVal.textContent = formatVmGain(rawVal, isDb);
+
+    mBtn.addEventListener('click', async () => {
+      vibrate(14);
+      isMuted = !isMuted;
+      row.classList.toggle('muted', isMuted);
+      mBtn.className = 'vm-mute-btn' + (isMuted ? ' danger' : '');
+      mBtn.textContent = isMuted ? '🔇 Stumm' : '🔊 Aktiv';
+      try {
+        await api('/api/voicemeeter/set', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: kind, kind, index: idx, param: 'mute', value: isMuted, mute: isMuted, muted: isMuted }),
+        });
+      } catch (e) { showToast(e.message, true); }
+    });
+
+    let tmr = null;
+    slider.addEventListener('input', () => {
+      const nextVal = Number(slider.value);
+      dbVal.textContent = formatVmGain(nextVal, isDb);
+      clearTimeout(tmr);
+      tmr = setTimeout(() => {
+        const body = isDb
+          ? { target: kind, kind, index: idx, param: 'gain', value: nextVal, gain: nextVal, gainDb: nextVal }
+          : { target: kind, kind, index: idx, param: 'volume', value: nextVal, volume: nextVal };
+        api('/api/voicemeeter/set', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }).catch(() => {});
+      }, 65);
+    });
+
+    ctrl.appendChild(slider);
+    ctrl.appendChild(dbVal);
+    row.appendChild(top);
+    row.appendChild(ctrl);
+    return row;
+  }
+
   async function loadAudioMixer() {
     const devWrap = document.getElementById('audioDeviceChips');
     const sesWrap = document.getElementById('audioSessionList');
+    const routingPanel = document.getElementById('vmRoutingPanel');
+    const modeWrap = document.getElementById('vmModeChips');
+    const busWrap = document.getElementById('vmBusChips');
+    const vmWrap = document.getElementById('vmMixerWrap');
+    const vmBusList = document.getElementById('vmBusList');
+    const vmStripList = document.getElementById('vmStripList');
     devWrap.innerHTML = '<span class="muted">Lade Audio-Geräte…</span>';
     try {
       const res = await api('/api/audio-mixer');
+      const vm = res.voicemeeter || {};
+      const activeMode = String(res.audioControlMode || 'auto').toLowerCase();
+      const activeBusIdx = normalizeVmBusIndex(res.audioVoicemeeterBus);
+      const activeBusLbl = 'A' + (activeBusIdx + 1);
+      const activeBackend = res.activeBackend || ((vm.running && (activeMode === 'voicemeeter' || activeMode === 'auto')) ? 'voicemeeter' : 'windows');
+
+      updateAudioBackendPills(activeBackend, vm, activeBusLbl);
+
+      // Voicemeeter 1-tap routing pills (only when installed)
+      if (routingPanel && modeWrap && busWrap) {
+        if (vm.installed) {
+          routingPanel.style.display = 'flex';
+          modeWrap.innerHTML = '';
+          [
+            { id: 'auto', label: 'Auto' },
+            { id: 'voicemeeter', label: 'Voicemeeter' },
+            { id: 'windows', label: 'Windows' },
+          ].forEach(m => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip' + (activeMode === m.id ? ' active' : '');
+            b.textContent = m.label;
+            b.addEventListener('click', async () => {
+              vibrate(14);
+              try {
+                await api('/api/audio/routing', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ mode: m.id, audioControlMode: m.id }),
+                });
+                showToast('Audio-Steuerung: ' + m.label);
+                loadAudioMixer();
+              } catch (e) { showToast(e.message, true); }
+            });
+            modeWrap.appendChild(b);
+          });
+
+          busWrap.innerHTML = '';
+          [0, 1, 2].forEach(busIdx => {
+            const busId = 'A' + (busIdx + 1);
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip' + (activeBusIdx === busIdx ? ' active' : '');
+            b.textContent = busId;
+            b.addEventListener('click', async () => {
+              vibrate(14);
+              try {
+                await api('/api/audio/routing', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ bus: busIdx, audioVoicemeeterBus: busIdx, busName: busId }),
+                });
+                showToast('Ziel-Bus: ' + busId);
+                loadAudioMixer();
+              } catch (e) { showToast(e.message, true); }
+            });
+            busWrap.appendChild(b);
+          });
+        } else {
+          routingPanel.style.display = 'none';
+        }
+      }
+
+      // Sleek touch-friendly Voicemeeter Bus & Strip faders (hidden when not running)
+      if (vmWrap && vmBusList && vmStripList) {
+        const buses = Array.isArray(vm.buses) ? vm.buses : [];
+        const strips = Array.isArray(vm.strips) ? vm.strips : [];
+        if (vm.running && (buses.length || strips.length)) {
+          vmWrap.style.display = 'block';
+          vmBusList.innerHTML = '';
+          if (buses.length) {
+            const sec = document.createElement('div');
+            sec.className = 'vm-section';
+            const title = document.createElement('div');
+            title.className = 'vm-section-title';
+            title.textContent = '🎛️ Voicemeeter Ausgänge (Buses)';
+            sec.appendChild(title);
+            buses.forEach((b, i) => sec.appendChild(buildVmChannelRow(Object.assign({ index: i }, b), 'bus')));
+            vmBusList.appendChild(sec);
+          }
+          vmStripList.innerHTML = '';
+          if (strips.length) {
+            const sec = document.createElement('div');
+            sec.className = 'vm-section';
+            const title = document.createElement('div');
+            title.className = 'vm-section-title';
+            title.textContent = '🎚️ Voicemeeter Eingänge (Strips)';
+            sec.appendChild(title);
+            strips.forEach((s, i) => sec.appendChild(buildVmChannelRow(Object.assign({ index: i }, s), 'strip')));
+            vmStripList.appendChild(sec);
+          }
+        } else {
+          vmWrap.style.display = 'none';
+          vmBusList.innerHTML = '';
+          vmStripList.innerHTML = '';
+        }
+      }
+
       devWrap.innerHTML = '';
       (res.devices || []).forEach(dev => {
         const c = document.createElement('button');
@@ -5937,15 +6341,19 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       const activeThemeId = res.activeThemeId || res.activeTheme || '';
       const activeWallpaperId = res.activeWallpaperId || res.activeWallpaper || '';
       tWrap.innerHTML = '';
+      if (res.accentColor) applyDesignTokens(res);
       themeList.forEach(th => {
         const b = document.createElement('button');
         b.className = 'chip' + (activeThemeId === th.id ? ' active' : '');
         b.textContent = th.name || th.id;
         b.addEventListener('click', async () => {
           vibrate(14);
-          await api('/api/apply-theme-wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ themeId: th.id }) });
+          const applyRes = await api('/api/apply-theme-wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ themeId: th.id }) });
+          if (applyRes && applyRes.accentColor) applyDesignTokens(applyRes);
+          else if (th.accentColor) applyDesignTokens({ accentColor: th.accentColor, themeId: th.id });
           showToast('Theme: ' + (th.name || th.id));
           loadThemesAndWallpapers();
+          setTimeout(syncDesignTokens, 180);
         });
         tWrap.appendChild(b);
       });
@@ -7571,7 +7979,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       connPill.className = 'conn-pill ok';
       connText.textContent = 'Verbunden';
       sendDeviceStatus(true);
+      syncDesignTokens();
       pollTelemetry();
+      if (features.remoteControl) { loadAudioMixer(); loadThemesAndWallpapers(); }
     };
     es.onerror = () => {
       connPill.className = 'conn-pill err';
@@ -7591,7 +8001,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     });
     es.addEventListener('clipboard', (ev) => { try { const d = JSON.parse(ev.data); renderPcClipboard(d.text, d.updatedAt); } catch {} });
     es.addEventListener('pc-files', (ev) => { try { const d = JSON.parse(ev.data); renderPcFiles(d.files || []); } catch {} });
-    es.addEventListener('config', (ev) => { try { const d = JSON.parse(ev.data); if (d.features) { features = Object.assign({}, features, d.features); applyFeatureFlags(); } } catch {} });
+    es.addEventListener('config', (ev) => { try { const d = JSON.parse(ev.data); if (d.features) { features = Object.assign({}, features, d.features); applyFeatureFlags(); } syncDesignTokens(); } catch {} });
     es.addEventListener('ring', (ev) => { try { const d = JSON.parse(ev.data); triggerRing(d.message, d.durationMs); } catch { triggerRing('DeskPulse Studio klingelt!', 10000); } });
     es.addEventListener('shutdown', () => {
       connPill.className = 'conn-pill err';
@@ -7624,7 +8034,9 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   });
 
   connectSse();
+  syncDesignTokens();
   pollTelemetry();
+  if (features.remoteControl) { loadAudioMixer(); loadThemesAndWallpapers(); }
   setInterval(() => { if (activeTab === 'deck') pollTelemetry(); }, 3000);
   setInterval(updateSleepBadge, 1000);
   setInterval(() => { renderBatteryUi(); sendDeviceStatus(true); }, 60000);

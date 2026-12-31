@@ -9,7 +9,7 @@
   <style>
     :root {
       --wake-state-color: var(--dp-accent, #38bdf8);
-      --wake-state-secondary: #a855f7;
+      --wake-state-secondary: color-mix(in srgb, var(--dp-accent, #38bdf8) 65%, #a855f7);
     }
 
     * {
@@ -119,10 +119,10 @@
     /* Mode palettes */
     .wake-pill[data-mode="listening"] {
       --wake-state-color: var(--dp-accent, #38bdf8);
-      --wake-state-secondary: #a855f7;
+      --wake-state-secondary: color-mix(in srgb, var(--dp-accent, #38bdf8) 65%, #a855f7);
     }
     .wake-pill[data-mode="thinking"] {
-      --wake-state-color: #a855f7;
+      --wake-state-color: color-mix(in srgb, var(--dp-accent, #38bdf8) 55%, #a855f7);
       --wake-state-secondary: var(--dp-accent, #38bdf8);
     }
     .wake-pill[data-mode="speaking"] {

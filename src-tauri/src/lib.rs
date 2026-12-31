@@ -5,9 +5,11 @@ pub mod portals_rules;
 pub mod store;
 pub mod telemetry;
 pub mod updater;
+pub mod voicemeeter;
 pub mod wallpapers;
 pub mod win32_shell;
 pub mod win_anim;
+pub mod win_styler;
 
 use chrono::Timelike;
 use notify::{RecursiveMode, Watcher};
@@ -42,7 +44,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.1.0";
+const APP_VERSION: &str = "3.2.0";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -1171,6 +1173,108 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
         })
     }
 
+    fn on_voicemeeter_set(&self, payload: Value) -> BoxFuture<Value> {
+        Box::pin(async move {
+            let kind = payload["kind"].as_str().unwrap_or("bus").to_string();
+            let index = payload["index"].as_u64().unwrap_or(0) as u32;
+            let param = payload["param"].as_str().unwrap_or("volumePct").to_string();
+            let value = if let Some(b) = payload["value"].as_bool() {
+                if b { 1.0 } else { 0.0 }
+            } else {
+                payload["value"].as_f64().unwrap_or(0.0) as f32
+            };
+            match tokio::task::spawn_blocking(move || {
+                voicemeeter::set_parameter(&kind, index, &param, value)
+            })
+            .await
+            {
+                Ok(Ok(val)) => val,
+                Ok(Err(err)) => json!({ "ok": false, "error": err }),
+                Err(e) => json!({ "ok": false, "error": e.to_string() }),
+            }
+        })
+    }
+
+    fn on_audio_set_routing(&self, payload: Value) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let Some(s) = st else {
+                return json!({ "ok": false });
+            };
+            let mut patch = serde_json::Map::new();
+            if let Some(m) = payload["mode"].as_str() {
+                let norm = match m.trim().to_lowercase().as_str() {
+                    "windows" | "voicemeeter" | "auto" => m.trim().to_lowercase(),
+                    _ => "auto".to_string(),
+                };
+                patch.insert("audioControlMode".to_string(), json!(norm));
+            }
+            if let Some(b) = payload["vmBus"].as_i64() {
+                patch.insert("audioVoicemeeterBus".to_string(), json!(b.clamp(-1, 7)));
+            } else if let Some(bs) = payload["vmBus"].as_str() {
+                let mapped = match bs.trim().to_uppercase().as_str() {
+                    "ALL" | "-1" => -1,
+                    "A1" => 0,
+                    "A2" => 1,
+                    "A3" => 2,
+                    "A4" => 3,
+                    "A5" => 4,
+                    "B1" => 5,
+                    "B2" => 6,
+                    "B3" => 7,
+                    other => other.parse::<i64>().unwrap_or(0).clamp(-1, 7),
+                };
+                patch.insert("audioVoicemeeterBus".to_string(), json!(mapped));
+            }
+            if let Some(d) = payload["masterDeviceId"].as_str() {
+                patch.insert("audioMasterDeviceId".to_string(), json!(d.trim()));
+            }
+            if !patch.is_empty() {
+                s.store.update_settings(Value::Object(patch));
+            }
+            sync_audio_routing_config(&s);
+            s.broadcast_state();
+            let mixer = tokio::task::spawn_blocking(audio::get_audio_mixer_state)
+                .await
+                .unwrap_or_else(|_| json!({}));
+            json!({
+                "ok": true,
+                "activeBackend": mixer["activeBackend"],
+                "audioControlMode": mixer["audioControlMode"],
+                "audioVoicemeeterBus": mixer["audioVoicemeeterBus"],
+                "audioMasterDeviceId": mixer["audioMasterDeviceId"]
+            })
+        })
+    }
+
+    fn on_get_design_tokens(&self) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let Some(s) = st else {
+                return json!({ "ok": true, "accentColor": "#38bdf8", "themeId": "glass-dark", "surfaceStyle": "glass", "mode": "dark" });
+            };
+            let state = s.store.get_state();
+            let settings = &state["settings"];
+            let theme_id = settings["themeId"].as_str().unwrap_or("glass-dark");
+            let theme = &state["themes"][theme_id];
+            let accent = settings["accentColor"]
+                .as_str()
+                .or_else(|| theme["accentColor"].as_str())
+                .unwrap_or("#38bdf8");
+            let surface_style = settings["surfaceStyle"].as_str().unwrap_or("glass");
+            let mode = theme["mode"].as_str().unwrap_or("dark");
+            json!({
+                "ok": true,
+                "accentColor": accent,
+                "themeId": theme_id,
+                "surfaceStyle": surface_style,
+                "mode": mode,
+                "glowIntensity": settings["glowIntensity"].as_u64().unwrap_or(50),
+                "borderWidth": settings["borderWidth"].as_u64().unwrap_or(1)
+            })
+        })
+    }
+
     fn on_notify_from_phone(&self, _payload: PhoneNotification) {
         if let Some(st) = self.get() {
             st.emit_all(
@@ -1996,7 +2100,46 @@ fn sync_win_anim_config(state: &AppState) {
     win_anim::update_config(active && !gaming && anim_open, style, speed);
 }
 
+fn sync_audio_routing_config(state: &AppState) {
+    let st = state.store.get_state();
+    let s = &st["settings"];
+    let mode = s["audioControlMode"].as_str().unwrap_or("auto");
+    let vm_bus = s["audioVoicemeeterBus"].as_i64().unwrap_or(0) as i32;
+    let master_dev = s["audioMasterDeviceId"].as_str().unwrap_or("");
+    audio::configure_audio_routing(mode, vm_bus, master_dev);
+}
+
+fn sync_win_style_config(state: &AppState) {
+    let st = state.store.get_state();
+    let s = &st["settings"];
+    let active = s["deskPulseActive"].as_bool().unwrap_or(true);
+    let enabled = active && s["winStyleEnabled"].as_bool().unwrap_or(false);
+    let theme_id = s["themeId"].as_str().unwrap_or("glass-dark");
+    let theme = &st["themes"][theme_id];
+    let dark_mode = theme["mode"].as_str().unwrap_or("dark") != "light";
+    let theme_header_rgb = theme["headerBg"].as_str().unwrap_or("30, 41, 59").to_string();
+    let accent_hex = s["accentColor"]
+        .as_str()
+        .or_else(|| theme["accentColor"].as_str())
+        .unwrap_or("#38bdf8")
+        .to_string();
+    win_styler::update_config(win_styler::WinStyleConfig {
+        enabled,
+        caption_mode: s["winStyleCaptionMode"].as_str().unwrap_or("theme").to_string(),
+        caption_color: s["winStyleCaptionColor"].as_str().unwrap_or("#1e293b").to_string(),
+        border_mode: s["winStyleBorderMode"].as_str().unwrap_or("accent").to_string(),
+        border_color: s["winStyleBorderColor"].as_str().unwrap_or(&accent_hex).to_string(),
+        corners: s["winStyleCorners"].as_str().unwrap_or("round").to_string(),
+        backdrop: s["winStyleBackdrop"].as_str().unwrap_or("default").to_string(),
+        dark_mode,
+        theme_header_rgb,
+        accent_hex,
+    });
+}
+
 fn sync_all_windows(app: &AppHandle, state: &AppState) {
+    sync_audio_routing_config(state);
+    sync_win_style_config(state);
     sync_win_anim_config(state);
     sync_wallpaper_windows(app, state);
     sync_fences_windows(app, state);
@@ -2367,6 +2510,9 @@ fn restore_native_desktop_on_deactivate(state: &AppState) {
 fn clean_shutdown(app: &AppHandle, state: &AppState) {
     state.quitting.store(true, Ordering::SeqCst);
     state.phone_sync.stop_sync();
+    win_anim::shutdown_window_animator();
+    win_styler::reset_all_windows();
+    voicemeeter::shutdown();
     let _ = state.store.save();
     *state.audio_fft.lock() = None;
     if let Some(mut guard) = state.appbar_guard.lock().take() {
@@ -4895,6 +5041,60 @@ async fn dp_invoke(
             Ok(json!({ "ok": ok }))
         }
 
+        "audio:voicemeeter-set" => {
+            let payload = arg(0);
+            let kind = payload["kind"].as_str().unwrap_or("bus").to_string();
+            let index = payload["index"].as_u64().unwrap_or(0) as u32;
+            let param = payload["param"].as_str().unwrap_or("volumePct").to_string();
+            let value = if let Some(b) = payload["value"].as_bool() {
+                if b { 1.0 } else { 0.0 }
+            } else {
+                payload["value"].as_f64().unwrap_or(0.0) as f32
+            };
+            let res = tokio::task::spawn_blocking(move || {
+                voicemeeter::set_parameter(&kind, index, &param, value)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            Ok(res)
+        }
+
+        "audio:set-routing" => {
+            let payload = arg(0);
+            let mut patch = serde_json::Map::new();
+            if let Some(m) = payload["mode"].as_str() {
+                let norm = match m.trim().to_lowercase().as_str() {
+                    "windows" | "voicemeeter" | "auto" => m.trim().to_lowercase(),
+                    _ => "auto".to_string(),
+                };
+                patch.insert("audioControlMode".to_string(), json!(norm));
+            }
+            if let Some(b) = payload["vmBus"].as_i64() {
+                patch.insert("audioVoicemeeterBus".to_string(), json!(b.clamp(-1, 7)));
+            }
+            if let Some(d) = payload["masterDeviceId"].as_str() {
+                patch.insert("audioMasterDeviceId".to_string(), json!(d.trim()));
+            }
+            if !patch.is_empty() {
+                st.store.update_settings(Value::Object(patch));
+            }
+            sync_audio_routing_config(&st);
+            st.broadcast_state();
+            let mixer = tokio::task::spawn_blocking(audio::get_audio_mixer_state)
+                .await
+                .unwrap_or_else(|_| json!({}));
+            Ok(json!({ "ok": true, "mixer": mixer }))
+        }
+
+        "win-style:reset" => {
+            st.store.update_settings(json!({ "winStyleEnabled": false }));
+            tokio::task::spawn_blocking(win_styler::reset_all_windows)
+                .await
+                .ok();
+            st.broadcast_state();
+            Ok(json!({ "ok": true }))
+        }
+
         // ---- 7. Dynamic Shelf ----
         "shelf:toggle" => {
             let (x, y) = popup_dock_coords(&st, 360.0, 440.0, "right");
@@ -5468,6 +5668,9 @@ pub fn run() {
 
             // 4. Spawn all desktop windows (Wallpapers, Fences, Widgets, Taskbar/Dock) + Show Studio
             sync_all_windows(&handle, &state_for_setup);
+            sync_audio_routing_config(&state_for_setup);
+            win_styler::start_window_styler();
+            sync_win_style_config(&state_for_setup);
             sync_win_anim_config(&state_for_setup);
             win_anim::start_window_animator();
             open_studio_window(&handle, None);

@@ -121,7 +121,7 @@
       padding: 0 14px 0 11px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.28);
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 46%, var(--dp-accent) 100%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--dp-accent) 72%, #312e81) 0%, color-mix(in srgb, var(--dp-accent) 85%, #6d28d9) 46%, var(--dp-accent) 100%);
       color: #ffffff;
       font-size: 12.5px;
       font-weight: 700;
@@ -131,7 +131,7 @@
       align-items: center;
       gap: 7px;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36),
-                  0 6px 18px color-mix(in srgb, var(--dp-accent) 42%, rgba(99, 102, 241, 0.35));
+                  0 6px 18px rgba(var(--dp-accent-rgb, 56, 189, 248), 0.42);
       transition: transform calc(0.22s / var(--dp-anim-speed)) var(--dp-ease),
                   box-shadow calc(0.22s / var(--dp-anim-speed)) var(--dp-ease),
                   filter calc(0.18s / var(--dp-anim-speed)) ease;
@@ -142,7 +142,7 @@
       transform: translateY(-2px) scale(1.035);
       filter: brightness(1.09);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45),
-                  0 10px 24px color-mix(in srgb, var(--dp-accent) 55%, rgba(99, 102, 241, 0.42));
+                  0 10px 24px rgba(var(--dp-accent-rgb, 56, 189, 248), 0.55);
     }
 
     .tb-brand:active {

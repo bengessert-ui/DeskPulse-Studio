@@ -1,11 +1,19 @@
 :root {
   --dp-accent: #38bdf8;
+  --dp-accent-rgb: 56, 189, 248;
   --dp-on-accent: #082f49;
+  --dp-accent-soft: rgba(var(--dp-accent-rgb, 56, 189, 248), 0.16);
+  --dp-accent-strong: rgba(var(--dp-accent-rgb, 56, 189, 248), 0.48);
+  --dp-accent-glow: rgba(var(--dp-accent-rgb, 56, 189, 248), var(--dp-glow-alpha, 0.22));
   --dp-surface-rgb: 15, 23, 42;
   --dp-header-rgb: 30, 41, 59;
   --dp-text: #f8fafc;
   --dp-muted: #94a3b8;
   --dp-border: rgba(255, 255, 255, 0.14);
+  --dp-border-width: 1px;
+  --dp-accent-border-pct: 35%;
+  --dp-glow-alpha: 0.22;
+  --dp-font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --dp-tint-1: rgba(255, 255, 255, 0.055);
   --dp-tint-2: rgba(255, 255, 255, 0.09);
   --dp-tint-hover: rgba(255, 255, 255, 0.15);
@@ -29,7 +37,7 @@
   --dp-shadow-soft: 0 10px 28px -10px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.22);
   --dp-glow: 0 16px 44px -12px rgba(0, 0, 0, 0.52), 0 4px 14px -4px rgba(0, 0, 0, 0.28);
   --dp-pill-bg: color-mix(in srgb, var(--dp-accent) 14%, rgba(var(--dp-header-rgb), 0.56));
-  --dp-pill-border: color-mix(in srgb, var(--dp-accent) 34%, var(--dp-border));
+  --dp-pill-border: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
   --dp-transition: 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   --dp-transition-fast: 0.14s cubic-bezier(0.22, 1, 0.36, 1);
   --dp-scrollbar-thumb: rgba(148, 163, 184, 0.28);
@@ -64,12 +72,90 @@
   --dp-shadow-soft: 0 10px 24px -10px rgba(15, 23, 42, 0.15), 0 2px 6px rgba(15, 23, 42, 0.08);
   --dp-glow: 0 14px 38px -12px rgba(15, 23, 42, 0.2), 0 4px 12px -4px rgba(15, 23, 42, 0.1);
   --dp-pill-bg: color-mix(in srgb, var(--dp-accent) 12%, rgba(255, 255, 255, 0.72));
-  --dp-pill-border: color-mix(in srgb, var(--dp-accent) 30%, rgba(15, 23, 42, 0.12));
+  --dp-pill-border: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), rgba(15, 23, 42, 0.12));
   --dp-scrollbar-thumb: rgba(15, 23, 42, 0.18);
   --dp-scrollbar-thumb-hover: rgba(15, 23, 42, 0.36);
   --dp-danger: #dc2626;
   --dp-success: #16a34a;
   --dp-warn: #d97706;
+}
+
+/* Global Surface Styles (v3.2.0) */
+:root[data-surface-style="glass"] {
+  --dp-saturate: 155%;
+  --dp-backdrop: blur(var(--dp-blur, 24px)) saturate(155%);
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
+}
+
+:root[data-surface-style="acrylic"] {
+  --dp-saturate: 190%;
+  --dp-backdrop: blur(calc(var(--dp-blur, 24px) + 10px)) saturate(190%);
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), rgba(255, 255, 255, 0.22));
+  --dp-inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+:root[data-surface-style="solid"] {
+  --dp-opacity: 0.97;
+  --dp-blur: 0px;
+  --dp-saturate: 100%;
+  --dp-backdrop: none;
+  --dp-specular: rgba(255, 255, 255, 0.06);
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
+}
+
+:root[data-surface-style="neon"] {
+  --dp-saturate: 170%;
+  --dp-backdrop: blur(var(--dp-blur, 24px)) saturate(170%);
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) max(var(--dp-accent-border-pct, 35%), 55%), var(--dp-border));
+  --dp-glow: 0 0 22px var(--dp-accent-glow), 0 0 42px color-mix(in srgb, var(--dp-accent) 18%, transparent), 0 14px 36px rgba(0, 0, 0, 0.55);
+  --dp-shadow-elev: 0 0 24px var(--dp-accent-glow), 0 18px 46px -12px rgba(0, 0, 0, 0.62);
+}
+
+:root[data-surface-style="minimal"] {
+  --dp-blur: 8px;
+  --dp-saturate: 115%;
+  --dp-backdrop: blur(8px) saturate(115%);
+  --dp-glow: 0 6px 20px -8px rgba(0, 0, 0, 0.35);
+  --dp-shadow-elev: 0 10px 26px -10px rgba(0, 0, 0, 0.42);
+  --dp-inset-highlight: none;
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) calc(var(--dp-accent-border-pct, 35%) * 0.5), var(--dp-border));
+}
+
+:root[data-surface-style="gradient"] {
+  --dp-saturate: 165%;
+  --dp-backdrop: blur(var(--dp-blur, 24px)) saturate(165%);
+  --dp-border-crisp: color-mix(in srgb, var(--dp-accent) max(var(--dp-accent-border-pct, 35%), 42%), var(--dp-border));
+  --dp-glow: 0 14px 40px -10px var(--dp-accent-glow), 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-surface-style="solid"] .dp-panel:not(.snap-backdrop),
+:root[data-surface-style="solid"] .dp-glass-card,
+:root[data-surface-style="solid"] .fence-shell,
+:root[data-surface-style="solid"] .widget-shell,
+:root[data-surface-style="solid"] .taskbar-shell {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgb(var(--dp-surface-rgb)) !important;
+}
+
+:root[data-surface-style="gradient"] .dp-panel:not(.snap-backdrop),
+:root[data-surface-style="gradient"] .dp-glass-card,
+:root[data-surface-style="gradient"] .fence-shell,
+:root[data-surface-style="gradient"] .widget-shell {
+  background-image: linear-gradient(
+    145deg,
+    rgba(var(--dp-accent-rgb, 56, 189, 248), 0.14) 0%,
+    rgba(var(--dp-surface-rgb), calc(var(--dp-opacity, 0.72) + 0.08)) 48%,
+    rgba(var(--dp-header-rgb), calc(var(--dp-opacity, 0.72) + 0.12)) 100%
+  ) !important;
+}
+
+:root[data-surface-style="neon"] .dp-panel:not(.snap-backdrop),
+:root[data-surface-style="neon"] .dp-glass-card,
+:root[data-surface-style="neon"] .fence-shell,
+:root[data-surface-style="neon"] .widget-shell {
+  border-color: color-mix(in srgb, var(--dp-accent) max(var(--dp-accent-border-pct, 35%), 52%), var(--dp-border)) !important;
+  box-shadow: var(--dp-inset-highlight), 0 0 20px var(--dp-accent-glow), 0 12px 32px -10px rgba(0, 0, 0, 0.55) !important;
 }
 
 /* Selectable Animation Styles */
@@ -449,7 +535,7 @@
     box-shadow: 0 0 12px color-mix(in srgb, var(--dp-accent) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
   50% {
-    box-shadow: 0 0 24px color-mix(in srgb, var(--dp-accent) 75%, transparent), 0 0 36px rgba(168, 85, 247, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    box-shadow: 0 0 24px color-mix(in srgb, var(--dp-accent) 75%, transparent), 0 0 36px var(--dp-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
   }
 }
 
@@ -483,10 +569,19 @@
 }
 
 body {
-  font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: var(--dp-font-family, 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif);
   color: var(--dp-text);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+.dp-surface {
+  border-width: var(--dp-border-width, 1px);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
+  box-shadow: var(--dp-inset-highlight), 0 0 20px var(--dp-accent-glow), var(--dp-shadow-soft);
+  backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
+  -webkit-backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
 }
 
 /* Unified zero-skip popup panel keyframe animation & glassmorphism base */
@@ -499,10 +594,10 @@ body {
 }
 
 .dp-panel:not(.snap-backdrop) {
-  backdrop-filter: blur(24px) saturate(155%);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
-  border: 1px solid var(--dp-border);
-  box-shadow: var(--dp-inset-highlight), var(--dp-glow, var(--dp-shadow-elev));
+  backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
+  -webkit-backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
+  border: var(--dp-border-width, 1px) solid color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
+  box-shadow: var(--dp-inset-highlight), 0 0 22px var(--dp-accent-glow), var(--dp-glow, var(--dp-shadow-elev));
 }
 
 .dp-panel.is-open {
@@ -727,10 +822,10 @@ body {
     rgba(var(--dp-surface-rgb), calc(min(0.92, var(--dp-opacity, 0.72) + 0.08))) 0%,
     rgba(var(--dp-surface-rgb), calc(max(0.42, var(--dp-opacity, 0.72) - 0.04))) 100%
   );
-  backdrop-filter: blur(24px) saturate(155%);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
-  border: 1px solid var(--dp-border);
-  box-shadow: var(--dp-inset-highlight), var(--dp-shadow-soft);
+  backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
+  -webkit-backdrop-filter: var(--dp-backdrop, blur(24px) saturate(155%));
+  border: var(--dp-border-width, 1px) solid color-mix(in srgb, var(--dp-accent) var(--dp-accent-border-pct, 35%), var(--dp-border));
+  box-shadow: var(--dp-inset-highlight), 0 0 18px var(--dp-accent-glow), var(--dp-shadow-soft);
   transition:
     transform var(--dp-transition),
     border-color var(--dp-transition),

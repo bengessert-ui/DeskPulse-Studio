@@ -7,106 +7,229 @@
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="studio.css" />
   <style>
-    /* v3.0.14 Showcase Glass Modernization Layer (keeps studio.css untouched) */
+    /* v3.2.0 Live-Theme & Design-Hub Modernization Layer (keeps studio.css untouched) */
     :root {
-      --st-glass-bg: rgba(13, 19, 36, 0.78);
-      --st-glass-card: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%), rgba(15, 23, 42, 0.72);
-      --st-glass-card-sub: rgba(10, 16, 30, 0.62);
-      --st-glass-border: rgba(255, 255, 255, 0.095);
-      --st-glass-border-hover: rgba(56, 189, 248, 0.42);
+      --dp-accent-rgb: 56, 189, 248;
+      --dp-surface-rgb: 15, 23, 42;
+      --dp-header-rgb: 30, 41, 59;
+      --dp-border-width: 1px;
+      --dp-accent-border-strength: 32;
+      --dp-glow-intensity: 45;
+      --dp-font-scale: 1;
+      --dp-font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --st-accent: var(--dp-accent, #38bdf8);
+      --st-accent-2: color-mix(in srgb, var(--st-accent) 68%, #6366f1 32%);
+      --st-accent-soft: color-mix(in srgb, var(--st-accent) 82%, #ffffff 18%);
+      --st-accent-rgb: var(--dp-accent-rgb, 56, 189, 248);
+      --st-glass-bg: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
+      --st-glass-card:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.015) 100%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.74);
+      --st-glass-card-sub: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.6);
+      --st-glass-border: color-mix(in srgb, var(--st-accent) calc(var(--dp-accent-border-strength, 32) * 0.45%), rgba(255, 255, 255, 0.1));
+      --st-glass-border-hover: color-mix(in srgb, var(--st-accent) calc(28% + var(--dp-accent-border-strength, 32) * 0.55%), rgba(255, 255, 255, 0.18));
       --st-specular: inset 0 1px 0 rgba(255, 255, 255, 0.085);
-      --st-card-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      --st-cta-grad: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
-      --st-cta-shadow: 0 6px 20px rgba(56, 189, 248, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+      --st-card-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.28),
+        0 0 calc(var(--dp-glow-intensity, 45) * 0.22px) color-mix(in srgb, var(--st-accent) calc(var(--dp-glow-intensity, 45) * 0.22%), transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --st-cta-grad: linear-gradient(135deg, var(--st-accent) 0%, var(--st-accent-2) 100%);
+      --st-cta-shadow:
+        0 6px 20px color-mix(in srgb, var(--st-accent) calc(18% + var(--dp-glow-intensity, 45) * 0.35%), transparent),
+        0 0 0 1px rgba(255, 255, 255, 0.14) inset;
       --st-pill-radius: 999px;
-      --st-card-radius: 16px;
+      --st-card-radius: var(--dp-radius, 16px);
+      --st-text-main: var(--dp-text, #f8fafc);
+      --st-text-muted: var(--dp-muted, #94a3b8);
+    }
+
+    :root[data-theme-mode="light"] {
+      --st-glass-bg: rgba(var(--dp-surface-rgb, 241, 245, 249), 0.86);
+      --st-glass-card:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.62) 100%),
+        rgba(var(--dp-surface-rgb, 241, 245, 249), 0.78);
+      --st-glass-card-sub: rgba(255, 255, 255, 0.66);
+      --st-glass-border: color-mix(in srgb, var(--st-accent) calc(var(--dp-accent-border-strength, 32) * 0.35%), rgba(15, 23, 42, 0.14));
+      --st-card-shadow:
+        0 10px 26px rgba(15, 23, 42, 0.11),
+        0 0 calc(var(--dp-glow-intensity, 45) * 0.16px) color-mix(in srgb, var(--st-accent) calc(var(--dp-glow-intensity, 45) * 0.18%), transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --st-text-main: var(--dp-text, #0f172a);
+      --st-text-muted: var(--dp-muted, #475569);
     }
 
     html, body {
-      background: #060a14;
+      background: rgb(var(--dp-surface-rgb, 10, 15, 29));
+      color: var(--st-text-main);
+      font-family: var(--dp-font-family);
+      font-size: calc(14px * var(--dp-font-scale, 1));
       font-feature-settings: "cv02", "cv03", "cv04", "cv11";
       -webkit-font-smoothing: antialiased;
     }
 
     .studio-app {
       background:
-        radial-gradient(ellipse 68% 48% at 8% -4%, rgba(56, 189, 248, 0.14), transparent 60%),
-        radial-gradient(ellipse 56% 52% at 96% 100%, rgba(99, 102, 241, 0.16), transparent 62%),
-        radial-gradient(ellipse 40% 34% at 62% 18%, rgba(16, 185, 129, 0.055), transparent 60%),
-        linear-gradient(160deg, #090e1c 0%, #070b16 100%);
+        radial-gradient(ellipse 68% 48% at 8% -4%, color-mix(in srgb, var(--st-accent) 16%, transparent), transparent 60%),
+        radial-gradient(ellipse 56% 52% at 96% 100%, color-mix(in srgb, var(--st-accent-2) 17%, transparent), transparent 62%),
+        radial-gradient(ellipse 40% 34% at 62% 18%, color-mix(in srgb, var(--st-accent) 6%, transparent), transparent 60%),
+        linear-gradient(160deg, color-mix(in srgb, rgb(var(--dp-surface-rgb, 15, 23, 42)) 92%, #000000) 0%, color-mix(in srgb, rgb(var(--dp-surface-rgb, 15, 23, 42)) 80%, #000000) 100%);
+    }
+
+    :root[data-theme-mode="light"] .studio-app {
+      background:
+        radial-gradient(ellipse 68% 48% at 8% -4%, color-mix(in srgb, var(--st-accent) 14%, transparent), transparent 60%),
+        radial-gradient(ellipse 56% 52% at 96% 100%, color-mix(in srgb, var(--st-accent-2) 12%, transparent), transparent 62%),
+        linear-gradient(160deg, rgb(var(--dp-surface-rgb, 241, 245, 249)) 0%, color-mix(in srgb, rgb(var(--dp-surface-rgb, 241, 245, 249)) 94%, #e2e8f0) 100%);
+    }
+
+    /* Surface style live previews inside Studio */
+    :root[data-surface-style="solid"] .panel-box,
+    :root[data-surface-style="solid"] .stat-card,
+    :root[data-surface-style="solid"] .setup-card,
+    :root[data-surface-style="solid"] .theme-card,
+    :root[data-surface-style="solid"] .widget-card,
+    :root[data-surface-style="solid"] .fence-row,
+    :root[data-surface-style="solid"] .changelog-release-card {
+      background: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.96);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    :root[data-surface-style="acrylic"] .panel-box,
+    :root[data-surface-style="acrylic"] .stat-card,
+    :root[data-surface-style="acrylic"] .theme-card,
+    :root[data-surface-style="acrylic"] .widget-card {
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+    }
+
+    :root[data-surface-style="neon"] .panel-box,
+    :root[data-surface-style="neon"] .stat-card,
+    :root[data-surface-style="neon"] .theme-card.active,
+    :root[data-surface-style="neon"] .widget-card.active {
+      border-color: color-mix(in srgb, var(--st-accent) 68%, rgba(255, 255, 255, 0.14));
+      box-shadow:
+        0 0 calc(8px + var(--dp-glow-intensity, 45) * 0.35px) color-mix(in srgb, var(--st-accent) 34%, transparent),
+        0 10px 28px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 color-mix(in srgb, var(--st-accent) 32%, transparent);
+    }
+
+    :root[data-surface-style="minimal"] .panel-box,
+    :root[data-surface-style="minimal"] .stat-card,
+    :root[data-surface-style="minimal"] .theme-card,
+    :root[data-surface-style="minimal"] .widget-card,
+    :root[data-surface-style="minimal"] .changelog-release-card {
+      background: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.65);
+      box-shadow: none;
+    }
+
+    :root[data-surface-style="gradient"] .panel-box,
+    :root[data-surface-style="gradient"] .stat-card,
+    :root[data-surface-style="gradient"] .theme-card,
+    :root[data-surface-style="gradient"] .changelog-release-card {
+      background:
+        linear-gradient(145deg, color-mix(in srgb, var(--st-accent) 13%, rgba(var(--dp-surface-rgb, 15, 23, 42), 0.82)) 0%, color-mix(in srgb, var(--st-accent-2) 10%, rgba(var(--dp-surface-rgb, 15, 23, 42), 0.72)) 100%);
     }
 
     /* Sleek frosted Titlebar */
     .titlebar {
       height: 44px;
       min-height: 44px;
-      background: rgba(11, 16, 30, 0.82);
+      background: rgba(var(--dp-surface-rgb, 11, 16, 30), 0.82);
       backdrop-filter: blur(22px) saturate(155%);
       -webkit-backdrop-filter: blur(22px) saturate(155%);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.075);
-      box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+    }
+
+    :root[data-theme-mode="light"] .titlebar,
+    :root[data-theme-mode="light"] .sidebar,
+    :root[data-theme-mode="light"] .sidebar-sticky-top,
+    :root[data-theme-mode="light"] .sidebar-footer {
+      background: rgba(var(--dp-surface-rgb, 241, 245, 249), 0.86);
+      border-color: rgba(15, 23, 42, 0.1);
     }
 
     .brand-logo {
       border-radius: 8px;
-      background: linear-gradient(135deg, #38bdf8, #6366f1);
-      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--st-accent) 36%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.32);
     }
 
     .brand-tag {
       border-radius: var(--st-pill-radius);
       padding: 2.5px 9px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.16));
-      border: 1px solid rgba(125, 211, 252, 0.28);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 18%, transparent), color-mix(in srgb, var(--st-accent-2) 16%, transparent));
+      border: 1px solid color-mix(in srgb, var(--st-accent) 34%, transparent);
+      color: var(--st-accent-soft);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
       letter-spacing: 0.2px;
     }
 
+    :root[data-theme-mode="light"] .brand-tag,
+    :root[data-theme-mode="light"] .badge,
+    :root[data-theme-mode="light"] .nav-pill:not(.nav-pill-emerald) {
+      color: color-mix(in srgb, var(--st-accent) 85%, #0f172a 15%);
+    }
+
     .win-btn {
       border-radius: 8px;
+      color: var(--st-text-muted);
       transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
     }
 
     .win-btn:hover {
       background: rgba(255, 255, 255, 0.1);
+      color: var(--st-text-main);
     }
 
     /* Glass Sidebar with glowing active pill */
     .sidebar {
       width: 256px;
       min-width: 256px;
-      background: rgba(11, 16, 30, 0.72);
+      background: rgba(var(--dp-surface-rgb, 11, 16, 30), 0.72);
       backdrop-filter: blur(24px) saturate(150%);
       -webkit-backdrop-filter: blur(24px) saturate(150%);
-      border-right: 1px solid rgba(255, 255, 255, 0.075);
+      border-right: 1px solid rgba(255, 255, 255, 0.08);
       box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.025);
     }
 
     .sidebar-sticky-top {
-      background: rgba(11, 16, 30, 0.86);
+      background: rgba(var(--dp-surface-rgb, 11, 16, 30), 0.86);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border-bottom: 1px solid rgba(255, 255, 255, 0.065);
       padding: 14px 12px 11px;
     }
 
+    .sidebar-brand-title strong {
+      color: var(--st-text-main);
+    }
+
     .sidebar-search-input {
       border-radius: 11px;
       border: 1px solid rgba(255, 255, 255, 0.09);
       background: rgba(255, 255, 255, 0.045);
+      color: var(--st-text-main);
       box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
       padding: 8px 28px 8px 11px;
       transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
 
+    :root[data-theme-mode="light"] .sidebar-search-input {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(15, 23, 42, 0.14);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
     .sidebar-search-input:focus {
-      border-color: rgba(56, 189, 248, 0.58);
-      background: rgba(56, 189, 248, 0.06);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      border-color: color-mix(in srgb, var(--st-accent) 62%, transparent);
+      background: color-mix(in srgb, var(--st-accent) 8%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-accent) 16%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
 
     .nav-group-label {
-      color: #64748b;
+      color: var(--st-text-muted);
       letter-spacing: 1px;
       padding: 2px 11px 5px;
     }
@@ -115,20 +238,25 @@
       position: relative;
       border-radius: 11px;
       padding: 8px 11px;
+      color: var(--st-text-muted);
       transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.18s ease, transform 0.12s ease;
     }
 
     .nav-item:hover {
       background: rgba(255, 255, 255, 0.065);
-      color: #f8fafc;
+      color: var(--st-text-main);
+    }
+
+    :root[data-theme-mode="light"] .nav-item:hover {
+      background: rgba(15, 23, 42, 0.06);
     }
 
     .nav-item.active {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.16));
-      border-color: rgba(56, 189, 248, 0.42);
-      color: #e0f2fe;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 22%, transparent), color-mix(in srgb, var(--st-accent-2) 16%, transparent));
+      border-color: color-mix(in srgb, var(--st-accent) 44%, transparent);
+      color: var(--st-text-main);
       box-shadow:
-        0 4px 16px rgba(56, 189, 248, 0.18),
+        0 4px 16px color-mix(in srgb, var(--st-accent) 18%, transparent),
         inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
 
@@ -140,23 +268,26 @@
       bottom: 22%;
       width: 3px;
       border-radius: 999px;
-      background: linear-gradient(180deg, #38bdf8, #818cf8);
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+      background: linear-gradient(180deg, var(--st-accent), var(--st-accent-2));
+      box-shadow: 0 0 10px color-mix(in srgb, var(--st-accent) 85%, transparent);
     }
 
     .nav-item.active svg {
-      color: #7dd3fc;
-      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+      color: var(--st-accent);
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--st-accent) 45%, transparent));
     }
 
     .nav-pill {
       border-radius: var(--st-pill-radius);
       padding: 2px 7.5px;
+      background: color-mix(in srgb, var(--st-accent) 16%, transparent);
+      color: var(--st-accent-soft);
+      border-color: color-mix(in srgb, var(--st-accent) 32%, transparent);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
     .sidebar-footer {
-      background: rgba(8, 12, 24, 0.82);
+      background: rgba(var(--dp-surface-rgb, 8, 12, 24), 0.82);
       border-top: 1px solid rgba(255, 255, 255, 0.065);
       padding: 10px 11px 11px;
     }
@@ -165,14 +296,20 @@
       border-radius: 8px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid rgba(255, 255, 255, 0.065);
+      color: var(--st-text-muted);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
       padding: 3.5px 6.5px;
     }
 
     .shortcut-chip kbd {
       border-radius: 5px;
-      background: rgba(56, 189, 248, 0.15);
-      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: color-mix(in srgb, var(--st-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--st-accent) 28%, transparent);
+      color: var(--st-accent-soft);
+    }
+
+    :root[data-theme-mode="light"] .shortcut-chip kbd {
+      color: color-mix(in srgb, var(--st-accent) 85%, #0f172a 15%);
     }
 
     /* Typography & Page Header */
@@ -191,7 +328,7 @@
     }
 
     .page-header h1 {
-      font-size: 24px;
+      font-size: calc(24px * var(--dp-font-scale, 1));
       font-weight: 750;
       letter-spacing: -0.4px;
       background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
@@ -200,9 +337,16 @@
       background-clip: text;
     }
 
+    :root[data-theme-mode="light"] .page-header h1 {
+      background: linear-gradient(180deg, #0f172a 0%, #334155 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
     .page-header p {
-      font-size: 13px;
-      color: #94a3b8;
+      font-size: calc(13px * var(--dp-font-scale, 1));
+      color: var(--st-text-muted);
       line-height: 1.5;
       margin-top: 5px;
     }
@@ -211,16 +355,35 @@
       font-size: 13px;
       font-weight: 700;
       letter-spacing: 0.2px;
-      color: #cbd5e1;
+      color: var(--st-text-muted);
       text-transform: uppercase;
-      opacity: 0.9;
+      opacity: 0.92;
+    }
+
+    .control-label strong,
+    .card-title-text strong {
+      color: var(--st-text-main);
+    }
+
+    .control-label span,
+    .card-title-text span {
+      color: var(--st-text-muted);
+    }
+
+    .slider-val {
+      color: var(--st-accent);
+    }
+
+    input[type="range"] {
+      accent-color: var(--st-accent);
     }
 
     /* Modern Glass Buttons & Gradient Primary CTAs */
     .btn {
       border-radius: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      border: var(--dp-border-width, 1px) solid rgba(255, 255, 255, 0.12);
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.04) 100%);
+      color: var(--st-text-main);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.18);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
@@ -228,10 +391,16 @@
       transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease, transform 0.12s ease, filter 0.16s ease;
     }
 
+    :root[data-theme-mode="light"] .btn {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.85) 100%);
+      border-color: rgba(15, 23, 42, 0.14);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+
     .btn:hover:not(:disabled) {
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.075) 100%);
-      border-color: rgba(255, 255, 255, 0.22);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 16px rgba(0, 0, 0, 0.26);
+      border-color: color-mix(in srgb, var(--st-accent) 42%, rgba(255, 255, 255, 0.2));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 16px rgba(0, 0, 0, 0.24);
       transform: translateY(-1px);
     }
 
@@ -241,28 +410,46 @@
 
     .btn-primary {
       background: var(--st-cta-grad);
-      border-color: rgba(255, 255, 255, 0.18);
-      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.2);
+      color: var(--dp-on-accent, #ffffff);
       box-shadow: var(--st-cta-shadow);
     }
 
     .btn-primary:hover:not(:disabled) {
-      background: linear-gradient(135deg, #56ccf8 0%, #7478f7 100%);
-      border-color: rgba(255, 255, 255, 0.28);
-      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 88%, #ffffff 12%) 0%, color-mix(in srgb, var(--st-accent-2) 88%, #ffffff 12%) 100%);
+      border-color: rgba(255, 255, 255, 0.3);
+      box-shadow: 0 8px 24px color-mix(in srgb, var(--st-accent) 38%, transparent), 0 0 0 1px rgba(255, 255, 255, 0.2) inset;
       filter: brightness(1.04);
     }
 
     .btn-danger {
       background: linear-gradient(180deg, rgba(244, 63, 94, 0.16) 0%, rgba(244, 63, 94, 0.09) 100%);
       border-color: rgba(244, 63, 94, 0.36);
+      color: #fda4af;
       box-shadow: inset 0 1px 0 rgba(255, 164, 175, 0.14);
+    }
+
+    :root[data-theme-mode="light"] .btn-danger {
+      color: #be123c;
     }
 
     .btn-danger:hover:not(:disabled) {
       background: linear-gradient(180deg, rgba(244, 63, 94, 0.26) 0%, rgba(244, 63, 94, 0.15) 100%);
       border-color: rgba(244, 63, 94, 0.56);
       box-shadow: 0 6px 18px rgba(244, 63, 94, 0.2), inset 0 1px 0 rgba(255, 164, 175, 0.2);
+    }
+
+    /* Prominent Design Reset Button */
+    .btn-reset-prominent {
+      border-color: color-mix(in srgb, var(--st-accent) 42%, rgba(255, 255, 255, 0.18));
+      background: color-mix(in srgb, var(--st-accent) 12%, rgba(255, 255, 255, 0.04));
+      color: var(--st-text-main);
+      font-weight: 700;
+    }
+
+    .btn-reset-prominent:hover:not(:disabled) {
+      border-color: var(--st-accent);
+      background: color-mix(in srgb, var(--st-accent) 22%, transparent);
     }
 
     /* Glass Bento Cards */
@@ -276,10 +463,10 @@
     .changelog-release-card {
       border-radius: var(--st-card-radius);
       background: var(--st-glass-card);
-      border: 1px solid var(--st-glass-border);
+      border: var(--dp-border-width, 1px) solid var(--st-glass-border);
       box-shadow: var(--st-card-shadow);
-      backdrop-filter: blur(18px) saturate(145%);
-      -webkit-backdrop-filter: blur(18px) saturate(145%);
+      backdrop-filter: blur(var(--dp-blur, 18px)) saturate(145%);
+      -webkit-backdrop-filter: blur(var(--dp-blur, 18px)) saturate(145%);
       transition: border-color 0.2s ease, box-shadow 0.22s ease, transform 0.18s ease, background 0.2s ease;
     }
 
@@ -291,10 +478,10 @@
     .fence-row:hover,
     .dock-pinned-item:hover,
     .changelog-release-card:hover {
-      border-color: rgba(56, 189, 248, 0.34);
+      border-color: var(--st-glass-border-hover);
       box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.34),
-        0 0 0 1px rgba(56, 189, 248, 0.08),
+        0 14px 36px rgba(0, 0, 0, 0.3),
+        0 0 calc(var(--dp-glow-intensity, 45) * 0.28px) color-mix(in srgb, var(--st-accent) calc(var(--dp-glow-intensity, 45) * 0.3%), transparent),
         inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
@@ -304,27 +491,27 @@
     }
 
     .panel-accent {
-      border-color: rgba(56, 189, 248, 0.32);
+      border-color: color-mix(in srgb, var(--st-accent) 36%, transparent);
       background:
-        radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.14), transparent 45%),
-        radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.12), transparent 50%),
-        rgba(15, 23, 42, 0.78);
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--st-accent) 16%, transparent), transparent 45%),
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent-2) 13%, transparent), transparent 50%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
     }
 
     .panel-neural {
       border-color: rgba(16, 185, 129, 0.32);
       background:
         radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.13), transparent 48%),
-        radial-gradient(circle at 100% 100%, rgba(56, 189, 248, 0.09), transparent 50%),
-        rgba(15, 23, 42, 0.78);
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent) 10%, transparent), transparent 50%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
     }
 
     .panel-memory {
-      border-color: rgba(168, 85, 247, 0.34);
+      border-color: color-mix(in srgb, var(--st-accent-2) 38%, transparent);
       background:
-        radial-gradient(circle at 0% 0%, rgba(168, 85, 247, 0.15), transparent 48%),
-        radial-gradient(circle at 100% 100%, rgba(56, 189, 248, 0.11), transparent 52%),
-        rgba(15, 23, 42, 0.78);
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--st-accent-2) 16%, transparent), transparent 48%),
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent) 12%, transparent), transparent 52%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
     }
 
     .ai-memory-chips-wrap {
@@ -340,9 +527,9 @@
       gap: 8px;
       padding: 6px 8px 6px 12px;
       border-radius: 999px;
-      background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.1));
-      border: 1px solid rgba(192, 132, 252, 0.36);
-      color: #f1f5f9;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent-2) 18%, transparent), color-mix(in srgb, var(--st-accent) 12%, transparent));
+      border: 1px solid color-mix(in srgb, var(--st-accent-2) 40%, transparent);
+      color: var(--st-text-main);
       font-size: 12px;
       font-weight: 500;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.18);
@@ -351,8 +538,8 @@
     }
 
     .ai-memory-chip:hover {
-      border-color: rgba(192, 132, 252, 0.62);
-      background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(56, 189, 248, 0.14));
+      border-color: color-mix(in srgb, var(--st-accent) 62%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent-2) 26%, transparent), color-mix(in srgb, var(--st-accent) 18%, transparent));
       transform: translateY(-1px);
     }
 
@@ -367,7 +554,7 @@
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.12);
       background: rgba(255, 255, 255, 0.08);
-      color: #cbd5e1;
+      color: var(--st-text-muted);
       font-size: 13px;
       font-weight: 700;
       line-height: 1;
@@ -387,7 +574,7 @@
 
     .ai-memory-empty {
       font-size: 12px;
-      color: #94a3b8;
+      color: var(--st-text-muted);
       padding: 8px 12px;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.03);
@@ -399,7 +586,7 @@
       border-color: rgba(244, 63, 94, 0.32);
       background:
         radial-gradient(circle at 0% 0%, rgba(244, 63, 94, 0.12), transparent 50%),
-        rgba(15, 23, 42, 0.78);
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
     }
 
     .stat-card {
@@ -411,7 +598,14 @@
       font-size: 22px;
       font-weight: 750;
       letter-spacing: -0.3px;
-      background: linear-gradient(180deg, #ffffff 0%, #bae6fd 100%);
+      background: linear-gradient(180deg, #ffffff 0%, color-mix(in srgb, var(--st-accent) 45%, #ffffff 55%) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    :root[data-theme-mode="light"] .stat-card strong {
+      background: linear-gradient(180deg, #0f172a 0%, var(--st-accent) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -429,15 +623,27 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
 
+    .theme-card strong,
+    .widget-card strong {
+      color: var(--st-text-main);
+    }
+
+    .theme-card span,
+    .widget-card-desc {
+      color: var(--st-text-muted);
+    }
+
     .theme-card.active,
     .widget-card.active,
     .snap-card.active,
     .wp-mon-card.targeted {
-      border-color: rgba(56, 189, 248, 0.56);
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(99, 102, 241, 0.08)), rgba(15, 23, 42, 0.8);
+      border-color: color-mix(in srgb, var(--st-accent) 60%, transparent);
+      background:
+        linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 16%, transparent), color-mix(in srgb, var(--st-accent-2) 9%, transparent)),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.82);
       box-shadow:
-        0 0 0 1px rgba(56, 189, 248, 0.2),
-        0 10px 28px rgba(56, 189, 248, 0.12),
+        0 0 0 1px color-mix(in srgb, var(--st-accent) 24%, transparent),
+        0 10px 28px color-mix(in srgb, var(--st-accent) 14%, transparent),
         inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
@@ -463,7 +669,7 @@
     .wp-hist-card {
       border-radius: 14px;
       background: var(--st-glass-card-sub);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: var(--dp-border-width, 1px) solid rgba(255, 255, 255, 0.085);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
     }
 
@@ -471,8 +677,8 @@
     .wp-hist-card:hover,
     .wp-mon-card:hover,
     .snap-card:hover {
-      border-color: rgba(56, 189, 248, 0.45);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      border-color: color-mix(in srgb, var(--st-accent) 48%, transparent);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     /* Refined Pill Badges & Segmented Bars */
@@ -490,8 +696,9 @@
 
     .badge {
       padding: 3px 9.5px;
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid color-mix(in srgb, var(--st-accent) 32%, transparent);
+      background: color-mix(in srgb, var(--st-accent) 15%, transparent);
+      color: var(--st-accent-soft);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
 
@@ -502,9 +709,13 @@
       box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.12);
     }
 
+    :root[data-theme-mode="light"] .badge-original {
+      color: #047857;
+    }
+
     .wp-subtabs {
       border-radius: 13px;
-      background: rgba(11, 16, 30, 0.78);
+      background: rgba(var(--dp-surface-rgb, 11, 16, 30), 0.78);
       border: 1px solid rgba(255, 255, 255, 0.085);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
       backdrop-filter: blur(16px);
@@ -512,32 +723,313 @@
     }
 
     .wp-subtab.active {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.18));
-      border-color: rgba(56, 189, 248, 0.45);
-      color: #e0f2fe;
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 22%, transparent), color-mix(in srgb, var(--st-accent-2) 18%, transparent));
+      border-color: color-mix(in srgb, var(--st-accent) 46%, transparent);
+      color: var(--st-text-main);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
 
     .wp-cat-pill.active {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.18));
-      border-color: rgba(56, 189, 248, 0.52);
-      color: #e0f2fe;
-      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 24%, transparent), color-mix(in srgb, var(--st-accent-2) 18%, transparent));
+      border-color: color-mix(in srgb, var(--st-accent) 54%, transparent);
+      color: var(--st-text-main);
+      box-shadow: 0 2px 10px color-mix(in srgb, var(--st-accent) 20%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    /* Theme Category Filter Pills & Expanded Accent Swatches */
+    .theme-cat-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-cat-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--st-text-muted);
+      margin-left: auto;
+    }
+
+    .accent-control-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-end;
+      flex: 1;
+      min-width: 280px;
+    }
+
+    .swatches-expanded {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+    }
+
+    .swatches-expanded .color-swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .swatches-expanded .color-swatch:hover {
+      transform: scale(1.14);
+    }
+
+    .swatches-expanded .color-swatch.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px var(--st-accent), 0 0 12px color-mix(in srgb, var(--st-accent) 55%, transparent);
+      transform: scale(1.16);
+    }
+
+    .accent-live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2.5px 9px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--st-accent) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--st-accent) 44%, transparent);
+      color: var(--st-accent-soft);
+      white-space: nowrap;
+    }
+
+    .accent-live-badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--st-accent);
+      box-shadow: 0 0 8px var(--st-accent);
+    }
+
+    .win-style-card {
+      border-color: color-mix(in srgb, var(--st-accent) 36%, rgba(255, 255, 255, 0.1));
+      background:
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--st-accent) 12%, transparent), transparent 46%),
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent-2) 10%, transparent), transparent 50%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.78);
+    }
+
+    .win-style-pair {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Beginner-Friendly Audio Status Banner & Voicemeeter Mixer Grid */
+    .audio-status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-radius: 13px;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(16, 185, 129, 0.05));
+      color: var(--st-text-main);
+    }
+
+    .audio-status-banner.is-voicemeeter {
+      border-color: color-mix(in srgb, var(--st-accent) 48%, transparent);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--st-accent) 18%, transparent), color-mix(in srgb, var(--st-accent-2) 10%, transparent));
+    }
+
+    .audio-status-banner.is-warning {
+      border-color: rgba(245, 158, 11, 0.42);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.05));
+    }
+
+    .audio-status-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .audio-status-info strong {
+      font-size: 13px;
+      color: var(--st-text-main);
+    }
+
+    .audio-status-info span {
+      font-size: 11.5px;
+      color: var(--st-text-muted);
+    }
+
+    .vm-mixer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .vm-mixer-group-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--st-accent-soft);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .vm-mixer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+      gap: 10px;
+    }
+
+    .vm-strip-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 13px;
+      background: var(--st-glass-card-sub);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .vm-strip-card:hover {
+      border-color: color-mix(in srgb, var(--st-accent) 44%, transparent);
+    }
+
+    .vm-strip-card.is-muted {
+      opacity: 0.68;
+      border-color: rgba(244, 63, 94, 0.35);
+    }
+
+    .vm-strip-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .vm-strip-title {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .vm-strip-title strong {
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--st-text-main);
+    }
+
+    .vm-strip-title small {
+      font-size: 10.5px;
+      color: var(--st-text-muted);
+    }
+
+    .vm-strip-val {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--st-accent);
+      white-space: nowrap;
+    }
+
+    .vm-strip-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .vm-strip-controls input[type="range"] {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .vm-mute-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--st-text-main);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .vm-mute-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .vm-mute-btn.active {
+      background: rgba(244, 63, 94, 0.24);
+      border-color: rgba(244, 63, 94, 0.56);
+      color: #fecdd3;
+    }
+
+    .vm-route-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .vm-route-pill {
+      padding: 2.5px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--st-text-muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .vm-route-pill.active {
+      background: color-mix(in srgb, var(--st-accent) 24%, transparent);
+      border-color: color-mix(in srgb, var(--st-accent) 56%, transparent);
+      color: var(--st-text-main);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--st-accent) 28%, transparent);
     }
 
     /* Refined Inputs, Selects, Switches */
     select, .text-input {
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(9, 14, 28, 0.76);
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+      border: var(--dp-border-width, 1px) solid rgba(255, 255, 255, 0.12);
+      background: rgba(var(--dp-surface-rgb, 9, 14, 28), 0.78);
+      color: var(--st-text-main);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
       transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
     }
 
+    :root[data-theme-mode="light"] select,
+    :root[data-theme-mode="light"] .text-input {
+      background: rgba(255, 255, 255, 0.88);
+      border-color: rgba(15, 23, 42, 0.18);
+      color: #0f172a;
+    }
+
     select:focus, .text-input:focus {
-      border-color: rgba(56, 189, 248, 0.62);
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      background: rgba(12, 20, 38, 0.88);
+      border-color: color-mix(in srgb, var(--st-accent) 66%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-accent) 16%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      background: rgba(var(--dp-surface-rgb, 12, 20, 38), 0.9);
     }
 
     .switch-slider {
@@ -546,10 +1038,15 @@
       box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
     }
 
+    :root[data-theme-mode="light"] .switch-slider {
+      background: rgba(15, 23, 42, 0.16);
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+
     .switch input:checked + .switch-slider {
-      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
       border-color: rgba(255, 255, 255, 0.18);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.38);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--st-accent) 42%, transparent);
     }
 
     /* Highlighted Release Card & Info Hero */
@@ -557,49 +1054,50 @@
       border-color: rgba(16, 185, 129, 0.48);
       background:
         radial-gradient(circle at 0% 0%, rgba(16, 185, 129, 0.16), transparent 48%),
-        radial-gradient(circle at 100% 100%, rgba(56, 189, 248, 0.1), transparent 50%),
-        rgba(15, 23, 42, 0.82);
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent) 12%, transparent), transparent 50%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.82);
       box-shadow: 0 12px 34px rgba(16, 185, 129, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
     .info-hero-banner {
       border-radius: 18px;
       background:
-        radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.18), transparent 46%),
-        radial-gradient(circle at 100% 100%, rgba(99, 102, 241, 0.2), transparent 52%),
-        rgba(15, 23, 42, 0.82);
-      border: 1px solid rgba(56, 189, 248, 0.34);
+        radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--st-accent) 20%, transparent), transparent 46%),
+        radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--st-accent-2) 20%, transparent), transparent 52%),
+        rgba(var(--dp-surface-rgb, 15, 23, 42), 0.82);
+      border: var(--dp-border-width, 1px) solid color-mix(in srgb, var(--st-accent) 36%, transparent);
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12);
       backdrop-filter: blur(22px) saturate(150%);
       -webkit-backdrop-filter: blur(22px) saturate(150%);
     }
 
     .info-hero-logo {
-      background: linear-gradient(135deg, #38bdf8, #6366f1);
-      box-shadow: 0 10px 26px rgba(56, 189, 248, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+      background: linear-gradient(135deg, var(--st-accent), var(--st-accent-2));
+      box-shadow: 0 10px 26px color-mix(in srgb, var(--st-accent) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.32);
     }
 
     /* Glass Toast */
     .toast {
       border-radius: 12px;
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(var(--dp-surface-rgb, 15, 23, 42), 0.9);
+      color: var(--st-text-main);
       backdrop-filter: blur(20px) saturate(160%);
       -webkit-backdrop-filter: blur(20px) saturate(160%);
-      border: 1px solid rgba(56, 189, 248, 0.48);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border: 1px solid color-mix(in srgb, var(--st-accent) 52%, transparent);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
-    /* Subtle dark scrollbars */
+    /* Subtle adaptive scrollbars */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.14);
       border-radius: 999px;
       border: 2px solid transparent;
       background-clip: content-box;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: rgba(125, 211, 252, 0.32);
+      background: color-mix(in srgb, var(--st-accent) 42%, transparent);
       border: 2px solid transparent;
       background-clip: content-box;
     }
@@ -611,7 +1109,7 @@
       <div class="brand-mark">
         <div class="brand-logo"><span></span><span></span><span></span><span></span></div>
         <span class="brand-name">DeskPulse Studio</span>
-        <span class="brand-tag">v3.1.0 · Rust</span>
+        <span class="brand-tag">v3.2.0 · Rust</span>
       </div>
       <div class="win-controls">
         <button class="win-btn" id="winMin" title="Minimieren">—</button>
@@ -628,7 +1126,7 @@
               <strong>DeskPulse Studio</strong>
               <span>Windows 11 Suite</span>
             </div>
-            <span class="brand-tag">v3.1.0 · Rust</span>
+            <span class="brand-tag">v3.2.0 · Rust</span>
           </div>
           <div class="sidebar-search-wrap">
             <input type="text" id="sidebarFindInput" class="sidebar-search-input" placeholder="🔍 Bereiche finden…" autocomplete="off" />
@@ -698,12 +1196,12 @@
             <button class="nav-item" data-tab="changelog" data-keywords="changelog neuigkeiten release notes versionen änderungen">
               <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               <span class="nav-label">Changelog</span>
-              <span class="nav-pill nav-pill-emerald">v3.1.0</span>
+              <span class="nav-pill nav-pill-emerald">v3.2.0</span>
             </button>
             <button class="nav-item" data-tab="info" data-keywords="info updates version github status über">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               <span class="nav-label">Info &amp; Updates</span>
-              <span class="nav-pill">v3.1.0</span>
+              <span class="nav-pill">v3.2.0</span>
             </button>
           </div>
 
@@ -1249,8 +1747,20 @@
           <div class="page-header">
             <div>
               <h1>Design &amp; Animationen</h1>
-              <p>Alle Änderungen wirken sich sofort live auf deine Kacheln, das Floating Dock, Widgets und das Kontrollfeld aus.</p>
+              <p>Wähle aus 18 kuratierten Themes, globalen Akzentfarben, Oberflächen-Stilen und nativem Windows-11-Fenster-Design. Alles wirkt sich sofort live in der gesamten Suite aus.</p>
             </div>
+            <div class="btn-row">
+              <span class="accent-live-badge" id="accentLiveBadge">Akzent überall aktiv</span>
+              <button class="btn btn-reset-prominent" id="btnResetDesign" title="Setzt Oberflächen-Stil, Rahmen, Glow, Schriftart &amp; Größe auf Standard zurück">↺ Design auf Standard zurücksetzen</button>
+            </div>
+          </div>
+
+          <div class="theme-cat-bar" id="themeCatBar">
+            <button type="button" class="wp-cat-pill active" data-tcat="all">Alle</button>
+            <button type="button" class="wp-cat-pill" data-tcat="glass">Dunkel &amp; Glas</button>
+            <button type="button" class="wp-cat-pill" data-tcat="neon">Neon &amp; Gaming</button>
+            <button type="button" class="wp-cat-pill" data-tcat="light">Hell &amp; Clean</button>
+            <button type="button" class="wp-cat-pill" data-tcat="cozy">Warm &amp; Gemütlich</button>
           </div>
 
           <div class="cards-grid-3" id="themesGrid"></div>
@@ -1258,18 +1768,95 @@
           <div class="panel-box">
             <div class="card-title-row">
               <div class="card-title-text">
-                <strong>🎨 Optik, Glas-Effekt &amp; Bewegungsphysik</strong>
-                <span>Feinabstimmung für Akzentfarbe, Deckkraft, Rundung und 16 Animations-Stile</span>
+                <div class="title-with-badge">
+                  <strong>🎨 DeskPulse Fenster- &amp; Oberflächen-Design</strong>
+                  <span class="accent-live-badge">Akzent überall aktiv</span>
+                </div>
+                <span>Feinabstimmung für Akzentfarbe, Oberflächen-Stil, Rahmen, Glow, Schriftart und Bewegungsphysik</span>
+              </div>
+            </div>
+
+            <div class="control-row" style="align-items:flex-start;">
+              <div class="control-label">
+                <strong>Akzentfarbe (20 Presets + Frei)</strong>
+                <span>Färbt Studio, Kacheln, Taskleiste, Kontrollfeld, Widgets &amp; Schalter überall live ein</span>
+              </div>
+              <div class="accent-control-col">
+                <div class="swatches swatches-expanded" id="accentSwatches">
+                  <input type="color" id="accentPicker" value="#38bdf8" title="Eigene Akzentfarbe wählen" />
+                </div>
               </div>
             </div>
 
             <div class="control-row">
               <div class="control-label">
-                <strong>Akzentfarbe</strong>
-                <span>Leuchtfarbe für Titelpunkte, Ränder und aktive Schalter</span>
+                <strong>Oberflächen-Stil</strong>
+                <span>Wähle den Glas- &amp; Material-Look für alle DeskPulse-Fenster</span>
               </div>
-              <div class="swatches" id="accentSwatches">
-                <input type="color" id="accentPicker" value="#38bdf8" />
+              <select id="selSurfaceStyle">
+                <option value="glass">Milchglas (Frosted Glass)</option>
+                <option value="acrylic">Acryl (Tiefes Blur)</option>
+                <option value="solid">Matt &amp; Solid</option>
+                <option value="neon">Neon-Glow</option>
+                <option value="minimal">Ultra-Clean Minimal</option>
+                <option value="gradient">Farbverlauf-Glas</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Akzent-Rahmenstärke</strong>
+                <span>Wie deutlich die Akzentfarbe die Karten- &amp; Fensterrahmen einfärbt</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slAccentBorder" min="0" max="100" value="32" />
+                <span class="slider-val" id="valAccentBorder">32%</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Rahmenbreite</strong>
+                <span>Stärke der Konturen an Karten, Kacheln und Panels</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slBorderWidth" min="1" max="3" step="1" value="1" />
+                <span class="slider-val" id="valBorderWidth">1px</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Glow-Intensität</strong>
+                <span>Stärke des Leuchtscheins rund um aktive Elemente &amp; Panels</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slGlowIntensity" min="0" max="100" value="45" />
+                <span class="slider-val" id="valGlowIntensity">45%</span>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Schriftart</strong>
+                <span>Systemweit für Studio, Kacheln, Widgets &amp; Taskleiste</span>
+              </div>
+              <select id="selFontFamily">
+                <option value="system">Segoe UI Variable (Standard)</option>
+                <option value="modern">Modern Sans</option>
+                <option value="mono">Tech Mono</option>
+                <option value="rounded">Abgerundet</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Schriftgröße</strong>
+                <span>Skaliert Texte angenehm lesbar von kompakt (85%) bis groß (120%)</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" id="slFontScale" min="85" max="120" step="5" value="100" />
+                <span class="slider-val" id="valFontScale">100%</span>
               </div>
             </div>
 
@@ -1390,6 +1977,89 @@
             </div>
           </div>
 
+          <!-- Globales Windows-11-Fenster-Design Card -->
+          <div class="panel-box win-style-card" id="cardWinStyle">
+            <div class="card-title-row">
+              <div class="card-title-text">
+                <div class="title-with-badge">
+                  <strong>🪟 Globales Windows-11-Fenster-Design (Alle Programme)</strong>
+                  <span class="badge">Natives DWM</span>
+                </div>
+                <span>Färbt Explorer, Browser, Discord &amp; alle anderen Programme direkt über Windows DWM (Titelleiste, Rahmen, Ecken &amp; Mica/Acryl) — jederzeit mit 1 Klick rückgängig machbar.</span>
+              </div>
+              <label class="switch" title="Globales Windows-11-Fenster-Design aktivieren">
+                <input type="checkbox" id="chkWinStyleEnabled" />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Titelleisten-Farbe</strong>
+                <span>Steuert die obere Leiste fast aller Windows-11-Programme</span>
+              </div>
+              <div class="win-style-pair">
+                <select id="selWinCaptionMode">
+                  <option value="default">Standard (Windows)</option>
+                  <option value="theme">Passend zum Theme</option>
+                  <option value="accent">Akzentfarbe</option>
+                  <option value="custom">Eigene Farbe</option>
+                </select>
+                <input type="color" id="inpWinCaptionColor" value="#0f172a" title="Eigene Titelleisten-Farbe" />
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fensterrahmen-Farbe</strong>
+                <span>Der dünne Rand rund um offene Fenster</span>
+              </div>
+              <div class="win-style-pair">
+                <select id="selWinBorderMode">
+                  <option value="default">Standard (Windows)</option>
+                  <option value="accent">Akzentfarbe</option>
+                  <option value="custom">Eigene Farbe</option>
+                  <option value="none">Rahmenlos</option>
+                </select>
+                <input type="color" id="inpWinBorderColor" value="#38bdf8" title="Eigene Rahmen-Farbe" />
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fenster-Ecken</strong>
+                <span>Wähle zwischen abgerundeten oder kantig-scharfen Programmecken</span>
+              </div>
+              <select id="selWinCorners">
+                <option value="default">Standard (Windows)</option>
+                <option value="round">Abgerundet</option>
+                <option value="small">Kompakt rund</option>
+                <option value="square">Eckig</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Fenster-Material (Backdrop)</strong>
+                <span>Echter Windows-11-Hintergrundeffekt für unterstützte Programme</span>
+              </div>
+              <select id="selWinBackdrop">
+                <option value="default">Standard (Windows)</option>
+                <option value="mica">Mica</option>
+                <option value="acrylic">Acryl</option>
+                <option value="tabbed">Tabbed</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Alles sofort zurücksetzen</strong>
+                <span>Stellt bei allen offenen Windows-Fenstern wieder den Original-Windows-11-Look her</span>
+              </div>
+              <button class="btn btn-reset-prominent" id="btnResetWinStyle">↺ Alle Windows-Fenster zurücksetzen</button>
+            </div>
+          </div>
+
           <!-- Relocated Auto-Themes Card -->
           <div class="panel-box">
             <div class="card-title-row">
@@ -1471,7 +2141,7 @@
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <span class="badge badge-original" id="phoneStatusBadge">Aktiv im WLAN</span>
                   <span style="font-size:12px; color:#cbd5e1;" id="phoneDevicesLabel">0 Geräte verbunden</span>
-                  <span style="font-size:12px; color:#7dd3fc;" id="phoneBatteryLabel"></span>
+                  <span style="font-size:12px; color:var(--dp-accent);" id="phoneBatteryLabel"></span>
                 </div>
                 <div class="qr-url-code" id="phoneSyncUrl"></div>
                 <div class="btn-row">
@@ -1510,7 +2180,7 @@
                 <strong>🖥️ Integrierte Remote-PC-Funktionen (Monect / AnyDesk Style)</strong>
                 <span>Direkt über die Android-App oder den Smartphone-Browser im lokalen WLAN nutzbar – komplett ohne Cloud</span>
               </div>
-              <span class="badge">v3.1.0 Rust Remote</span>
+              <span class="badge">v3.2.0 Rust Remote</span>
             </div>
             <div class="feature-bento-grid">
               <div class="feature-bento-tile">
@@ -1931,14 +2601,61 @@
             </div>
           </div>
 
-          <!-- Per-App Audio Mixer (moved cleanly into System) -->
-          <div class="panel-box">
+          <!-- Universal Audio Mixer & Voicemeeter Routing -->
+          <div class="panel-box" id="audioSettingsCard">
             <div class="card-title-row">
               <div class="card-title-text">
-                <strong>🎚 Audio-Mixer &amp; Ausgabegeräte</strong>
-                <span>Steuere App-Lautstärken &amp; Ausgabegeräte direkt im Kontrollfeld (Alt+C)</span>
+                <strong>🎚 Audio-Mixer, Routing &amp; Ausgabegeräte</strong>
+                <span>Erkennt automatisch Windows-Standard-Audio oder Voicemeeter — einfach für Einsteiger, stark für Profis</span>
               </div>
+              <button class="btn" id="btnAudioRefreshMixer" title="Audio-Geräte &amp; Voicemeeter neu erkennen">↻ Aktualisieren</button>
             </div>
+
+            <div class="audio-status-banner" id="audioAutoStatusBanner">
+              <div class="audio-status-info">
+                <strong id="audioAutoStatusTitle">✅ Windows Standard-Audio aktiv</strong>
+                <span id="audioAutoStatusSub">Automatische Erkennung läuft — Lautstärke &amp; Geräte werden direkt über Windows CoreAudio gesteuert.</span>
+              </div>
+              <span class="badge badge-original" id="audioBackendBadge">Windows Audio</span>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Audio-Steuerungsmodus</strong>
+                <span>Wähle „Automatisch“, dann entscheidet DeskPulse selbst zwischen Windows &amp; Voicemeeter</span>
+              </div>
+              <select id="selAudioControlMode">
+                <option value="auto">Automatisch (Empfohlen)</option>
+                <option value="windows">Windows CoreAudio</option>
+                <option value="voicemeeter">Voicemeeter Remote</option>
+              </select>
+            </div>
+
+            <div class="control-row" id="rowAudioVmBus" style="display:none;">
+              <div class="control-label">
+                <strong>Voicemeeter Ziel-Bus</strong>
+                <span>Welcher Ausgangskanal bei Master-Lautstärke &amp; Stummschaltung gesteuert wird</span>
+              </div>
+              <select id="selAudioVmBus">
+                <option value="-1">Alle Hardware-Busse (A1–A3)</option>
+                <option value="0">Bus A1</option>
+                <option value="1">Bus A2</option>
+                <option value="2">Bus A3</option>
+                <option value="3">Bus A4</option>
+                <option value="4">Bus A5</option>
+              </select>
+            </div>
+
+            <div class="control-row">
+              <div class="control-label">
+                <strong>Master-Ausgabegerät</strong>
+                <span>Standard-Ausgabegerät für Lautstärke-Tasten &amp; Schnellsteuerung</span>
+              </div>
+              <select id="selAudioMasterDevice" style="min-width:230px; max-width:340px;">
+                <option value="">Windows-Standardgerät</option>
+              </select>
+            </div>
+
             <div class="control-row">
               <div class="control-label">
                 <strong>🎚 Per-App-Lautstärkemixer im Kontrollfeld</strong>
@@ -1949,6 +2666,7 @@
                 <span class="switch-slider"></span>
               </label>
             </div>
+
             <div class="control-row">
               <div class="control-label">
                 <strong>🔊 1-Klick-Audio-Ausgabegerät-Wechsel</strong>
@@ -1958,6 +2676,14 @@
                 <input type="checkbox" id="chkAudioDeviceSwitch" />
                 <span class="switch-slider"></span>
               </label>
+            </div>
+
+            <!-- Live Voicemeeter Mixer (only shown when Voicemeeter is running) -->
+            <div class="vm-mixer-section" id="vmMixerSection" style="display:none;">
+              <div class="vm-mixer-group-title">🎛️ Live Voicemeeter Ausgangs-Busse</div>
+              <div class="vm-mixer-grid" id="vmBusesGrid"></div>
+              <div class="vm-mixer-group-title" style="margin-top:4px;">🎙️ Live Voicemeeter Eingangs-Kanäle (Strips)</div>
+              <div class="vm-mixer-grid" id="vmStripsGrid"></div>
             </div>
           </div>
 
@@ -2046,17 +2772,33 @@
               <h1>Changelog &amp; Versionsverlauf</h1>
               <p>Alle neuen Funktionen, Verbesserungen und Fehlerbehebungen von DeskPulse Studio auf einen Blick.</p>
             </div>
-            <span class="badge badge-original">Aktuell: v3.1.0 · Rust</span>
+            <span class="badge badge-original">Aktuell: v3.2.0 · Rust</span>
           </div>
 
           <div class="changelog-stack">
             <article class="changelog-release-card highlight-release">
               <div class="changelog-release-head">
                 <div class="changelog-ver-group">
-                  <span class="changelog-ver-badge emerald">v3.1.0</span>
-                  <strong>Aprils permanentes Langzeit-Gedächtnis, Live-Chat-Sync über alle Fenster &amp; 1-Klick Profil-Switcher</strong>
+                  <span class="changelog-ver-badge emerald">v3.2.0</span>
+                  <strong>18 Themes &amp; Globale Akzentfarben, Oberflächen-Stile, Windows-11-Fenster-Design, Voicemeeter-Pro-Audio &amp; 0-Double-Animationen</strong>
                 </div>
                 <span class="changelog-tag-pill">Aktuelles Release</span>
+              </div>
+              <ul class="changelog-list">
+                <li><strong>🎨 18 Themes &amp; globale Akzentfarben überall:</strong> Filterbar nach <em>Dunkel &amp; Glas</em>, <em>Neon &amp; Gaming</em>, <em>Hell &amp; Clean</em> und <em>Warm &amp; Gemütlich</em> — inklusive 20 kuratierter Akzentfarben + freiem Color-Picker. Jedes Fenster inklusive DeskPulse Studio färbt sich jetzt live mit um!</li>
+                <li><strong>💎 Neue Oberflächen-Stile &amp; Typografie:</strong> Wähle zwischen <em>Milchglas</em>, <em>Acryl</em>, <em>Matt &amp; Solid</em>, <em>Neon-Glow</em>, <em>Ultra-Clean Minimal</em> und <em>Farbverlauf-Glas</em> sowie Rahmenstärke, Rahmenbreite, Glow-Intensität, Schriftart und Schriftgröße (85–120 %).</li>
+                <li><strong>🪟 Globales Windows-11-Fenster-Design (Alle Programme):</strong> Style Explorer, Browser, Discord &amp; andere Programme nativ via DWM — Titelleisten-Farbe, Rahmenfarbe (auch rahmenlos), Ecken (Abgerundet / Kompakt / Eckig) und Backdrop-Material (Mica / Acryl / Tabbed), mit 1-Klick-Reset.</li>
+                <li><strong>🎛️ Voicemeeter-Pro-Audio &amp; Universal-Routing:</strong> Automatische Erkennung von Windows CoreAudio und Voicemeeter (Standard / Banana / Potato) mit Einsteiger-Statusbanner, Ziel-Bus-Wahl (A1–A5 oder alle A1–A3), Master-Ausgabegerät und integriertem Live-Mixer inkl. Mute &amp; A1–B2 Quick-Routing.</li>
+                <li><strong>✨ 0-Double-Fenster-Animationen:</strong> Geschmeidige DWM-Animationen ohne doppelte Wiedergabe beim Öffnen, Maximieren oder Zurückkehren zu Fenstern.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-release-card">
+              <div class="changelog-release-head">
+                <div class="changelog-ver-group">
+                  <span class="changelog-ver-badge">v3.1.0</span>
+                  <strong>Aprils permanentes Langzeit-Gedächtnis, Live-Chat-Sync über alle Fenster &amp; 1-Klick Profil-Switcher</strong>
+                </div>
               </div>
               <ul class="changelog-list">
                 <li><strong>🧠 Permanenter Chat-Verlauf &amp; Echtzeit-Sync:</strong> Alle Gespräche mit April werden dauerhaft gespeichert (kein Verlust mehr beim Schließen oder PC-Neustart) und synchronisieren sich augenblicklich zwischen April-Assistent, Desktop-Widget und Handy-App.</li>
@@ -2354,7 +3096,7 @@
               <div>
                 <div class="title-with-badge">
                   <h1>DeskPulse Studio</h1>
-                  <span class="version-gradient-badge" id="infoVersionBadge">v3.1.0 · Rust</span>
+                  <span class="version-gradient-badge" id="infoVersionBadge">v3.2.0 · Rust</span>
                 </div>
                 <p>Die ultraleichte All-in-One Windows-11-Desktop-Suite in nativem Rust + Tauri v2 für Kacheln, Live-Wallpaper, Neural-KI, Widgets &amp; lokales Remote-PC-Deck.</p>
               </div>
@@ -2440,12 +3182,12 @@
             </div>
 
             <div id="updaterProgressWrap" style="display:none; margin-top:4px;">
-              <div style="display:flex; justify-content:space-between; font-size:11.5px; color:#7dd3fc; margin-bottom:5px;">
+              <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--dp-accent); margin-bottom:5px;">
                 <span id="updaterProgressLabel">Lade Update herunter…</span>
                 <span id="updaterProgressPct">0%</span>
               </div>
               <div style="height:7px; border-radius:999px; background:rgba(255,255,255,0.1); overflow:hidden;">
-                <div id="updaterProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, #38bdf8, #818cf8); transition:width .15s;"></div>
+                <div id="updaterProgressFill" style="height:100%; width:0%; background:linear-gradient(90deg, var(--dp-accent), color-mix(in srgb, var(--dp-accent) 60%, #6366f1 40%)); transition:width .15s;"></div>
               </div>
             </div>
           </div>

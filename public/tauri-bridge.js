@@ -86,8 +86,137 @@
 
   const recentDroppedPathsByName = new Map();
 
+  const FONT_FAMILY_MAP = {
+    system: "'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif",
+    modern: "'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
+    mono: "'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace",
+    rounded: "'Nunito', 'Quicksand', 'Segoe UI Rounded', 'Segoe UI', system-ui, sans-serif",
+  };
+
+  function parseHexRgb(hex) {
+    if (typeof hex !== 'string') return null;
+    const raw = hex.trim().replace(/^#/, '');
+    if (raw.length === 3) {
+      const r = parseInt(raw[0] + raw[0], 16);
+      const g = parseInt(raw[1] + raw[1], 16);
+      const b = parseInt(raw[2] + raw[2], 16);
+      if ([r, g, b].every((n) => Number.isFinite(n))) return [r, g, b];
+    } else if (raw.length === 6) {
+      const r = parseInt(raw.slice(0, 2), 16);
+      const g = parseInt(raw.slice(2, 4), 16);
+      const b = parseInt(raw.slice(4, 6), 16);
+      if ([r, g, b].every((n) => Number.isFinite(n))) return [r, g, b];
+    }
+    return null;
+  }
+
+  function relativeLuminance(r, g, b) {
+    const lin = (c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  function isLightRgbString(rgbStr) {
+    if (typeof rgbStr !== 'string') return false;
+    const parts = rgbStr.split(',').map((v) => parseFloat(v.trim()));
+    if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return false;
+    return relativeLuminance(parts[0], parts[1], parts[2]) > 0.45;
+  }
+
+  function applyDesignTokens(state) {
+    try {
+      const root = typeof document !== 'undefined' ? document.documentElement : null;
+      if (!root || !state || typeof state !== 'object') return;
+      const s = state.settings || {};
+      const themes = state.themes || {};
+      const theme = themes[s.themeId] || themes['glass-dark'] || {};
+
+      const accent = (typeof s.accentColor === 'string' && s.accentColor.trim())
+        || (typeof theme.accentColor === 'string' && theme.accentColor.trim())
+        || '#38bdf8';
+      const rgb = parseHexRgb(accent) || [56, 189, 248];
+      const [ar, ag, ab] = rgb;
+      const accentRgbStr = `${ar}, ${ag}, ${ab}`;
+      const accentLum = relativeLuminance(ar, ag, ab);
+      const onAccent = accentLum > 0.42 ? '#082f49' : '#ffffff';
+
+      const glowIntensity = Number.isFinite(Number(s.glowIntensity))
+        ? Math.max(0, Math.min(100, Number(s.glowIntensity)))
+        : 50;
+      const glowAlpha = ((glowIntensity / 100) * 0.45).toFixed(3);
+
+      const bwRaw = Number(s.borderWidth);
+      const borderWidth = Number.isFinite(bwRaw) ? Math.max(1, Math.min(3, Math.round(bwRaw))) : 1;
+
+      const strengthRaw = Number(s.accentBorderStrength);
+      const accentBorderStrength = Number.isFinite(strengthRaw)
+        ? Math.max(0, Math.min(100, Math.round(strengthRaw)))
+        : 35;
+
+      const fontScaleRaw = Number(s.fontScale);
+      const fontScale = Number.isFinite(fontScaleRaw)
+        ? Math.max(0.85, Math.min(1.2, fontScaleRaw))
+        : 1.0;
+
+      const fontKey = typeof s.fontFamily === 'string' && FONT_FAMILY_MAP[s.fontFamily]
+        ? s.fontFamily
+        : 'system';
+
+      const surfaceStyle = ['glass', 'acrylic', 'solid', 'neon', 'minimal', 'gradient'].includes(s.surfaceStyle)
+        ? s.surfaceStyle
+        : 'glass';
+
+      const surfaceRgb = theme.surfaceBg || '15, 23, 42';
+      const headerRgb = theme.headerBg || '30, 41, 59';
+      const mode = theme.mode === 'light' || isLightRgbString(surfaceRgb) ? 'light' : 'dark';
+
+      root.style.setProperty('--dp-accent', accent);
+      root.style.setProperty('--dp-accent-rgb', accentRgbStr);
+      root.style.setProperty('--dp-on-accent', onAccent);
+      root.style.setProperty('--dp-accent-soft', `rgba(${accentRgbStr}, 0.16)`);
+      root.style.setProperty('--dp-accent-strong', `rgba(${accentRgbStr}, 0.48)`);
+      root.style.setProperty('--dp-accent-glow', `rgba(${accentRgbStr}, ${glowAlpha})`);
+
+      root.style.setProperty('--dp-surface-rgb', surfaceRgb);
+      root.style.setProperty('--dp-header-rgb', headerRgb);
+      if (theme.textColor) root.style.setProperty('--dp-text', theme.textColor);
+      if (theme.mutedText) root.style.setProperty('--dp-muted', theme.mutedText);
+      if (theme.borderColor) root.style.setProperty('--dp-border', theme.borderColor);
+
+      if (s.opacity !== undefined || theme.opacity !== undefined) {
+        root.style.setProperty('--dp-opacity', String(s.opacity ?? theme.opacity));
+      }
+      if (s.borderRadius !== undefined || theme.borderRadius !== undefined) {
+        root.style.setProperty('--dp-radius', `${Number(s.borderRadius ?? theme.borderRadius)}px`);
+      }
+      if (s.blurIntensity !== undefined || theme.blurIntensity !== undefined) {
+        root.style.setProperty('--dp-blur', `${Number(s.blurIntensity ?? theme.blurIntensity)}px`);
+      }
+
+      root.style.setProperty('--dp-border-width', `${borderWidth}px`);
+      root.style.setProperty('--dp-accent-border-pct', `${accentBorderStrength}%`);
+      root.style.setProperty('--dp-glow-alpha', String(glowAlpha));
+      root.style.setProperty('--dp-font-family', FONT_FAMILY_MAP[fontKey]);
+      root.style.setProperty('--dp-font-scale', String(fontScale));
+
+      root.setAttribute('data-theme-mode', mode);
+      root.setAttribute('data-surface-style', surfaceStyle);
+      if (s.animationStyle) root.setAttribute('data-anim', String(s.animationStyle));
+      if (s.animationSpeed !== undefined) root.style.setProperty('--dp-anim-speed', String(s.animationSpeed));
+      root.setAttribute('data-anim-open', s.animWindowOpen === false ? 'off' : 'on');
+      root.setAttribute('data-anim-hover', s.animHoverEffects === false ? 'off' : 'on');
+      root.setAttribute('data-anim-stagger', s.animStagger === false ? 'off' : 'on');
+    } catch {}
+  }
+
   const deskpulseBridge = {
-    getState: () => invoke('state:get'),
+    applyDesignTokens,
+    getState: () => invoke('state:get').then((st) => {
+      applyDesignTokens(st);
+      return st;
+    }),
     updateSettings: (patch) => invoke('settings:update', patch),
     applyTheme: (themeId) => invoke('theme:apply', themeId),
     applyQuickSetup: (setupId, keepItems) => invoke('setup:apply', setupId, keepItems),
@@ -266,6 +395,9 @@
     audioSetDevice: (deviceId) => invoke('audio:set-device', deviceId),
     audioSetAppVolume: (pid, percent) => invoke('audio:set-app-volume', pid, percent),
     audioSetAppMute: (pid, muted) => invoke('audio:set-app-mute', pid, muted),
+    audioVoicemeeterSet: (payload) => invoke('audio:voicemeeter-set', payload),
+    audioSetRouting: (payload) => invoke('audio:set-routing', payload),
+    winStyleReset: () => invoke('win-style:reset'),
 
     // 7. Dynamic Shelf
     shelfToggle: () => invoke('shelf:toggle'),
@@ -305,7 +437,10 @@
     },
 
     // Subscriptions (all 25 live events)
-    onStateChanged: (callback) => listen('state:changed', callback, true),
+    onStateChanged: (callback) => listen('state:changed', (payload) => {
+      applyDesignTokens(payload);
+      if (typeof callback === 'function') callback(payload);
+    }, true),
     onStudioNavigate: (callback) => listen('studio:navigate', callback, true),
     onDragPreviewUpdate: (callback) => listen('drag-preview:update', callback, true),
     onPanelOpen: (callback) => listen('panel:open', callback, false),
