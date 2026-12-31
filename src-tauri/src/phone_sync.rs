@@ -1,9 +1,9 @@
-//! DeskPulse Studio v3.0 — Native Rust Axum Phone-Sync Server & UDP LAN Discovery
+//! DeskPulse Studio v3.1 — Native Rust Axum Phone-Sync Server & UDP LAN Discovery
 //!
-//! Full 1:1 native port of `src/phone-sync.js`:
+//! Full 1:1 native port of `src/phone-sync.js` + v3.1 Obsidian-Glass Command Deck:
 //! - Axum 0.8 HTTP/SSE/MJPEG server on `0.0.0.0:47821` (with automatic port fallback)
 //! - 6-digit pairing token authentication (`?token=`, `X-DP-Token`, or `Authorization: Bearer`)
-//! - Full 5-tab Monect/AnyDesk Mobile Command Deck HTML UI with injected `BOOT` JSON
+//! - Full 6-tab Obsidian-Glass Mobile Command Deck HTML UI with April KI & injected `BOOT` JSON
 //! - Unauthenticated Android companion APK download (`/download/deskpulse-mobile.apk`)
 //! - Real-time Server-Sent Events (`/api/events`: `init`, `clipboard`, `pc-files`, `config`, `ring`, `shutdown`)
 //! - Raw binary stream & JSON base64 (single + chunked) file uploads up to 50 MB
@@ -50,8 +50,8 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 pub const DEFAULT_PORT: u16 = 47821;
 pub const DISCOVERY_PORT: u16 = 47822;
-pub const DESKTOP_VERSION: &str = "3.0.14";
-pub const MOBILE_APP_VERSION_NAME: &str = "3.0.14";
+pub const DESKTOP_VERSION: &str = "3.1.0";
+pub const MOBILE_APP_VERSION_NAME: &str = "3.1.0";
 pub const MOBILE_APP_VERSION_CODE: u32 = 6;
 
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MB
@@ -355,6 +355,30 @@ pub trait PhoneSyncCallbacks: Send + Sync + 'static {
     }
     fn on_ai_ask(&self, _prompt: String, _include_screen: bool) -> BoxFuture<Value> {
         Box::pin(async { json!({ "ok": false, "answer": "KI nicht verfügbar." }) })
+    }
+    fn on_get_ai_history(&self) -> BoxFuture<Value> {
+        Box::pin(async { json!([]) })
+    }
+    fn on_get_ai_memories(&self) -> BoxFuture<Value> {
+        Box::pin(async { json!([]) })
+    }
+    fn on_add_ai_memory(&self, _fact: String) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false }) })
+    }
+    fn on_list_backups(&self) -> BoxFuture<Value> {
+        Box::pin(async { json!([]) })
+    }
+    fn on_restore_backup(&self, _id: String) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false }) })
+    }
+    fn on_get_launcher_apps(&self) -> BoxFuture<Value> {
+        Box::pin(async { json!([]) })
+    }
+    fn on_run_macro(&self, _macro_id: String) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false }) })
+    }
+    fn on_set_brightness(&self, _level: i32) -> BoxFuture<Value> {
+        Box::pin(async { json!({ "ok": false }) })
     }
 
     fn on_notify_from_phone(&self, _payload: PhoneNotification) {}
@@ -1856,6 +1880,15 @@ fn build_router(state: Arc<PhoneSyncInner>) -> Router {
             post(route_apply_theme_wallpaper),
         )
         .route("/api/ai", post(route_ai))
+        .route("/api/ai/history", get(route_ai_history))
+        .route("/api/ai/memories", get(route_ai_memories))
+        .route("/api/ai/memory", post(route_ai_memory))
+        .route("/api/backups", get(route_backups))
+        .route("/api/backups/restore", post(route_backups_restore))
+        .route("/api/launcher", get(route_launcher))
+        .route("/api/launcher/open", post(route_launcher_open))
+        .route("/api/macro", post(route_macro))
+        .route("/api/brightness", post(route_brightness))
         .fallback(route_fallback)
         .layer(DefaultBodyLimit::max(MAX_JSON_BODY_BYTES))
         .with_state(state)
@@ -3855,6 +3888,270 @@ async fn route_ai(
     json_response(StatusCode::OK, merge_ok(res))
 }
 
+async fn route_ai_history(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let data = inner.callbacks.on_get_ai_history().await;
+    let payload = if data.is_array() {
+        json!({ "ok": true, "history": data })
+    } else {
+        merge_ok(data)
+    };
+    json_response(StatusCode::OK, payload)
+}
+
+async fn route_ai_memories(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let data = inner.callbacks.on_get_ai_memories().await;
+    let payload = if data.is_array() {
+        json!({ "ok": true, "memories": data })
+    } else {
+        merge_ok(data)
+    };
+    json_response(StatusCode::OK, payload)
+}
+
+async fn route_ai_memory(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let fact: String = body
+        .get("fact")
+        .or_else(|| body.get("text"))
+        .or_else(|| body.get("memory"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(500)
+        .collect();
+    if fact.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Erinnerung darf nicht leer sein." }),
+        );
+    }
+    let preview: String = fact.chars().take(60).collect();
+    let res = inner.callbacks.on_add_ai_memory(fact).await;
+    if res.get("ok").and_then(|v| v.as_bool()) != Some(false) {
+        inner.record_event("ai", "April Erinnerung gemerkt", preview);
+    }
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_backups(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    let data = inner.callbacks.on_list_backups().await;
+    let payload = if data.is_array() {
+        json!({ "ok": true, "backups": data })
+    } else {
+        merge_ok(data)
+    };
+    json_response(StatusCode::OK, payload)
+}
+
+async fn route_backups_restore(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let id: String = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(128)
+        .collect();
+    if id.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Fehlende Backup-/Profil-ID." }),
+        );
+    }
+    let res = inner.callbacks.on_restore_backup(id.clone()).await;
+    if res.get("ok").and_then(|v| v.as_bool()) != Some(false) {
+        inner.record_event(
+            "remote",
+            format!("PC-Profil geladen: {id}"),
+            normalize_client_ip(Some(peer)),
+        );
+    }
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_launcher(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let data = inner.callbacks.on_get_launcher_apps().await;
+    let payload = if let Some(arr) = data.as_array() {
+        if !arr.is_empty() {
+            json!({ "ok": true, "apps": arr })
+        } else {
+            let fallback = inner.callbacks.on_get_apps_and_windows().await;
+            let pinned = fallback
+                .get("pinned")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            json!({ "ok": true, "apps": pinned })
+        }
+    } else {
+        merge_ok(data)
+    };
+    json_response(StatusCode::OK, payload)
+}
+
+async fn route_launcher_open(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let target = body
+        .get("path")
+        .or_else(|| body.get("target"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if target.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Fehlender App-Pfad." }),
+        );
+    }
+    let base = Path::new(&target)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&target)
+        .to_string();
+    let res = inner.callbacks.on_launch_app(target).await;
+    inner.record_event("remote", "App gestartet", base);
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_macro(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let macro_id: String = body
+        .get("id")
+        .or_else(|| body.get("macroId"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(80)
+        .collect();
+    if macro_id.is_empty() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Fehlende Makro-ID." }),
+        );
+    }
+    let res = inner.callbacks.on_run_macro(macro_id.clone()).await;
+    if res.get("ok").and_then(|v| v.as_bool()) != Some(false) {
+        inner.record_event(
+            "remote",
+            format!("Makro: {macro_id}"),
+            normalize_client_ip(Some(peer)),
+        );
+    }
+    json_response(StatusCode::OK, merge_ok(res))
+}
+
+async fn route_brightness(
+    State(inner): State<Arc<PhoneSyncInner>>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body_bytes: Bytes,
+) -> Response {
+    if let Err(r) = inner.require_auth(&headers, &query) {
+        return r;
+    }
+    if let Err(r) = inner.require_feature("remoteControl") {
+        return r;
+    }
+    let body = parse_json_or_empty(&body_bytes);
+    let Some(raw) = body.get("level").and_then(|v| v.as_f64()) else {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Ungültiger Helligkeitswert." }),
+        );
+    };
+    if !raw.is_finite() {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({ "ok": false, "error": "Ungültiger Helligkeitswert." }),
+        );
+    }
+    let level = raw.round().clamp(0.0, 100.0) as i32;
+    let res = inner.callbacks.on_set_brightness(level).await;
+    let mut out = merge_ok(res);
+    if let Some(map) = out.as_object_mut() {
+        map.entry("level".to_string()).or_insert(json!(level));
+    }
+    json_response(StatusCode::OK, out)
+}
+
 async fn route_fallback(
     State(inner): State<Arc<PhoneSyncInner>>,
     headers: HeaderMap,
@@ -3934,27 +4231,29 @@ fn render_pairing_html(pc_name: &str, invalid_attempt: bool) -> String {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1120">
-<title>DeskPulse Sync – Koppeln</title>
+<meta name="theme-color" content="#060913">
+<title>DeskPulse Mobile v3.1 – Koppeln</title>
 <style>
-  :root{{--bg:#0b1120;--card:rgba(15,23,42,.78);--border:rgba(255,255,255,.14);--accent:#38bdf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
+  :root{{--bg:#060913;--card:rgba(15,23,42,.74);--border:rgba(255,255,255,.11);--accent:#38bdf8;--accent2:#818cf8;--text:#f8fafc;--muted:#94a3b8;--danger:#f87171}}
   *{{box-sizing:border-box}}
-  body{{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:radial-gradient(circle at 20% 0%,rgba(56,189,248,.18),transparent 45%),radial-gradient(circle at 80% 100%,rgba(99,102,241,.16),transparent 45%),var(--bg);color:var(--text)}}
-  .card{{width:100%;max-width:380px;background:var(--card);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:20px;padding:28px 24px;box-shadow:0 20px 50px rgba(0,0,0,.5);text-align:center}}
-  .logo{{width:54px;height:54px;margin:0 auto 14px;border-radius:16px;background:linear-gradient(135deg,#38bdf8,#6366f1);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:#082f49;box-shadow:0 8px 24px rgba(56,189,248,.3)}}
-  h1{{margin:0 0 6px;font-size:20px;font-weight:700}}
-  p{{margin:0 0 20px;font-size:14px;color:var(--muted);line-height:1.45}}
-  input{{width:100%;padding:14px 16px;font-size:24px;letter-spacing:8px;text-align:center;font-weight:700;color:var(--text);background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:14px;outline:none;margin-bottom:14px}}
+  body{{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:radial-gradient(circle at 18% 0%,rgba(56,189,248,.20),transparent 46%),radial-gradient(circle at 82% 100%,rgba(129,140,248,.18),transparent 48%),var(--bg);color:var(--text)}}
+  .card{{width:100%;max-width:380px;background:var(--card);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--border);border-radius:22px;padding:30px 24px;box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.10);text-align:center}}
+  .logo{{width:56px;height:56px;margin:0 auto 14px;border-radius:17px;background:linear-gradient(135deg,#38bdf8,#818cf8,#c084fc);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:#051526;box-shadow:0 10px 28px rgba(56,189,248,.32)}}
+  h1{{margin:0 0 6px;font-size:20px;font-weight:800;letter-spacing:-.02em}}
+  .ver{{display:inline-block;margin-bottom:10px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.32);color:#7dd3fc}}
+  p{{margin:0 0 20px;font-size:13.5px;color:var(--muted);line-height:1.5}}
+  input{{width:100%;padding:14px 16px;font-size:24px;letter-spacing:8px;text-align:center;font-weight:700;color:var(--text);background:rgba(3,7,18,.52);border:1px solid var(--border);border-radius:14px;outline:none;margin-bottom:14px}}
   input:focus{{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.22)}}
-  button{{width:100%;padding:14px;border:0;border-radius:14px;font-size:15px;font-weight:700;background:var(--accent);color:#082f49;cursor:pointer}}
+  button{{width:100%;padding:14px;border:0;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(135deg,#38bdf8,#6366f1);color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(56,189,248,.28)}}
   button:active{{transform:scale(.98)}}
-  .err{{margin-bottom:14px;padding:10px 12px;border-radius:10px;background:rgba(248,113,113,.14);border:1px solid rgba(248,113,113,.35);color:var(--danger);font-size:13px}}
+  .err{{margin-bottom:14px;padding:10px 12px;border-radius:12px;background:rgba(248,113,113,.14);border:1px solid rgba(248,113,113,.35);color:var(--danger);font-size:13px}}
 </style>
 </head>
 <body>
   <div class="card">
     <div class="logo">DP</div>
-    <h1>DeskPulse Sync</h1>
+    <h1>DeskPulse Mobile</h1>
+    <div class="ver">v3.1 Obsidian Deck</div>
     <p>Bitte gib den 6-stelligen Kopplungs-Code von <strong>{safe_pc}</strong> ein oder scanne den QR-Code in DeskPulse Studio.</p>
     {err_banner}
     <form method="GET" action="/">
@@ -3993,86 +4292,101 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0b1120">
+<meta name="theme-color" content="#060913">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>DeskPulse Command Deck – __DP_PC_NAME__</title>
+<title>DeskPulse Mobile v3.1 – __DP_PC_NAME__</title>
 <style>
   :root{
-    --bg:#0b1120;--surface:rgba(15,23,42,.78);--surface-2:rgba(30,41,59,.7);
-    --border:rgba(255,255,255,.12);--accent:#38bdf8;--accent-2:#818cf8;
-    --on-accent:#082f49;--text:#f8fafc;--muted:#94a3b8;
+    --bg:#060913;--surface:rgba(15,23,42,.72);--surface-2:rgba(24,35,62,.68);
+    --border:rgba(255,255,255,.10);--border-hi:rgba(255,255,255,.16);
+    --accent:#38bdf8;--accent-2:#818cf8;--accent-3:#c084fc;
+    --on-accent:#051526;--text:#f8fafc;--muted:#94a3b8;
     --success:#4ade80;--warn:#fbbf24;--danger:#f87171;--radius:18px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;min-height:100dvh;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overscroll-behavior:none}
   body{
     background:
-      radial-gradient(circle at 12% 0%,rgba(56,189,248,.18),transparent 42%),
-      radial-gradient(circle at 90% 18%,rgba(129,140,248,.16),transparent 40%),
-      radial-gradient(circle at 50% 100%,rgba(14,165,233,.10),transparent 50%),
+      radial-gradient(circle at 12% 0%,rgba(56,189,248,.19),transparent 44%),
+      radial-gradient(circle at 88% 14%,rgba(129,140,248,.18),transparent 42%),
+      radial-gradient(circle at 50% 96%,rgba(168,85,247,.11),transparent 48%),
       var(--bg);
-    padding-bottom:calc(82px + env(safe-area-inset-bottom,0px));
+    padding-bottom:calc(98px + env(safe-area-inset-bottom,0px));
   }
   .topbar{
     position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;
     padding:calc(12px + env(safe-area-inset-top,0px)) 14px 12px;
-    background:rgba(11,17,32,.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-    border-bottom:1px solid var(--border);
+    background:rgba(6,9,19,.80);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+    border-bottom:1px solid rgba(255,255,255,.08);
   }
   .brand{display:flex;align-items:center;gap:10px;min-width:0}
-  .brand-icon{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 16px rgba(56,189,248,.28)}
-  .brand-title{font-size:14.5px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .brand-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand-icon{width:35px;height:35px;border-radius:11px;background:linear-gradient(135deg,#38bdf8,#818cf8,#c084fc);color:#051526;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 20px rgba(56,189,248,.32),inset 0 1px 0 rgba(255,255,255,.45)}
+  .brand-title{font-size:14.5px;font-weight:800;line-height:1.15;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+  .ver-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:linear-gradient(135deg,rgba(56,189,248,.22),rgba(129,140,248,.24));border:1px solid rgba(56,189,248,.40);color:#bae6fd;flex-shrink:0}
+  .brand-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
   .topbar-right{display:flex;align-items:center;gap:7px;flex-shrink:0}
   .native-switch-btn{
-    display:none;align-items:center;gap:4px;padding:5px 9px;border-radius:999px;
-    border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:var(--accent);
+    display:none;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;
+    border:1px solid rgba(56,189,248,.36);background:rgba(56,189,248,.14);color:var(--accent);
     font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
   }
   .native-switch-btn:active{transform:scale(.96)}
-  .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--border);flex-shrink:0}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 8px var(--warn)}
-  .conn-pill.ok .dot{background:var(--success);box-shadow:0 0 8px var(--success)}
-  .conn-pill.err .dot{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+  .conn-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(15,23,42,.72);border:1px solid var(--border);box-shadow:inset 0 1px 0 rgba(255,255,255,.07);flex-shrink:0}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 9px var(--warn)}
+  .conn-pill.ok .dot{background:var(--success);box-shadow:0 0 10px var(--success)}
+  .conn-pill.err .dot{background:var(--danger);box-shadow:0 0 10px var(--danger)}
 
   .container{max-width:620px;margin:0 auto;padding:14px}
   .apk-banner{
     position:relative;margin-bottom:14px;padding:14px 16px;border-radius:var(--radius);
-    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.15)),var(--surface);
-    border:1px solid rgba(56,189,248,.36);box-shadow:0 10px 28px rgba(0,0,0,.32);
+    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.16),rgba(192,132,252,.10)),var(--surface);
+    backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+    border:1px solid rgba(56,189,248,.34);box-shadow:0 12px 32px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12);
   }
   .apk-banner-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
-  .apk-banner-title{font-size:14.5px;font-weight:700;color:var(--text);margin:0 0 3px}
-  .apk-banner-sub{font-size:12px;color:var(--muted);line-height:1.4;margin:0}
+  .apk-banner-title{font-size:14.5px;font-weight:800;color:var(--text);margin:0 0 3px}
+  .apk-banner-sub{font-size:12px;color:var(--muted);line-height:1.45;margin:0}
   .apk-dismiss{
     width:28px;height:28px;border-radius:999px;border:1px solid var(--border);
     background:rgba(255,255,255,.06);color:var(--muted);font-size:17px;line-height:1;
     display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
   }
-  .tab-panel{display:none;flex-direction:column;gap:12px;animation:fadeUp .2s ease}
+  .tab-panel{display:none;flex-direction:column;gap:12px;animation:fadeUp .22s cubic-bezier(.22,1,.36,1)}
   .tab-panel.active{display:flex}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 
   .card{
-    background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;
-    box-shadow:0 10px 30px rgba(0,0,0,.3);
+    background:linear-gradient(165deg,rgba(17,26,48,.76),rgba(10,16,32,.70));
+    backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+    border:1px solid var(--border);border-radius:var(--radius);padding:14px;
+    box-shadow:0 12px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.09);
   }
   .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
-  .card-title{font-size:14.5px;font-weight:700;display:flex;align-items:center;gap:7px;margin:0}
-  .badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,.15);color:var(--accent);border:1px solid rgba(56,189,248,.28)}
-  .badge.ok{background:rgba(74,222,128,.15);color:var(--success);border-color:rgba(74,222,128,.32)}
+  .card-title{font-size:14.5px;font-weight:800;display:flex;align-items:center;gap:7px;margin:0;letter-spacing:-.01em}
+  .badge{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.28)}
+  .badge.ok{background:rgba(74,222,128,.14);color:var(--success);border-color:rgba(74,222,128,.32)}
+  .badge.purple{background:rgba(167,139,250,.16);color:#ddd6fe;border-color:rgba(167,139,250,.36)}
   .muted{color:var(--muted);font-size:12.5px}
 
   .tel-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-  .tel-box{padding:10px 8px;border-radius:13px;background:rgba(0,0,0,.3);border:1px solid var(--border);text-align:center}
-  .tel-lbl{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-  .tel-val{font-size:16px;font-weight:800;margin-top:3px;color:var(--text)}
-  .tel-sub{font-size:10px;color:var(--accent);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tel-box{
+    padding:10px 8px 9px;border-radius:14px;
+    background:linear-gradient(180deg,rgba(4,8,18,.58),rgba(9,14,28,.45));
+    border:1px solid rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+    text-align:center;
+  }
+  .tel-lbl{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .tel-val{font-size:16px;font-weight:800;margin-top:3px;color:var(--text);font-variant-numeric:tabular-nums}
+  .tel-bar{height:4px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:6px 2px 4px}
+  .tel-bar-fill{height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#38bdf8,#818cf8);transition:width .45s cubic-bezier(.22,1,.36,1),background .3s}
+  .tel-bar-fill.warn{background:linear-gradient(90deg,#fbbf24,#f97316)}
+  .tel-bar-fill.hot{background:linear-gradient(90deg,#f97316,#ef4444)}
+  .tel-sub{font-size:10px;color:#7dd3fc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   .now-playing{
     display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:10px 12px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid var(--border);margin-bottom:12px;
+    padding:10px 12px;border-radius:14px;background:rgba(4,8,18,.48);border:1px solid var(--border);margin-bottom:12px;
   }
   .np-meta{min-width:0;flex:1}
   .np-title{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4080,67 +4394,97 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 
   .media-controls{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 14px}
   .media-btn{
-    width:50px;height:50px;border-radius:50%;border:1px solid var(--border);
-    background:rgba(255,255,255,.07);color:var(--text);display:flex;align-items:center;justify-content:center;
-    cursor:pointer;transition:transform .12s,background .15s;
+    width:50px;height:50px;border-radius:50%;border:1px solid var(--border-hi);
+    background:rgba(255,255,255,.06);color:var(--text);display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:transform .12s,background .15s;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
   }
   .media-btn:active{transform:scale(.92)}
-  .media-btn.play{width:64px;height:64px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border:none;box-shadow:0 8px 22px rgba(56,189,248,.32)}
+  .media-btn.play{width:64px;height:64px;background:linear-gradient(135deg,#38bdf8,#818cf8);color:#051526;border:none;box-shadow:0 8px 26px rgba(56,189,248,.38),inset 0 1px 0 rgba(255,255,255,.45)}
 
-  .vol-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:13px;background:rgba(0,0,0,.28);border:1px solid var(--border)}
+  .vol-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:rgba(4,8,18,.48);border:1px solid var(--border)}
+  .vol-row + .vol-row{margin-top:8px}
+  .slider-ico{width:38px;height:38px;border-radius:50%;border:1px solid var(--border);background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
   input[type="range"]{flex:1;accent-color:var(--accent);height:6px;cursor:pointer}
-  .vol-val{min-width:40px;text-align:right;font-size:13px;font-weight:700;color:var(--accent)}
+  .vol-val{min-width:42px;text-align:right;font-size:13px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
 
   .deck-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
   .deck-tile{
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-    padding:12px 6px;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,.05);
-    color:var(--text);font-size:11px;font-weight:600;text-align:center;cursor:pointer;min-height:74px;
-    transition:transform .12s,background .15s,border-color .15s;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    padding:11px 5px;border-radius:15px;border:1px solid var(--border);
+    background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.025));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+    color:var(--text);font-size:11px;font-weight:700;text-align:center;cursor:pointer;min-height:76px;
+    transition:transform .12s,background .18s,border-color .18s,box-shadow .18s;
   }
-  .deck-tile:active{transform:scale(.95)}
-  .deck-tile.on{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.55);color:#e0f2fe;box-shadow:0 0 18px rgba(56,189,248,.18)}
+  .deck-tile:active{transform:scale(.94)}
+  .deck-tile.on{
+    background:linear-gradient(145deg,rgba(56,189,248,.26),rgba(129,140,248,.22));
+    border-color:rgba(56,189,248,.58);color:#e0f2fe;
+    box-shadow:0 6px 20px rgba(56,189,248,.22),inset 0 1px 0 rgba(255,255,255,.18);
+  }
   .deck-tile .ico{font-size:20px;line-height:1}
+  .deck-tile .sub{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1.1}
+
+  .launcher-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .launcher-tile{
+    display:flex;align-items:center;gap:10px;padding:10px 11px;border-radius:14px;
+    border:1px solid var(--border);
+    background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(15,23,42,.45));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+    color:var(--text);font-size:13px;font-weight:700;cursor:pointer;text-align:left;min-width:0;
+    transition:transform .12s,border-color .16s,background .16s;
+  }
+  .launcher-tile:active{transform:scale(.96);border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.16)}
+  .launcher-ico{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.18));border:1px solid rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+  .launcher-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   .chip-row{display:flex;gap:7px;flex-wrap:wrap}
   .chip{
+    display:inline-flex;align-items:center;gap:5px;
     padding:7px 11px;border-radius:999px;border:1px solid var(--border);
-    background:rgba(255,255,255,.06);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;
+    background:rgba(255,255,255,.055);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;
+    transition:transform .12s,background .16s,border-color .16s,box-shadow .16s;
   }
-  .chip:active{transform:scale(.96)}
-  .chip.active{background:rgba(56,189,248,.22);border-color:var(--accent);color:var(--accent)}
+  .chip:active{transform:scale(.95)}
+  .chip.active{
+    background:linear-gradient(135deg,rgba(56,189,248,.26),rgba(129,140,248,.24));
+    border-color:rgba(56,189,248,.56);color:#e0f2fe;
+    box-shadow:0 4px 14px rgba(56,189,248,.18),inset 0 1px 0 rgba(255,255,255,.14);
+  }
   .chip.danger{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.38);color:#fecaca}
+  .theme-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;box-shadow:0 0 8px currentColor}
 
   .mixer-row{
-    display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:12px;
-    background:rgba(0,0,0,.24);border:1px solid rgba(255,255,255,.08);margin-bottom:7px;
+    display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-radius:13px;
+    background:rgba(4,8,18,.44);border:1px solid rgba(255,255,255,.08);margin-bottom:7px;
   }
   .mixer-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600}
 
   .screen-preview-box{
-    position:relative;border-radius:13px;overflow:hidden;background:#020617;border:1px solid var(--border);
+    position:relative;border-radius:14px;overflow:hidden;background:#020617;border:1px solid var(--border);
     aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;margin-bottom:10px;
   }
   .screen-preview-box img{width:100%;height:100%;object-fit:contain;display:block}
   .touchpad{
     position:relative;width:100%;height:210px;border-radius:16px;
-    background:linear-gradient(145deg,rgba(15,23,42,.92),rgba(30,41,59,.78));
+    background:linear-gradient(145deg,rgba(12,20,38,.92),rgba(24,35,62,.76));
     border:1.5px solid rgba(56,189,248,.34);touch-action:none;user-select:none;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
-    box-shadow:inset 0 0 36px rgba(56,189,248,.08);
+    box-shadow:inset 0 0 38px rgba(56,189,248,.09);
   }
-  .touchpad.active{border-color:var(--accent);box-shadow:inset 0 0 42px rgba(56,189,248,.2)}
+  .touchpad.active{border-color:var(--accent);box-shadow:inset 0 0 44px rgba(56,189,248,.22)}
   .tp-hint{font-size:12.5px;color:var(--muted);pointer-events:none;text-align:center;padding:0 16px}
   .key-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}
   .key-btn{
-    padding:10px 6px;border-radius:11px;border:1px solid var(--border);background:rgba(255,255,255,.07);
+    padding:10px 6px;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.065);
     color:var(--text);font-size:12px;font-weight:700;cursor:pointer;text-align:center;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
   }
-  .key-btn:active{transform:scale(.95);background:rgba(56,189,248,.2)}
+  .key-btn:active{transform:scale(.95);background:rgba(56,189,248,.22)}
 
   .app-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .app-tile{
-    display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:13px;
+    display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:14px;
     border:1px solid var(--border);background:rgba(255,255,255,.055);color:var(--text);
     font-size:13px;font-weight:600;cursor:pointer;text-align:left;min-width:0;
   }
@@ -4148,14 +4492,14 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .app-tile span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   .clip-box{
-    background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:12px;padding:11px;
+    background:rgba(4,8,18,.52);border:1px solid var(--border);border-radius:13px;padding:11px;
     min-height:66px;max-height:160px;overflow:auto;font-size:13px;line-height:1.45;
     white-space:pre-wrap;word-break:break-word;color:var(--text);margin-bottom:10px;
   }
   .clip-box.empty{color:var(--muted);font-style:italic}
 
   textarea,input[type="text"]{
-    width:100%;background:rgba(0,0,0,.32);border:1px solid var(--border);border-radius:12px;
+    width:100%;background:rgba(4,8,18,.54);border:1px solid var(--border);border-radius:13px;
     color:var(--text);padding:11px 12px;font:inherit;font-size:14px;outline:none;resize:vertical;
   }
   textarea:focus,input[type="text"]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
@@ -4163,18 +4507,18 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .btn{
     flex:1;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
-    padding:9px 12px;border-radius:12px;border:1px solid var(--border);
-    background:rgba(255,255,255,.07);color:var(--text);font-size:13.5px;font-weight:600;
-    cursor:pointer;transition:transform .12s,background .15s;text-decoration:none;
+    padding:9px 12px;border-radius:13px;border:1px solid var(--border);
+    background:rgba(255,255,255,.065);color:var(--text);font-size:13.5px;font-weight:700;
+    cursor:pointer;transition:transform .12s,background .15s,box-shadow .15s;text-decoration:none;
   }
-  .btn:active{transform:scale(.97)}
-  .btn.primary{background:linear-gradient(135deg,var(--accent),#0ea5e9);color:var(--on-accent);border-color:transparent;box-shadow:0 6px 18px rgba(56,189,248,.24)}
+  .btn:active{transform:scale(.96)}
+  .btn.primary{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#fff;border-color:transparent;box-shadow:0 6px 20px rgba(56,189,248,.28),inset 0 1px 0 rgba(255,255,255,.26)}
   .btn.subtle{background:rgba(255,255,255,.05);color:var(--text)}
   .btn.danger{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.38);color:#fecaca}
   .btn.sm{min-height:34px;padding:6px 10px;font-size:12px}
 
   .drop-zone{
-    border:1.5px dashed rgba(56,189,248,.42);border-radius:14px;padding:18px 12px;text-align:center;
+    border:1.5px dashed rgba(56,189,248,.42);border-radius:15px;padding:18px 12px;text-align:center;
     background:rgba(56,189,248,.05);
   }
   .progress-wrap{margin-top:10px;display:none}
@@ -4185,53 +4529,156 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
   .file-list{display:flex;flex-direction:column;gap:7px}
   .file-item{
     display:flex;align-items:center;justify-content:space-between;gap:8px;
-    padding:9px 11px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+    padding:10px 11px;border-radius:13px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
   }
   .file-meta{min-width:0;flex:1}
-  .file-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .file-name{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .file-sub{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .btn-mini{
-    padding:7px 10px;border-radius:9px;border:1px solid rgba(56,189,248,.35);
-    background:rgba(56,189,248,.14);color:var(--accent);font-size:12px;font-weight:700;
+    padding:7px 11px;border-radius:10px;border:1px solid rgba(56,189,248,.38);
+    background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(129,140,248,.14));color:#bae6fd;font-size:12px;font-weight:700;
     text-decoration:none;flex-shrink:0;cursor:pointer;
   }
+  .btn-mini:active{transform:scale(.95)}
   .btn-mini.danger{border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.15);color:#fecaca}
 
   .toggle-row{
     display:flex;align-items:center;justify-content:space-between;gap:10px;
-    padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.24);border:1px solid var(--border);margin-bottom:8px;
+    padding:10px 12px;border-radius:13px;background:rgba(4,8,18,.44);border:1px solid var(--border);margin-bottom:8px;
   }
+
+  /* v3.1 Dedicated April KI Tab */
+  .april-card{
+    display:flex;flex-direction:column;gap:10px;
+    min-height:calc(100dvh - 178px);
+    background:linear-gradient(170deg,rgba(20,28,56,.82),rgba(11,15,34,.78));
+    border-color:rgba(167,139,250,.22);
+    box-shadow:0 16px 42px rgba(0,0,0,.48),0 0 28px rgba(129,140,248,.08),inset 0 1px 0 rgba(255,255,255,.11);
+  }
+  .april-hero{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .april-id{display:flex;align-items:center;gap:10px;min-width:0}
+  .april-orb{
+    width:40px;height:40px;border-radius:14px;flex-shrink:0;
+    background:linear-gradient(135deg,#38bdf8,#818cf8,#c084fc);
+    display:flex;align-items:center;justify-content:center;font-size:19px;
+    box-shadow:0 0 24px rgba(139,92,246,.42),inset 0 1px 0 rgba(255,255,255,.5);
+    animation:aprilPulse 3.4s ease-in-out infinite;
+  }
+  @keyframes aprilPulse{0%,100%{box-shadow:0 0 20px rgba(139,92,246,.36)}50%{box-shadow:0 0 30px rgba(56,189,248,.52)}}
+  .april-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .april-mem-pill{
+    display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;
+    border:1px solid rgba(167,139,250,.42);background:linear-gradient(135deg,rgba(129,140,248,.20),rgba(192,132,252,.18));
+    color:#e9d5ff;font-size:11.5px;font-weight:700;cursor:pointer;
+  }
+  .april-mem-pill:active{transform:scale(.95)}
+  .april-mem-drawer{
+    display:none;flex-direction:column;gap:8px;padding:11px;border-radius:15px;
+    background:rgba(4,8,20,.64);border:1px solid rgba(167,139,250,.28);
+    animation:fadeUp .18s ease;
+  }
+  .april-mem-drawer.open{display:flex}
+  .april-mem-list{display:flex;flex-direction:column;gap:6px;max-height:175px;overflow-y:auto}
+  .april-mem-item{
+    display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:11px;
+    background:rgba(129,140,248,.10);border:1px solid rgba(167,139,250,.20);font-size:12.5px;line-height:1.4;
+  }
+  .april-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .april-chip{
+    padding:8px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.10);
+    background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(15,23,42,.45));
+    color:#e2e8f0;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    transition:transform .12s,border-color .15s,background .15s;
+  }
+  .april-chip:active{transform:scale(.95);border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.18)}
   .ai-log{
-    max-height:200px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;
+    flex:1;min-height:220px;max-height:48dvh;overflow-y:auto;
+    display:flex;flex-direction:column;gap:9px;padding:6px 2px;
   }
-  .ai-msg{padding:9px 11px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-wrap}
-  .ai-msg.user{background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.3);align-self:flex-end;max-width:88%}
-  .ai-msg.bot{background:rgba(255,255,255,.06);border:1px solid var(--border);align-self:flex-start;max-width:95%}
+  .ai-msg{padding:10px 13px;border-radius:16px;font-size:13.5px;line-height:1.48;word-break:break-word}
+  .ai-msg.user{
+    background:linear-gradient(135deg,rgba(56,189,248,.30),rgba(99,102,241,.34));
+    border:1px solid rgba(56,189,248,.42);color:#f8fafc;
+    align-self:flex-end;max-width:86%;border-bottom-right-radius:5px;
+    box-shadow:0 6px 18px rgba(14,165,233,.16);
+  }
+  .ai-msg.bot{
+    background:linear-gradient(145deg,rgba(30,41,59,.80),rgba(23,23,48,.76));
+    border:1px solid rgba(167,139,250,.26);color:#f1f5f9;
+    align-self:flex-start;max-width:92%;border-bottom-left-radius:5px;
+    box-shadow:0 6px 18px rgba(0,0,0,.28);
+  }
+  .ai-msg-meta{font-size:10px;font-weight:700;color:#a5b4fc;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+  .ai-msg.user .ai-msg-meta{color:#bae6fd;justify-content:flex-end}
+  .ai-msg code{background:rgba(0,0,0,.38);padding:1px 5px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#7dd3fc}
+  .april-composer{
+    display:flex;align-items:center;gap:7px;padding:6px;border-radius:16px;
+    background:rgba(4,8,18,.68);border:1px solid rgba(255,255,255,.12);
+  }
+  .april-composer input[type="text"]{border:0;background:transparent;padding:8px 6px;box-shadow:none}
+  .april-composer input[type="text"]:focus{box-shadow:none}
+  .voice-btn{
+    width:40px;height:40px;border-radius:12px;border:1px solid var(--border);
+    background:rgba(255,255,255,.07);color:var(--text);font-size:17px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
+    transition:transform .12s,background .18s,border-color .18s;
+  }
+  .voice-btn:active{transform:scale(.93)}
+  .voice-btn.listening{
+    background:linear-gradient(135deg,rgba(244,63,94,.34),rgba(168,85,247,.34));
+    border-color:#fb7185;color:#fff;animation:voicePulse 1s infinite;
+  }
+  @keyframes voicePulse{0%,100%{box-shadow:0 0 0 0 rgba(244,63,94,.5)}50%{box-shadow:0 0 0 8px rgba(244,63,94,0)}}
+  .april-send-btn{
+    width:42px;height:40px;border-radius:12px;border:0;flex-shrink:0;cursor:pointer;
+    background:linear-gradient(135deg,#38bdf8,#818cf8);color:#fff;font-size:16px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px rgba(56,189,248,.32);
+  }
+  .april-send-btn:active{transform:scale(.93)}
 
   .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-  .stat-box{padding:10px;border-radius:12px;background:rgba(0,0,0,.26);border:1px solid var(--border)}
+  .stat-box{padding:10px;border-radius:13px;background:rgba(4,8,18,.48);border:1px solid var(--border)}
   .stat-label{font-size:11px;color:var(--muted);margin-bottom:3px}
   .stat-value{font-size:17px;font-weight:700}
 
   .bottom-nav{
-    position:fixed;left:0;right:0;bottom:0;z-index:25;
-    display:grid;grid-template-columns:repeat(5,1fr);gap:2px;
-    padding:7px 6px calc(7px + env(safe-area-inset-bottom,0px));
-    background:rgba(11,17,32,.9);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
-    border-top:1px solid var(--border);
+    position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));
+    max-width:600px;margin:0 auto;z-index:25;
+    display:grid;grid-template-columns:repeat(6,1fr);gap:3px;
+    padding:6px;border-radius:22px;
+    background:rgba(8,13,26,.86);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);
+    border:1px solid rgba(255,255,255,.12);
+    box-shadow:0 16px 42px rgba(0,0,0,.64),inset 0 1px 0 rgba(255,255,255,.10);
   }
   .nav-btn{
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    padding:6px 2px;border-radius:11px;border:0;background:transparent;color:var(--muted);
-    font-size:10.5px;font-weight:600;cursor:pointer;
+    padding:7px 2px;border-radius:16px;border:1px solid transparent;background:transparent;color:var(--muted);
+    font-size:9.8px;font-weight:700;cursor:pointer;
+    transition:background .18s,color .18s,transform .12s,border-color .18s,box-shadow .18s;
   }
-  .nav-btn.active{color:var(--accent);background:rgba(56,189,248,.13)}
+  .nav-btn:active{transform:scale(.94)}
+  .nav-btn.active{
+    color:#f0f9ff;
+    background:linear-gradient(135deg,rgba(56,189,248,.24),rgba(129,140,248,.22));
+    border-color:rgba(56,189,248,.42);
+    box-shadow:0 4px 16px rgba(56,189,248,.22),inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .nav-btn.april-nav{color:#c4b5fd}
+  .nav-btn.april-nav.active{
+    color:#f5f3ff;
+    background:linear-gradient(135deg,rgba(56,189,248,.28),rgba(168,85,247,.34));
+    border-color:rgba(167,139,250,.58);
+    box-shadow:0 4px 18px rgba(139,92,246,.34),inset 0 1px 0 rgba(255,255,255,.20);
+  }
 
   .toast{
-    position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);
-    z-index:50;padding:9px 15px;border-radius:999px;font-size:12.5px;font-weight:600;
-    background:rgba(15,23,42,.96);border:1px solid rgba(56,189,248,.42);color:var(--text);
-    box-shadow:0 12px 32px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
+    position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);
+    z-index:50;padding:9px 16px;border-radius:999px;font-size:12.5px;font-weight:700;
+    background:rgba(10,16,32,.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    border:1px solid rgba(56,189,248,.46);color:var(--text);
+    box-shadow:0 12px 34px rgba(0,0,0,.58);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
     max-width:92vw;text-align:center;
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -4318,7 +4765,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="brand">
       <div class="brand-icon">DP</div>
       <div style="min-width:0">
-        <div class="brand-title">DeskPulse Deck</div>
+        <div class="brand-title">DeskPulse Mobile <span class="ver-tag">v3.1</span></div>
         <div class="brand-sub" id="pcNameLabel">__DP_PC_NAME__</div>
       </div>
     </div>
@@ -4332,8 +4779,8 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
     <div class="apk-banner" id="apkBanner">
       <div class="apk-banner-head">
         <div>
-          <div class="apk-banner-title">DeskPulse Android-App v3.0 (.apk)</div>
-          <p class="apk-banner-sub">AnyDesk Multi-Monitor Vollbild, Monect Macro-Pads, PC Datei-Explorer, Task-Manager &amp; Share-Drop.</p>
+          <div class="apk-banner-title">DeskPulse Mobile v3.1 (.apk)</div>
+          <p class="apk-banner-sub">Obsidian Command Deck, April KI mit Langzeit-Gedächtnis, PC Schnell-Starter, Makro-Deck &amp; AnyDesk Vollbild-Remote.</p>
         </div>
         <button class="apk-dismiss" id="btnDismissApkBanner" type="button" aria-label="Banner schließen">&times;</button>
       </div>
@@ -4343,7 +4790,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- TAB 1: COMMAND DECK (TELEMETRY, MEDIA, AUDIO MIXER, STREAM-DECK, POWER) -->
+    <!-- TAB 1: COMMAND DECK (TELEMETRY, AUDIO & DISPLAY, STREAM-DECK, LAUNCHER, MACROS, PROFILES, THEMES, MIXER, POWER) -->
     <section class="tab-panel active" id="tab-deck">
       <div class="card">
         <div class="card-head">
@@ -4351,16 +4798,16 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
           <span class="badge ok" id="telStatusBadge">Live</span>
         </div>
         <div class="tel-grid">
-          <div class="tel-box"><div class="tel-lbl">CPU</div><div class="tel-val" id="telCpu">–%</div><div class="tel-sub" id="telCpuSub">Last</div></div>
-          <div class="tel-box"><div class="tel-lbl">GPU</div><div class="tel-val" id="telGpu">–%</div><div class="tel-sub" id="telGpuTemp">–°C</div></div>
-          <div class="tel-box"><div class="tel-lbl">RAM</div><div class="tel-val" id="telRam">–%</div><div class="tel-sub" id="telRamSub">– GB</div></div>
-          <div class="tel-box"><div class="tel-lbl">Netz</div><div class="tel-val" id="telNet">–</div><div class="tel-sub">Mbps</div></div>
+          <div class="tel-box"><div class="tel-lbl">CPU</div><div class="tel-val" id="telCpu">–%</div><div class="tel-bar"><div class="tel-bar-fill" id="telCpuBar"></div></div><div class="tel-sub" id="telCpuSub">Last</div></div>
+          <div class="tel-box"><div class="tel-lbl">GPU</div><div class="tel-val" id="telGpu">–%</div><div class="tel-bar"><div class="tel-bar-fill" id="telGpuBar"></div></div><div class="tel-sub" id="telGpuTemp">–°C</div></div>
+          <div class="tel-box"><div class="tel-lbl">RAM</div><div class="tel-val" id="telRam">–%</div><div class="tel-bar"><div class="tel-bar-fill" id="telRamBar"></div></div><div class="tel-sub" id="telRamSub">– GB</div></div>
+          <div class="tel-box"><div class="tel-lbl">Netz</div><div class="tel-val" id="telNet">–</div><div class="tel-bar"><div class="tel-bar-fill" id="telNetBar"></div></div><div class="tel-sub">Mbps</div></div>
         </div>
       </div>
 
       <div class="card" id="remoteMediaCard">
         <div class="card-head">
-          <h2 class="card-title">🎵 Medien &amp; Master-Audio</h2>
+          <h2 class="card-title">🎵 Audio &amp; Display</h2>
           <span class="badge" id="npBadge">Bereit</span>
         </div>
         <div class="now-playing">
@@ -4376,8 +4823,13 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         </div>
         <div class="vol-row">
           <button class="media-btn" data-media="mute" aria-label="Stumm" style="width:38px;height:38px;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></button>
-          <input type="range" id="volSlider" min="0" max="100" value="50">
+          <input type="range" id="volSlider" min="0" max="100" value="50" aria-label="PC Lautstärke">
           <span class="vol-val" id="volValue">50%</span>
+        </div>
+        <div class="vol-row">
+          <div class="slider-ico" title="Monitor-Helligkeit">☀️</div>
+          <input type="range" id="brightnessSlider" min="0" max="100" value="80" aria-label="Monitor-Helligkeit">
+          <span class="vol-val" id="brightnessValue">80%</span>
         </div>
       </div>
 
@@ -4398,14 +4850,51 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
         </div>
       </div>
 
+      <div class="card" id="deckLauncherCard">
+        <div class="card-head">
+          <h2 class="card-title">🚀 PC Schnell-Starter</h2>
+          <button class="btn subtle sm" id="btnRefreshLauncher" style="flex:0" title="Neu laden">↻</button>
+        </div>
+        <div class="launcher-grid" id="deckLauncherGrid">
+          <div class="muted" style="grid-column:1/-1;text-align:center;padding:8px 0">Lade PC-Apps…</div>
+        </div>
+      </div>
+
+      <div class="card" id="deckMacroCard">
+        <div class="card-head">
+          <h2 class="card-title">⚡ Custom PC-Makro-Deck</h2>
+          <span class="badge purple">Pro Makros</span>
+        </div>
+        <div class="deck-grid">
+          <button class="deck-tile" data-macro="clip-save"><span class="ico">🎬</span><span>Clip</span><span class="sub">Alt+F10</span></button>
+          <button class="deck-tile" data-macro="discord-mute"><span class="ico">🔇</span><span>Discord</span><span class="sub">Mute</span></button>
+          <button class="deck-tile" data-macro="screenshot"><span class="ico">📸</span><span>Screenshot</span><span class="sub">Foto</span></button>
+          <button class="deck-tile" data-macro="monitor-off"><span class="ico">🖥️</span><span>Monitor</span><span class="sub">Aus</span></button>
+          <button class="deck-tile" data-macro="explorer"><span class="ico">📂</span><span>Explorer</span><span class="sub">Win+E</span></button>
+          <button class="deck-tile" data-macro="task-manager"><span class="ico">⚙️</span><span>Tasks</span><span class="sub">Manager</span></button>
+          <button class="deck-tile" data-macro="clean-desktop"><span class="ico">🧹</span><span>Desktop</span><span class="sub">Clean</span></button>
+          <button class="deck-tile" data-macro="lock"><span class="ico">🔒</span><span>Sperren</span><span class="sub">Win+L</span></button>
+        </div>
+      </div>
+
+      <div class="card" id="deckBackupsCard">
+        <div class="card-head">
+          <h2 class="card-title">📂 PC-Profile &amp; Backups</h2>
+          <button class="btn subtle sm" id="btnRefreshBackups" style="flex:0" title="Neu laden">↻</button>
+        </div>
+        <div class="file-list" id="deckBackupsList">
+          <div class="muted" style="text-align:center;padding:8px 0">Lade gespeicherte PC-Profile…</div>
+        </div>
+      </div>
+
       <div class="card" id="remoteThemeCard">
         <div class="card-head">
           <h2 class="card-title">🎨 Themes &amp; Live-Wallpaper</h2>
-          <button class="btn subtle sm" id="btnRefreshThemes" style="flex:0">Laden</button>
+          <button class="btn subtle sm" id="btnRefreshThemes" style="flex:0" title="Neu laden">↻</button>
         </div>
         <div class="muted" style="font-size:11.5px;margin-bottom:6px">Desktop-Theme</div>
         <div class="chip-row" id="mobileThemeChips" style="margin-bottom:10px">
-          <span class="muted">Tippe „Laden“ für Designs &amp; Wallpaper.</span>
+          <span class="muted">Lade Designs…</span>
         </div>
         <div class="muted" style="font-size:11.5px;margin-bottom:6px">Live-Wallpaper</div>
         <div class="chip-row" id="mobileWpChips"></div>
@@ -4414,10 +4903,10 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       <div class="card" id="remoteMixerCard">
         <div class="card-head">
           <h2 class="card-title">🎛️ Audio-Geräte &amp; App-Mixer</h2>
-          <button class="btn subtle sm" id="btnRefreshMixer" style="flex:0">Laden</button>
+          <button class="btn subtle sm" id="btnRefreshMixer" style="flex:0" title="Neu laden">↻</button>
         </div>
         <div class="chip-row" id="audioDeviceChips" style="margin-bottom:10px">
-          <span class="muted">Tippe „Laden“ für alle Ausgabegeräte &amp; App-Regler.</span>
+          <span class="muted">Lade Audio-Geräte…</span>
         </div>
         <div id="audioSessionList"></div>
       </div>
@@ -4438,6 +4927,62 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
           <button class="btn subtle sm" data-power-confirm="sleep">💤 Standby</button>
           <button class="btn subtle sm" data-power-confirm="restart">🔄 Neustart</button>
           <button class="btn danger sm" data-power-confirm="shutdown">⏻ Aus</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DEDICATED APRIL KI ASSISTANT (PERMANENT HISTORY + MEMORY DRAWER + SCREEN VISION + VOICE) -->
+    <section class="tab-panel" id="tab-april">
+      <div class="card april-card" id="aiMobileCard">
+        <div class="april-hero">
+          <div class="april-id">
+            <div class="april-orb">✨</div>
+            <div style="min-width:0">
+              <div style="font-size:15.5px;font-weight:800;letter-spacing:-.01em">April KI</div>
+              <div class="muted" style="font-size:11px">Synchronisiert · Vergisst nichts</div>
+            </div>
+          </div>
+          <div class="april-actions">
+            <button class="april-mem-pill" id="btnAprilMemToggle" type="button">🧠 0 Erinnerungen</button>
+            <button class="chip active" id="btnAiScreenVision" type="button" style="padding:5px 10px;font-size:11.5px">👁️ Screen</button>
+            <button class="btn subtle sm" id="btnAprilRefresh" type="button" style="flex:0;min-height:30px;padding:4px 9px" title="Verlauf &amp; Erinnerungen synchronisieren">↻</button>
+          </div>
+        </div>
+
+        <div class="april-mem-drawer" id="aprilMemDrawer">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="font-size:12.5px;font-weight:800;color:#e9d5ff">🧠 Aprils Langzeit-Gedächtnis</span>
+            <span class="badge purple" id="aprilMemCountBadge">0</span>
+          </div>
+          <div style="display:flex;gap:7px">
+            <input type="text" id="aprilMemInput" placeholder="Neuen Fakt merken (z. B. Lieblingsspiel, Name…)" maxlength="300" style="padding:8px 10px;font-size:13px">
+            <button class="btn primary sm" id="btnAprilMemAdd" type="button" style="flex:0 0 auto;min-width:86px">+ Merken</button>
+          </div>
+          <div class="april-mem-list" id="aprilMemList">
+            <div class="muted" style="text-align:center;padding:8px 0">Noch keine Erinnerungen gespeichert.</div>
+          </div>
+        </div>
+
+        <div class="april-chips" id="aprilSmartChips">
+          <button class="april-chip" type="button" data-april-screen="1" data-april-chip="Schau dir meinen aktuellen PC-Bildschirm an und sag mir kurz, was du siehst.">👁 Bildschirm</button>
+          <button class="april-chip" type="button" data-april-chip="Räum meinen Desktop auf und sortiere meine Dateien sinnvoll in Kategorien.">🧹 Sortieren</button>
+          <button class="april-chip" type="button" data-april-chip="Was läuft gerade für Musik auf meinem PC?">🎵 Musik</button>
+          <button class="april-chip" type="button" data-april-chip="Gib mir einen schnellen Überblick über meinen aktuellen PC-Status (CPU, GPU, RAM).">📊 PC-Status</button>
+          <button class="april-chip" type="button" data-april-chip="Schalte den DeskPulse Gaming-Modus ein und mach den PC bereit fürs Zocken.">🎮 Gaming</button>
+          <button class="april-chip" type="button" data-april-chip="Mach bitte einen Screenshot von meinem PC-Bildschirm.">📸 Screenshot</button>
+        </div>
+
+        <div class="ai-log" id="aiLog">
+          <div class="ai-msg bot">
+            <div class="ai-msg-meta">✨ April</div>
+            <div>Lade deinen synchronisierten Gesprächsverlauf…</div>
+          </div>
+        </div>
+
+        <div class="april-composer">
+          <button class="voice-btn" id="btnAiVoice" type="button" title="Spracheingabe (Deutsch)" aria-label="Spracheingabe">🎙️</button>
+          <input type="text" id="aiPromptInput" placeholder="Frag April oder gib einen PC-Befehl…" autocomplete="off">
+          <button class="april-send-btn" id="btnAiSend" type="button" aria-label="Senden">➤</button>
         </div>
       </div>
     </section>
@@ -4784,22 +5329,8 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- TAB 5: MOBILE AI, NOTIFY & NATIVE APP SETTINGS -->
+    <!-- TAB 6: NOTIFY & NATIVE APP SETTINGS -->
     <section class="tab-panel" id="tab-more">
-      <div class="card" id="aiMobileCard">
-        <div class="card-head">
-          <h2 class="card-title">🤖 DeskPulse KI-Assistent</h2>
-          <button class="chip active" id="btnAiScreenVision" type="button" style="padding:4px 9px;font-size:11px">👁️ PC-Screen</button>
-        </div>
-        <div class="ai-log" id="aiLog">
-          <div class="ai-msg bot">Frag mich etwas, lass mich deinen PC-Bildschirm analysieren (👁️) oder steuere deinen PC (z. B. „Desktop aufräumen“, „Lautstärke 40%“, „Öffne YouTube“).</div>
-        </div>
-        <div style="display:flex;gap:8px">
-          <input type="text" id="aiPromptInput" placeholder="Frage oder PC-Befehl…">
-          <button class="btn primary" id="btnAiSend" style="flex:0 0 auto;min-width:78px">Senden</button>
-        </div>
-      </div>
-
       <div class="card" id="notifyCard">
         <div class="card-head">
           <h2 class="card-title">💬 Nachricht an PC-Desktop</h2>
@@ -4822,7 +5353,7 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
             <button class="chip active" id="btnAndroidInstallUpdate" type="button">Updaten</button>
           </div>
           <div class="toggle-row">
-            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.0.14 · UI lädt immer live vom PC</div></div>
+            <div><div style="font-size:13px;font-weight:700">🔄 Android-App Update</div><div class="muted" style="font-size:11px" id="androidVerInfo">Version 3.1.0 · UI lädt immer live vom PC</div></div>
             <button class="chip" id="btnCheckAndroidUpdate" type="button">Prüfen</button>
           </div>
           <div class="toggle-row">
@@ -4849,24 +5380,28 @@ const MOBILE_APP_HTML_TEMPLATE: &str = r###"<!DOCTYPE html>
 
   <nav class="bottom-nav">
     <button class="nav-btn active" data-tab="deck">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
       <span>Deck</span>
     </button>
+    <button class="nav-btn april-nav" data-tab="april">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.2 6.2L20.5 11l-6.3 1.8L12 19l-2.2-6.2L3.5 11l6.3-1.8L12 3z"/><path d="M19 3l.8 2.2L22 6l-2.2.8L19 9l-.8-2.2L16 6l2.2-.8L19 3z"/></svg>
+      <span>✨ April</span>
+    </button>
     <button class="nav-btn" data-tab="mouse">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       <span>Remote</span>
     </button>
     <button class="nav-btn" data-tab="apps">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      <span>Apps &amp; Tasks</span>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>Apps</span>
     </button>
     <button class="nav-btn" data-tab="files">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <span>Dateien</span>
     </button>
     <button class="nav-btn" data-tab="more">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
-      <span>KI &amp; App</span>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      <span>Mehr</span>
     </button>
   </nav>
 

@@ -71,11 +71,12 @@ use windows::{
                 SendMessageTimeoutW, SetForegroundWindow, SetLayeredWindowAttributes, SetParent,
                 SetProcessDPIAware, SetWindowLongPtrW, SetWindowLongW, SetWindowPos, ShowWindow,
                 ShowWindowAsync, SwitchToThisWindow, ASFW_ANY, GA_ROOTOWNER, GWLP_HWNDPARENT,
-                GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP,
-                HWND_TOPMOST, LWA_ALPHA, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+                GWL_EXSTYLE, GWL_STYLE, GW_OWNER, HWND_BOTTOM, HWND_BROADCAST, HWND_NOTOPMOST,
+                HWND_TOP, HWND_TOPMOST, LWA_ALPHA, SMTO_NORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE,
                 SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
                 SWP_SHOWWINDOW, SW_HIDE, SW_MINIMIZE,
-                SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, WM_CLOSE, WS_BORDER, WS_CAPTION, WS_CHILD,
+                SW_RESTORE, SW_SHOW, SW_SHOWNORMAL, WM_CLOSE, WM_SYSCOMMAND, WS_BORDER, WS_CAPTION,
+                WS_CHILD,
                 WS_CLIPSIBLINGS, WS_DLGFRAME, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
                 WS_EX_DLGMODALFRAME, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
                 WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
@@ -3261,6 +3262,16 @@ pub fn run_system_action(action: &str) -> bool {
                 false
             }
         }
+        "monitor-off" => {
+            #[cfg(windows)]
+            unsafe {
+                PostMessageW(HWND_BROADCAST, WM_SYSCOMMAND, WPARAM(0xF170), LPARAM(2)).is_ok()
+            }
+            #[cfg(not(windows))]
+            {
+                false
+            }
+        }
 
         // Core Windows tools
         "screenshot" | "snipping-tool" => open_external_url("ms-screenclip:"),
@@ -3331,6 +3342,53 @@ pub fn run_system_action(action: &str) -> bool {
         "show-desktop" => crate::audio::handle_remote_keyboard(None, Some("win+d")),
 
         _ => false,
+    }
+}
+
+/// Pins a floating overlay window to HWND_TOPMOST without stealing focus.
+pub fn set_window_topmost_noactivate(hwnd: isize) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        if hwnd == 0 {
+            return false;
+        }
+        SetWindowPos(
+            HWND(hwnd as *mut c_void),
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        )
+        .is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        false
+    }
+}
+
+/// Sets monitor brightness (0..=100) via WMI on supported internal/laptop displays.
+pub fn set_monitor_brightness(level: i32) -> bool {
+    #[cfg(windows)]
+    {
+        let clamped = level.clamp(0, 100);
+        let script = format!(
+            "$m = Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods -ErrorAction SilentlyContinue; if ($m) {{ $m.WmiSetBrightness(1, {clamped}) | Out-Null; exit 0 }} else {{ exit 1 }}"
+        );
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = level;
+        false
     }
 }
 

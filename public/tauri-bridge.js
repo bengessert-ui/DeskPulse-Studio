@@ -167,6 +167,7 @@
     listBackups: () => invoke('backups:list'),
     createNamedBackup: (name) => invoke('backups:create', name),
     restoreNamedBackup: (backupId) => invoke('backups:restore', backupId),
+    restoreBackup: (backupId) => invoke('backups:restore', backupId),
     deleteNamedBackup: (backupId) => invoke('backups:delete', backupId),
     setOriginalWindowsBackup: (backupId) => invoke('backups:set-original', backupId),
 
@@ -227,6 +228,12 @@
     aiCanUndoSort: () => invoke('ai:can-undo-sort'),
     aiUndoSort: () => invoke('ai:undo-sort'),
     aiGetContextSuggestions: () => invoke('ai:context-suggestions'),
+    getAiHistory: () => invoke('ai:history-get'),
+    clearAiHistory: () => invoke('ai:history-clear'),
+    getAiMemories: () => invoke('ai:memories-get'),
+    addAiMemory: (fact) => invoke('ai:memories-add', fact),
+    deleteAiMemory: (id) => invoke('ai:memories-delete', id),
+    clearAiMemories: () => invoke('ai:memories-clear'),
 
     // 3. Animierte Live-Wallpaper, Online-Bibliothek, Multi-Monitor & Audio-Visualizer
     wallpaperGetCatalog: () => invoke('wallpaper:catalog'),
@@ -297,7 +304,7 @@
       return file.webkitRelativePath || file.name || '';
     },
 
-    // Subscriptions (all 23 live events)
+    // Subscriptions (all 25 live events)
     onStateChanged: (callback) => listen('state:changed', callback, true),
     onStudioNavigate: (callback) => listen('studio:navigate', callback, true),
     onDragPreviewUpdate: (callback) => listen('drag-preview:update', callback, true),
@@ -321,6 +328,8 @@
     onScreenshotsChanged: (callback) => listen('screenshots:changed', callback, true),
     onUpdaterProgress: (callback) => listen('updater:progress', callback, true),
     onAiCallState: (callback) => listen('ai:call-state', callback, true),
+    onAiHistoryUpdated: (callback) => listen('ai:history-updated', callback, true),
+    onAiMemoriesUpdated: (callback) => listen('ai:memories-updated', callback, true),
   };
 
   Object.defineProperty(window, 'deskpulse', {

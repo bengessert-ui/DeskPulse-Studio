@@ -42,7 +42,7 @@ use crate::wallpapers::{BrowseOnlineOptions, WallpaperDownloadTarget};
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
-const APP_VERSION: &str = "3.0.14";
+const APP_VERSION: &str = "3.1.0";
 
 pub struct AppState {
     pub store: Arc<AppStore>,
@@ -143,15 +143,20 @@ impl AppState {
             }
         }
 
-        let history: Vec<ChatTurn> = extra
-            .and_then(|e| e.get("history"))
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|t| serde_json::from_value::<ChatTurn>(t.clone()).ok())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let persisted_history = self.store.get_ai_chat_turns(40);
+        let history: Vec<ChatTurn> = if !persisted_history.is_empty() {
+            persisted_history
+        } else {
+            extra
+                .and_then(|e| e.get("history"))
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|t| serde_json::from_value::<ChatTurn>(t.clone()).ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
 
         AiContext {
             theme_id: settings
@@ -172,7 +177,73 @@ impl AppState {
             stats: Some(ai_stats),
             screen_image_base64: screen_b64,
             history,
+            memories: self.store.get_ai_memory_facts(),
         }
+    }
+
+    fn persist_ai_exchange(
+        &self,
+        user_text: &str,
+        assistant_text: &str,
+        actions: Vec<Value>,
+        memories_saved: &[String],
+        source: &str,
+    ) {
+        let user_trimmed = user_text.trim();
+        let ans_trimmed = assistant_text.trim();
+        if !user_trimmed.is_empty() {
+            self.store
+                .append_ai_history("user", user_trimmed, Vec::new(), Vec::new(), source);
+        }
+        let mut any_mem_saved = false;
+        for fact in memories_saved {
+            let trimmed = fact.trim();
+            if !trimmed.is_empty() && self.store.add_ai_memory(trimmed, "auto").is_some() {
+                any_mem_saved = true;
+            }
+        }
+        let has_actions = !actions.is_empty();
+        if !ans_trimmed.is_empty() || has_actions || !memories_saved.is_empty() {
+            self.store.append_ai_history(
+                "assistant",
+                ans_trimmed,
+                actions,
+                memories_saved.to_vec(),
+                source,
+            );
+        }
+        if !user_trimmed.is_empty()
+            || !ans_trimmed.is_empty()
+            || has_actions
+            || !memories_saved.is_empty()
+        {
+            self.emit_all(
+                "ai:history-updated",
+                json!({ "history": self.store.get_ai_history() }),
+            );
+        }
+        if any_mem_saved || !memories_saved.is_empty() {
+            self.emit_all(
+                "ai:memories-updated",
+                json!({ "memories": self.store.get_ai_memories() }),
+            );
+        }
+    }
+}
+
+fn collect_ai_actions(
+    action: &Option<ai_tts::AiAction>,
+    actions: &[ai_tts::AiAction],
+) -> Vec<Value> {
+    if !actions.is_empty() {
+        actions
+            .iter()
+            .filter_map(|a| serde_json::to_value(a).ok())
+            .collect()
+    } else if let Some(a) = action {
+        serde_json::to_value(a).ok().into_iter().collect()
+    } else {
+        Vec::new()
     }
 }
 
@@ -860,7 +931,243 @@ impl PhoneSyncCallbacks for DeskPulsePhoneCallbacks {
             let extra = json!({ "includeScreen": include_screen });
             let ctx = s.build_ai_context(Some(&extra));
             let resp = ai_tts::ask_assistant(&prompt, &ctx, &settings).await;
+            let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
+            s.persist_ai_exchange(
+                &prompt,
+                &resp.answer,
+                actions_vals,
+                &resp.memories_saved,
+                "mobile",
+            );
             serde_json::to_value(resp).unwrap_or_else(|_| json!({ "ok": false }))
+        })
+    }
+
+    fn on_get_ai_history(&self) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            match st {
+                Some(s) => Value::Array(s.store.get_ai_history()),
+                None => json!([]),
+            }
+        })
+    }
+
+    fn on_get_ai_memories(&self) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            match st {
+                Some(s) => Value::Array(s.store.get_ai_memories()),
+                None => json!([]),
+            }
+        })
+    }
+
+    fn on_add_ai_memory(&self, fact: String) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let Some(s) = st else {
+                return json!({ "ok": false });
+            };
+            let added = s.store.add_ai_memory(fact.trim(), "mobile");
+            let memories = s.store.get_ai_memories();
+            if added.is_some() {
+                s.emit_all("ai:memories-updated", json!({ "memories": memories }));
+            }
+            json!({
+                "ok": added.is_some(),
+                "memory": added,
+                "memories": memories
+            })
+        })
+    }
+
+    fn on_list_backups(&self) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            match st {
+                Some(s) => Value::Array(s.store.list_backups()),
+                None => json!([]),
+            }
+        })
+    }
+
+    fn on_restore_backup(&self, id: String) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let Some(s) = st else {
+                return json!({ "ok": false });
+            };
+            let res = s.store.restore_backup(&id);
+            sync_desktop_hidden_items(&s);
+            if let Some(app) = s.app_handle.lock().clone() {
+                sync_all_windows(&app, &s);
+            }
+            sync_win_anim_config(&s);
+            s.broadcast_state();
+            if let Ok(ref bundle) = res {
+                let mut pos = extract_icon_positions(&bundle["iconPositions"]);
+                let is_orig = id.to_lowercase().contains("original")
+                    || bundle["meta"]["isOriginal"].as_bool().unwrap_or(false)
+                    || bundle["meta"]["fenceCount"].as_u64() == Some(0);
+                if pos.is_empty() && is_orig {
+                    pos = load_original_icon_positions(&s.store);
+                }
+                if !pos.is_empty() {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(280));
+                        let _ = win32_shell::restore_desktop_icon_positions(&pos);
+                    });
+                }
+            }
+            match res {
+                Ok(_) => json!({ "ok": true, "id": id }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            }
+        })
+    }
+
+    fn on_get_launcher_apps(&self) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let Some(s) = st else {
+                return json!([]);
+            };
+            let state = s.store.get_state();
+            let mut apps: Vec<Value> = Vec::new();
+            let mut seen = std::collections::HashSet::<String>::new();
+            let mut push_item = |item: &Value, category: &str| {
+                if apps.len() >= 48 {
+                    return;
+                }
+                let path = item["path"]
+                    .as_str()
+                    .or_else(|| item["target"].as_str())
+                    .unwrap_or("")
+                    .trim();
+                if path.is_empty() {
+                    return;
+                }
+                let key = path.to_lowercase();
+                if !seen.insert(key) {
+                    return;
+                }
+                let name = item["name"]
+                    .as_str()
+                    .or_else(|| item["title"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                let icon = item["icon"].as_str().unwrap_or("").to_string();
+                apps.push(json!({
+                    "name": if name.is_empty() {
+                        std::path::Path::new(path)
+                            .file_stem()
+                            .and_then(|v| v.to_str())
+                            .unwrap_or(path)
+                            .to_string()
+                    } else {
+                        name
+                    },
+                    "path": path,
+                    "icon": icon,
+                    "category": category
+                }));
+            };
+            if let Some(pins) = state["dockPins"].as_array() {
+                for pin in pins {
+                    push_item(pin, "Taskleiste");
+                }
+            }
+            if let Some(fences) = state["fences"].as_array() {
+                for fence in fences {
+                    let cat = fence["title"].as_str().unwrap_or("Kachel");
+                    if let Some(items) = fence["items"].as_array() {
+                        for item in items {
+                            push_item(item, cat);
+                        }
+                    }
+                }
+            }
+            Value::Array(apps)
+        })
+    }
+
+    fn on_run_macro(&self, macro_id: String) -> BoxFuture<Value> {
+        let st = self.get();
+        Box::pin(async move {
+            let id = macro_id.trim().to_lowercase();
+            let ok = match id.as_str() {
+                "clip-save" => tokio::task::spawn_blocking(|| {
+                    audio::handle_remote_keyboard(None, Some("alt+f10"))
+                })
+                .await
+                .unwrap_or(false),
+                "discord-mute" => tokio::task::spawn_blocking(|| {
+                    audio::handle_remote_keyboard(None, Some("ctrl+shift+m"))
+                })
+                .await
+                .unwrap_or(false),
+                "screenshot" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("screenshot"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "monitor-off" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("monitor-off"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "explorer" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("explorer"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "task-manager" => {
+                    tokio::task::spawn_blocking(|| win32_shell::run_system_action("task-manager"))
+                        .await
+                        .unwrap_or(false)
+                }
+                "clean-desktop" => {
+                    if let Some(s) = st {
+                        let cur = s.store.get_state()["settings"]["fencesVisible"]
+                            .as_bool()
+                            .unwrap_or(true);
+                        s.store.update_settings(json!({ "fencesVisible": !cur }));
+                        if let Some(app) = s.app_handle.lock().clone() {
+                            sync_all_windows(&app, &s);
+                        }
+                        s.broadcast_state();
+                        true
+                    } else {
+                        false
+                    }
+                }
+                "lock" => tokio::task::spawn_blocking(|| win32_shell::run_system_action("lock"))
+                    .await
+                    .unwrap_or(false),
+                other => {
+                    let other_s = other.to_string();
+                    tokio::task::spawn_blocking(move || {
+                        win32_shell::run_system_action(&other_s)
+                            || audio::handle_remote_keyboard(None, Some(&other_s))
+                    })
+                    .await
+                    .unwrap_or(false)
+                }
+            };
+            json!({ "ok": ok, "macro": macro_id })
+        })
+    }
+
+    fn on_set_brightness(&self, level: i32) -> BoxFuture<Value> {
+        Box::pin(async move {
+            let clamped = level.clamp(0, 100);
+            let supported =
+                tokio::task::spawn_blocking(move || win32_shell::set_monitor_brightness(clamped))
+                    .await
+                    .unwrap_or(false);
+            json!({ "ok": true, "supported": supported, "level": clamped })
         })
     }
 
@@ -1697,8 +2004,7 @@ fn sync_all_windows(app: &AppHandle, state: &AppState) {
     sync_dock_window(app, state);
     let st = state.store.get_state();
     let active = st["settings"]["deskPulseActive"].as_bool().unwrap_or(true);
-    let gaming = st["settings"]["gamingMode"].as_bool().unwrap_or(false);
-    if !active || gaming {
+    if !active {
         if let Some(win) = app.get_webview_window("april-wake") {
             if win.is_visible().unwrap_or(false) {
                 hide_april_wake_window(app, state, true);
@@ -1919,6 +2225,7 @@ fn schedule_april_wake_autohide(app: &AppHandle, gen: u64, auto_hide_ms: u64) {
 fn hide_april_wake_window(app: &AppHandle, state: &AppState, immediate: bool) {
     let gen = state.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit_to("april-wake", "april-wake:state", json!({ "visible": false, "mode": "idle" }));
+    let _ = app.emit("april-wake:visibility", json!({ "open": false }));
     if immediate {
         if let Some(win) = app.get_webview_window("april-wake") {
             let _ = win.hide();
@@ -3076,9 +3383,14 @@ async fn dp_invoke(
                 obj.entry("visible".to_string()).or_insert_with(|| json!(true));
                 obj.entry("mode".to_string()).or_insert_with(|| json!("listening"));
             }
-            let auto_hide_ms = payload["autoHideMs"].as_u64().filter(|&ms| ms > 0);
-            let width = 500.0;
-            let height = 92.0;
+            let persistent = payload["persistent"].as_bool().unwrap_or(false);
+            let auto_hide_ms = if persistent {
+                None
+            } else {
+                payload["autoHideMs"].as_u64().filter(|&ms| ms > 0)
+            };
+            let width = 560.0;
+            let height = 104.0;
             let (x, y) = april_wake_coords(&st, width, height);
             let gen = st.april_wake_gen.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -3109,6 +3421,11 @@ async fn dp_invoke(
             let _ = win.set_size(Size::Logical(LogicalSize::new(width, height)));
             let _ = win.set_position(Position::Logical(LogicalPosition::new(x, y)));
             let _ = win.show();
+            let _ = win.set_always_on_top(true);
+            if let Some(hwnd) = get_hwnd(&win) {
+                win32_shell::set_window_topmost_noactivate(hwnd);
+            }
+            let _ = app.emit("april-wake:visibility", json!({ "open": true }));
             let _ = app.emit_to("april-wake", "april-wake:state", payload.clone());
 
             if newly_created {
@@ -3759,9 +4076,22 @@ async fn dp_invoke(
         "ai:ask" => {
             let prompt = arg(0).as_str().unwrap_or("").to_string();
             let extra = args.get(1);
+            let source = extra
+                .and_then(|o| o.get("source"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("assist");
             let settings = st.get_ai_settings(None);
             let ctx = st.build_ai_context(extra);
             let resp = ai_tts::ask_assistant(&prompt, &ctx, &settings).await;
+            let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
+            st.persist_ai_exchange(
+                &prompt,
+                &resp.answer,
+                actions_vals,
+                &resp.memories_saved,
+                source,
+            );
             Ok(serde_json::to_value(resp).unwrap_or_default())
         }
 
@@ -3769,10 +4099,77 @@ async fn dp_invoke(
             let audio_b64 = arg(0).as_str().unwrap_or("").to_string();
             let mime = arg(1).as_str().unwrap_or("audio/wav").to_string();
             let extra = args.get(2);
+            let source = extra
+                .and_then(|o| o.get("source"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("assist");
             let settings = st.get_ai_settings(None);
             let ctx = st.build_ai_context(extra);
             let resp = ai_tts::ask_assistant_with_audio(&audio_b64, &mime, &ctx, &settings).await;
+            if !resp.silent {
+                let actions_vals = collect_ai_actions(&resp.action, &resp.actions);
+                st.persist_ai_exchange(
+                    &resp.transcript,
+                    &resp.answer,
+                    actions_vals,
+                    &resp.memories_saved,
+                    source,
+                );
+            }
             Ok(serde_json::to_value(resp).unwrap_or_default())
+        }
+
+        "ai:history-get" => Ok(Value::Array(st.store.get_ai_history())),
+
+        "ai:history-clear" => {
+            st.store.clear_ai_history();
+            let _ = app.emit("ai:history-updated", json!({ "history": [] }));
+            Ok(json!({ "ok": true }))
+        }
+
+        "ai:memories-get" => Ok(Value::Array(st.store.get_ai_memories())),
+
+        "ai:memories-add" => {
+            let raw = arg(0);
+            let fact = raw
+                .as_str()
+                .or_else(|| raw.get("fact").and_then(Value::as_str))
+                .or_else(|| raw.get("text").and_then(Value::as_str))
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let category = raw
+                .get("category")
+                .and_then(Value::as_str)
+                .or_else(|| args.get(1).and_then(Value::as_str))
+                .filter(|c| !c.trim().is_empty())
+                .unwrap_or("manual");
+            let added = if !fact.is_empty() {
+                st.store.add_ai_memory(&fact, category)
+            } else {
+                None
+            };
+            let memories = st.store.get_ai_memories();
+            let _ = app.emit("ai:memories-updated", json!({ "memories": memories }));
+            Ok(json!({ "ok": !fact.is_empty(), "item": added, "memories": memories }))
+        }
+
+        "ai:memories-delete" => {
+            let raw = arg(0);
+            let id = raw
+                .as_str()
+                .or_else(|| raw.get("id").and_then(Value::as_str))
+                .unwrap_or("");
+            let memories = st.store.delete_ai_memory(id);
+            let _ = app.emit("ai:memories-updated", json!({ "memories": memories }));
+            Ok(json!({ "ok": true, "memories": memories }))
+        }
+
+        "ai:memories-clear" => {
+            st.store.clear_ai_memories();
+            let _ = app.emit("ai:memories-updated", json!({ "memories": [] }));
+            Ok(json!({ "ok": true, "memories": [] }))
         }
 
         "ai:set-call-state" => {

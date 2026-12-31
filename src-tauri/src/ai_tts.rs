@@ -244,6 +244,8 @@ pub struct AiContext {
     pub screen_image_base64: Option<String>,
     #[serde(default)]
     pub history: Vec<ChatTurn>,
+    #[serde(default)]
+    pub memories: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,6 +272,8 @@ pub struct AiAssistantResponse {
     pub action: Option<AiAction>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<AiAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "memoriesSaved")]
+    pub memories_saved: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_vision: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -293,6 +297,8 @@ pub struct AiAudioResponse {
     pub action: Option<AiAction>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<AiAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "memoriesSaved")]
+    pub memories_saved: Vec<String>,
     pub used_vision: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -1959,12 +1965,174 @@ fn try_desktop_command_or_tip(prompt: &str, context: &AiContext) -> Option<(Stri
     None
 }
 
+fn capitalize_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
+fn try_local_memory_command(effective: &str, context: &AiContext) -> Option<(String, Vec<String>)> {
+    let trimmed = effective.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_lowercase();
+    let lower_clean = lower.trim_end_matches(['?', '!', '.', ',']).trim();
+
+    let memories: Vec<String> = context
+        .memories
+        .iter()
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .collect();
+
+    // 1. Recall stored long-term memories
+    let is_name_recall = lower_clean.contains("wie heiße ich")
+        || lower_clean.contains("wie heisse ich")
+        || lower_clean.contains("wie ist mein name")
+        || lower_clean.contains("kennst du meinen namen")
+        || lower_clean.contains("weißt du meinen namen")
+        || lower_clean.contains("weisst du meinen namen");
+
+    let is_memory_recall = is_name_recall
+        || lower_clean.contains("was weißt du über mich")
+        || lower_clean.contains("was weisst du über mich")
+        || lower_clean.contains("was weist du über mich")
+        || lower_clean.contains("was weißt du von mir")
+        || lower_clean.contains("was weisst du von mir")
+        || lower_clean.contains("woran erinnerst du dich")
+        || lower_clean.contains("an was erinnerst du dich")
+        || lower_clean.contains("zeig mein gedächtnis")
+        || lower_clean.contains("zeige mein gedächtnis")
+        || lower_clean.contains("zeig mir mein gedächtnis")
+        || lower_clean.contains("mein gedächtnis")
+        || lower_clean.contains("dein gedächtnis")
+        || lower_clean.contains("was hast du dir gemerkt")
+        || lower_clean.contains("was merkst du dir");
+
+    if is_memory_recall {
+        if memories.is_empty() {
+            return Some((
+                "Aktuell habe ich noch nichts in meinem Langzeit-Gedächtnis über dich gespeichert. Sag mir einfach z. B. **„Ich heiße …“** oder **„Merk dir …“**, dann vergesse ich das nie wieder! 🧠".into(),
+                Vec::new(),
+            ));
+        }
+
+        if is_name_recall {
+            if let Some(name_fact) = memories.iter().find(|m| {
+                let ml = m.to_lowercase();
+                ml.contains("heißt") || ml.contains("heisst") || ml.contains("name")
+            }) {
+                return Some((
+                    format!(
+                        "Klar erinnere ich mich! In meinem Gedächtnis steht: **{}** ✨",
+                        name_fact
+                    ),
+                    Vec::new(),
+                ));
+            }
+        }
+
+        let bullets = memories
+            .iter()
+            .map(|m| format!("- {}", m))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let unit = if memories.len() == 1 { "Fakt" } else { "Fakten" };
+        return Some((
+            format!(
+                "Das habe ich mir dauerhaft über dich gemerkt (**{} {}**):\n{}\n\n_Mit **„Merk dir …“** kannst du jederzeit neue Infos hinzufügen._",
+                memories.len(),
+                unit,
+                bullets
+            ),
+            Vec::new(),
+        ));
+    }
+
+    // 2. Save explicit memory ("merk dir ...", "merke dir ...", "vergiss nicht ...")
+    if let Some(raw_fact) = extract_after_any(
+        trimmed,
+        &[
+            "bitte merk dir, dass ",
+            "bitte merk dir dass ",
+            "bitte merk dir: ",
+            "bitte merk dir ",
+            "bitte merke dir, dass ",
+            "bitte merke dir dass ",
+            "bitte merke dir: ",
+            "bitte merke dir ",
+            "merk dir bitte, dass ",
+            "merk dir bitte dass ",
+            "merk dir bitte: ",
+            "merk dir bitte ",
+            "merke dir bitte, dass ",
+            "merke dir bitte dass ",
+            "merke dir bitte: ",
+            "merke dir bitte ",
+            "merk dir, dass ",
+            "merk dir dass ",
+            "merk dir: ",
+            "merk dir ",
+            "merke dir, dass ",
+            "merke dir dass ",
+            "merke dir: ",
+            "merke dir ",
+            "vergiss bitte nicht, dass ",
+            "vergiss bitte nicht dass ",
+            "vergiss bitte nicht: ",
+            "vergiss bitte nicht ",
+            "vergiss nicht, dass ",
+            "vergiss nicht dass ",
+            "vergiss nicht: ",
+            "vergiss nicht ",
+            "vergiss niemals, dass ",
+            "vergiss niemals dass ",
+            "vergiss niemals ",
+        ],
+    ) {
+        let cleaned = raw_fact
+            .trim_start_matches([',', ':', '-', ' '])
+            .trim_end_matches(['.', '!', '?'])
+            .trim();
+        if cleaned.chars().count() >= 2 {
+            let fact = capitalize_first(cleaned);
+            return Some((
+                format!("Hab ich mir dauerhaft gemerkt: **{}** ✨", fact),
+                vec![fact],
+            ));
+        }
+    }
+
+    // 3. Save name introduction ("ich heiße ...", "mein name ist ...")
+    if let Some(raw_name) = extract_after_any(
+        trimmed,
+        &["ich heiße ", "ich heisse ", "mein name ist "],
+    ) {
+        let cleaned = raw_name
+            .trim_start_matches([',', ':', '-', ' '])
+            .trim_end_matches(['.', '!', '?'])
+            .trim();
+        if !cleaned.is_empty() && cleaned.chars().count() <= 120 {
+            let fact = format!("Der Nutzer heißt {}", cleaned);
+            return Some((
+                format!("Hab ich mir dauerhaft gemerkt: **{}** ✨", fact),
+                vec![fact],
+            ));
+        }
+    }
+
+    None
+}
+
 fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse {
     let trimmed = prompt.trim();
     let lower = trimmed.to_lowercase();
     let clean_greet = lower.trim_end_matches(['!', '.', '?', ',']);
 
-    let mk_local = |answer: String, action: Option<AiAction>| {
+    let mk_local = |answer: String, action: Option<AiAction>, memories_saved: Vec<String>| {
         let actions = action.clone().into_iter().collect::<Vec<_>>();
         AiAssistantResponse {
             ok: true,
@@ -1973,6 +2141,7 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
             model: "april-local".into(),
             action,
             actions,
+            memories_saved,
             answer,
             used_vision: None,
             fallback_used: None,
@@ -2014,6 +2183,7 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
                 greeting
             ),
             None,
+            Vec::new(),
         );
     }
 
@@ -2021,6 +2191,7 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         return mk_local(
             "Mir geht's super, danke der Nachfrage! 😊 Alles läuft rund auf deinem PC. Wobei kann ich dir gerade helfen?".into(),
             None,
+            Vec::new(),
         );
     }
 
@@ -2033,6 +2204,7 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
             "Ich bin **April**, deine persönliche Windows-11-Assistentin in **DeskPulse Studio**! ✨\n\
             Ich kann Apps öffnen, Musik & Lautstärke steuern, im Web & auf YouTube suchen, deinen Desktop sortieren, Screenshots machen, deinen Bildschirm analysieren und per Live-Call mit dir quatschen.".into(),
             None,
+            Vec::new(),
         );
     }
 
@@ -2040,6 +2212,7 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         return mk_local(
             "Sehr gerne! Sag einfach Bescheid oder ruf **„Hey April“**, wenn du noch etwas brauchst. ✨".into(),
             None,
+            Vec::new(),
         );
     }
 
@@ -2049,10 +2222,12 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
             - **Apps & Web**: `Öffne Opera`, `Öffne Spotify`, `Suche auf YouTube nach Lo-Fi`, `Öffne Downloads`\n\
             - **Musik & Audio**: `Mach lauter/leiser`, `Lautstärke auf 40%`, `Musik pause`, `Nächstes Lied`, `Welches Lied läuft?`\n\
             - **Desktop & System**: `Desktop aufräumen`, `Gaming-Modus an`, `Screenshot`, `Wie ist meine CPU/RAM?`, `Sperre den PC`\n\
+            - **Gedächtnis**: `Merk dir ...`, `Ich heiße ...`, `Was weißt du über mich?`, `Zeig mein Gedächtnis`\n\
             - **Rechnen & Tools**: `19% von 240`, `100 km in meilen`, `Welche KW ist heute?`, `Zusammenfassen: ...`\n\
             _Tipp: Mit einem kostenlosen Gemini-API-Key in den Studio-Einstellungen kann ich zusätzlich deinen Bildschirm sehen, frei chatten & Live-Voice-Calls führen!_"
                 .into(),
             None,
+            Vec::new(),
         );
     }
 
@@ -2078,12 +2253,16 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
         trimmed
     };
 
+    if let Some((answer, memories_saved)) = try_local_memory_command(effective, context) {
+        return mk_local(answer, None, memories_saved);
+    }
+
     if let Some(txt) = try_text_utilities(effective) {
-        return mk_local(txt, None);
+        return mk_local(txt, None, Vec::new());
     }
 
     if let Some(unit) = try_unit_conversion(effective) {
-        return mk_local(unit, None);
+        return mk_local(unit, None, Vec::new());
     }
 
     let math_cand = strip_prefix_ci(
@@ -2110,16 +2289,20 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
             .any(|k| math_cand.to_lowercase().contains(k));
     if has_digit && has_op {
         if let Some(val) = safe_evaluate_math(math_cand) {
-            return mk_local(format!("{} = **{}**", math_cand, format_number_de(val)), None);
+            return mk_local(
+                format!("{} = **{}**", math_cand, format_number_de(val)),
+                None,
+                Vec::new(),
+            );
         }
     }
 
     if let Some(date_res) = try_date_and_calendar(effective) {
-        return mk_local(date_res, None);
+        return mk_local(date_res, None, Vec::new());
     }
 
     if let Some((answer, action)) = try_desktop_command_or_tip(effective, context) {
-        return mk_local(answer, action);
+        return mk_local(answer, action, Vec::new());
     }
 
     if trimmed.chars().count() >= 160 && trimmed.split_whitespace().count() >= 25 {
@@ -2129,19 +2312,21 @@ fn run_local_assistant(prompt: &str, context: &AiContext) -> AiAssistantResponse
                 summarize_text_local(trimmed)
             ),
             None,
+            Vec::new(),
         );
     }
 
     mk_local(
-        "Ich bin gerade im **Lokal-Modus** (ohne API-Key), deshalb kann ich freie Wissensfragen nur begrenzt beantworten – aber PC-Befehle wie **„Öffne Opera“**, **„Suche auf YouTube nach …“**, **„Mach Musik leiser“**, **„Wie ist meine CPU?“** oder **„Desktop aufräumen“** klappen sofort!\n\
+        "Ich bin gerade im **Lokal-Modus** (ohne API-Key), deshalb kann ich freie Wissensfragen nur begrenzt beantworten – aber PC-Befehle wie **„Öffne Opera“**, **„Suche auf YouTube nach …“**, **„Mach Musik leiser“**, **„Wie ist meine CPU?“**, **„Merk dir …“** oder **„Desktop aufräumen“** klappen sofort!\n\
         Für volle KI-Power & Screen-Vision hinterlege einfach deinen **Gemini-** oder **OpenAI-API-Key** in den Einstellungen (⚙️)."
             .into(),
         None,
+        Vec::new(),
     )
 }
 
 // ============================================================================
-// 6. Online AI Engine (April — Gemini, OpenAI, OpenRouter · Vision + 16-Turn + Audio)
+// 6. Online AI Engine (April — Gemini, OpenAI, OpenRouter · Vision + 40-Turn + Audio)
 // ============================================================================
 
 fn normalize_history(history: &[ChatTurn], max_turns: usize) -> Vec<(String, String)> {
@@ -2202,7 +2387,7 @@ fn build_gemini_contents(
     final_user_parts: Vec<Value>,
     current_prompt_text: &str,
 ) -> Vec<Value> {
-    let mut turns = normalize_history(history, 16);
+    let mut turns = normalize_history(history, 40);
     if !current_prompt_text.is_empty() {
         if let Some((last_role, last_text)) = turns.last() {
             if last_role == "user" && last_text == current_prompt_text {
@@ -2249,7 +2434,7 @@ fn build_openai_messages(
     user_content: Value,
     current_prompt_text: &str,
 ) -> Vec<Value> {
-    let mut turns = normalize_history(history, 16);
+    let mut turns = normalize_history(history, 40);
     if !current_prompt_text.is_empty() {
         if let Some((last_role, last_text)) = turns.last() {
             if last_role == "user" && last_text == current_prompt_text {
@@ -2300,6 +2485,19 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
         Local::now().format("%d.%m.%Y, %H:%M:%S")
     ));
 
+    let memory_bullets = context
+        .memories
+        .iter()
+        .map(|m| m.trim())
+        .filter(|m| !m.is_empty())
+        .map(|m| format!("- {}", m))
+        .collect::<Vec<_>>();
+    let memory_block = if memory_bullets.is_empty() {
+        "- (Noch keine Fakten gespeichert)".to_string()
+    } else {
+        memory_bullets.join("\n")
+    };
+
     let mut prompt = format!(
         "Du bist **April**, die persönliche, richtig smarte, herzliche und schlagfertige KI-Assistentin direkt auf dem Windows-11-PC des Nutzers in DeskPulse Studio (wie ChatGPT Voice Mode / Antigravity, plus Bildschirm-Erkennung und volle PC-Steuerung). \
         Wenn dich jemand mit \"Hey April\", \"Hallo April\" oder \"Wer bist du?\" anspricht, antworte locker und sympathisch als April. \
@@ -2307,7 +2505,11 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
         Halte deine Antworten im Gespräch angenehm kompakt, klar und direkt auf den Punkt (ideal auch zum Vorlesen; kein unnötiger Sternchen-Spam, aber bei komplexen Fragen oder Code gib präzise, wirklich hilfreiche Antworten). \
         Du verstehst ganz selbstverständlich Alltagsdeutsch, Tippfehler sowie englische Tech- & Gaming-Begriffe (Opera GX, Discord, Spotify, YouTube, Steam, OBS, VS Code, FPS, GPU, Bug, Stream). \
         Nutze den bisherigen Gesprächsverlauf aktiv, um dich an alles zu erinnern und nahtlos weiterzureden. \
-        Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei Smalltalk wie \"Hey April, wie geht's?\" KEINE Bildschirmbeschreibung auf. \
+        Wenn ein Screenshot vom Bildschirm mitgesendet wird, beziehe dich nur dann darauf, wenn der Nutzer etwas zum Bildschirm fragt oder es offensichtlich hilft – zwinge bei Smalltalk wie \"Hey April, wie geht's?\" KEINE Bildschirmbeschreibung auf.\n\n\
+        === APRILS LANGZEIT-GEDÄCHTNIS (VERGISS NIEMALS ETWAS HIERVON!) ===\n\
+        {}\n\
+        Nutze dieses Langzeit-Gedächtnis aktiv und natürlich. Du vergisst niemals persönliche Angaben, Namen, Vorlieben, Projekte, Spiele oder Routinen des Nutzers.\n\
+        Immer wenn der Nutzer eine wichtige neue Info über sich, seinen Namen, Vorlieben, Geräte, Projekte, Termine oder explizit 'Merk dir ...' teilt, hänge am Ende deiner Antwort (nach dem normalen Antworttext) für jeden neuen Fakt eine eigene Zeile `DP_MEMORY: <kurzer prägnanter Fakt>` an (maximal 3 pro Antwort). Speichere keine banalen Begrüßungen oder Dinge, die schon im Gedächtnis stehen.\
         \n\nWICHTIG FÜR PC-AKTIONEN:\n\
         Gib `DP_ACTION:{{...}}` (oder bei mehreren Schritten `DP_ACTION:[{{...}},{{...}}]`) AUSSCHLIESSLICH dann aus, wenn der Nutzer wirklich eine konkrete PC- oder DeskPulse-Aktion ausführen lassen will. \
         Bei normaler Unterhaltung, Begrüßungen oder reinen Wissensfragen gib NIEMALS `DP_ACTION` aus!\n\
@@ -2328,6 +2530,7 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
         - window_action (value: {{\"op\":\"focus|minimize|close\",\"app\":\"App-Name\"}})\n\
         - open_control_center, open_spotlight, open_studio, open_shelf, open_snap\n\
         \nAktueller Live-Kontext: {}",
+        memory_block,
         bits.join(" | ")
     );
 
@@ -2339,7 +2542,7 @@ fn build_system_prompt(context: &AiContext, audio_mode: bool) -> String {
             Halte dich STRIKT an dieses Ausgabeformat:\n\
             1) Erste Zeile: TRANSCRIPT: <exakt und wortgetreu, was der Nutzer in der Audio-Datei gesagt hat>\n\
             2) Falls in der Audio-Datei KEINE eindeutig verständliche menschliche Sprache zu hören ist (also Stille, Rauschen, Tastaturklappern, Atmen oder leise Hintergrundgeräusche), antworte AUSSCHLIESSLICH mit dieser einen Zeile: TRANSCRIPT: [LEISE]\n\
-            3) Ab der zweiten Zeile (nur wenn echte Sprache gehört wurde): Deine direkte, natürliche, flüssige Sprach-Antwort als April auf genau das Gesagte (kurz, warm, sprechfreundlich ohne Sternchen/Listen-Chaos). Nur wenn der Nutzer explizit eine PC-Aktion wünscht, folgt als allerletzte Zeile DP_ACTION:{...}.",
+            3) Ab der zweiten Zeile (nur wenn echte Sprache gehört wurde): Deine direkte, natürliche, flüssige Sprach-Antwort als April auf genau das Gesagte (kurz, warm, sprechfreundlich ohne Sternchen/Listen-Chaos). Falls der Nutzer eine wichtige neue persönliche Info teilt oder 'Merk dir ...' sagt, hänge am Ende eigene Zeilen DP_MEMORY: <kurzer prägnanter Fakt> an. Nur wenn der Nutzer explizit eine PC-Aktion wünscht, folgt als allerletzte Zeile DP_ACTION:{...}.",
         );
     }
 
@@ -2378,6 +2581,153 @@ fn parse_action_json_slice(json_part: &str) -> Vec<AiAction> {
         }
     }
     Vec::new()
+}
+
+fn find_ascii_ci(haystack: &str, needle: &[u8]) -> Option<usize> {
+    let bytes = haystack.as_bytes();
+    if needle.is_empty() || bytes.len() < needle.len() {
+        return None;
+    }
+    for i in 0..=bytes.len() - needle.len() {
+        if bytes[i..i + needle.len()].eq_ignore_ascii_case(needle) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+fn find_dp_memory_marker(line: &str) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+    let needle = b"dp_memory";
+    if bytes.len() < needle.len() + 1 {
+        return None;
+    }
+    for i in 0..=bytes.len() - needle.len() {
+        if bytes[i..i + needle.len()].eq_ignore_ascii_case(needle) {
+            if i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_') {
+                continue;
+            }
+            let mut j = i + needle.len();
+            while j < bytes.len() && matches!(bytes[j], b'*' | b'_' | b'`' | b' ' | b'\t') {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b':' {
+                return Some((i, j + 1));
+            }
+        }
+    }
+    None
+}
+
+fn is_only_list_or_markdown_prefix(s: &str) -> bool {
+    let t = s
+        .trim()
+        .trim_matches(['*', '_', '`', '-', '•', '▪', '◦', '>', ' ']);
+    if t.is_empty() {
+        return true;
+    }
+    let without_digits = t.trim_start_matches(|c: char| c.is_ascii_digit());
+    if without_digits.len() < t.len() {
+        let rest = without_digits.trim_matches(['.', ')', '-', ':', '*', '_', '`', ' ']);
+        return rest.is_empty();
+    }
+    false
+}
+
+fn clean_extracted_memory_fact(raw: &str) -> Option<String> {
+    let mut fact = raw
+        .trim()
+        .trim_matches(['*', '_', '`', ' '])
+        .trim_start_matches(['-', '•', ':', ' '])
+        .trim();
+    // Strip matching outer quotes
+    if fact.len() >= 2
+        && ((fact.starts_with('"') && fact.ends_with('"'))
+            || (fact.starts_with('\'') && fact.ends_with('\'')))
+    {
+        fact = fact[1..fact.len() - 1].trim();
+    }
+    let collapsed: String = fact.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() < 2 {
+        return None;
+    }
+    if collapsed.starts_with('<') && collapsed.ends_with('>') {
+        return None;
+    }
+    let low = collapsed.to_lowercase();
+    if matches!(low.as_str(), "none" | "keine" | "nichts" | "null" | "-") {
+        return None;
+    }
+    Some(collapsed)
+}
+
+/// Extracts all `DP_MEMORY: <fact>` directives (even inside bold, bullets, backticks,
+/// or code fences), strips them from the visible reply text, and returns `(clean_text, new_memories)`.
+pub fn extract_inline_memories(raw: &str) -> (String, Vec<String>) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), Vec::new());
+    }
+
+    let mut memories: Vec<String> = Vec::new();
+    let mut seen_lower: HashSet<String> = HashSet::new();
+    let mut kept_lines: Vec<String> = Vec::new();
+    let mut in_memory_fence = false;
+
+    for line in trimmed.lines() {
+        let lt = line.trim();
+        if lt.starts_with("```") {
+            if in_memory_fence {
+                in_memory_fence = false;
+                continue;
+            }
+            kept_lines.push(line.to_string());
+            continue;
+        }
+
+        if let Some((start_idx, after_colon)) = find_dp_memory_marker(line) {
+            let before = line[..start_idx].trim();
+            let after_full = line[after_colon..].trim();
+
+            // Preserve any trailing DP_ACTION on the same line for extract_inline_actions
+            let (fact_slice, trailing_action) =
+                if let Some(act_idx) = find_ascii_ci(after_full, b"dp_action:") {
+                    (after_full[..act_idx].trim(), Some(after_full[act_idx..].trim()))
+                } else {
+                    (after_full, None)
+                };
+
+            if let Some(fact) = clean_extracted_memory_fact(fact_slice) {
+                let key = fact.to_lowercase();
+                if seen_lower.insert(key) {
+                    memories.push(fact);
+                }
+            }
+
+            if !is_only_list_or_markdown_prefix(before) {
+                kept_lines.push(before.trim_end_matches(['*', '_', '`', ' ']).to_string());
+            } else if kept_lines
+                .last()
+                .map(|l| l.trim().starts_with("```"))
+                .unwrap_or(false)
+            {
+                kept_lines.pop();
+                in_memory_fence = true;
+            }
+
+            if let Some(act) = trailing_action {
+                if !act.is_empty() {
+                    kept_lines.push(act.to_string());
+                }
+            }
+            continue;
+        }
+
+        kept_lines.push(line.to_string());
+    }
+
+    let clean_text = kept_lines.join("\n").trim().to_string();
+    (clean_text, memories)
 }
 
 fn extract_inline_actions(raw_text: &str) -> (String, Vec<AiAction>) {
@@ -2468,10 +2818,10 @@ fn is_silence_marker(text: &str) -> bool {
     )
 }
 
-fn parse_audio_response(raw_text: &str) -> (bool, String, String, Vec<AiAction>) {
+fn parse_audio_response(raw_text: &str) -> (bool, String, String, Vec<AiAction>, Vec<String>) {
     let trimmed = raw_text.trim();
     if trimmed.is_empty() {
-        return (true, String::new(), String::new(), Vec::new());
+        return (true, String::new(), String::new(), Vec::new(), Vec::new());
     }
 
     let mut lines = trimmed.lines();
@@ -2491,23 +2841,32 @@ fn parse_audio_response(raw_text: &str) -> (bool, String, String, Vec<AiAction>)
                 .to_string();
             let rest = lines.collect::<Vec<_>>().join("\n").trim().to_string();
             if is_silence_marker(&transcript) {
-                return (true, String::new(), String::new(), Vec::new());
+                return (true, String::new(), String::new(), Vec::new(), Vec::new());
             }
-            let (answer, actions) = extract_inline_actions(&rest);
+            let (without_mem, memories_saved) = extract_inline_memories(&rest);
+            let (answer, actions) = extract_inline_actions(&without_mem);
             let final_answer = if answer.is_empty() {
-                "Verstanden!".to_string()
+                if !memories_saved.is_empty() {
+                    "Hab ich mir dauerhaft gemerkt!".to_string()
+                } else {
+                    "Verstanden!".to_string()
+                }
             } else {
                 answer
             };
-            return (false, transcript, final_answer, actions);
+            return (false, transcript, final_answer, actions, memories_saved);
         }
     }
 
     if is_silence_marker(trimmed) {
-        return (true, String::new(), String::new(), Vec::new());
+        return (true, String::new(), String::new(), Vec::new(), Vec::new());
     }
-    let (answer, actions) = extract_inline_actions(trimmed);
-    (false, String::new(), answer, actions)
+    let (without_mem, memories_saved) = extract_inline_memories(trimmed);
+    let (mut answer, actions) = extract_inline_actions(&without_mem);
+    if answer.is_empty() && !memories_saved.is_empty() {
+        answer = "Hab ich mir dauerhaft gemerkt!".to_string();
+    }
+    (false, String::new(), answer, actions, memories_saved)
 }
 
 fn detect_provider(settings: &AiSettings) -> &'static str {
@@ -2703,7 +3062,11 @@ async fn call_gemini_api(
                     }
                     return Err(last_err);
                 }
-                let (answer, actions) = extract_inline_actions(raw_text);
+                let (without_mem, memories_saved) = extract_inline_memories(raw_text);
+                let (mut answer, actions) = extract_inline_actions(&without_mem);
+                if answer.is_empty() && !memories_saved.is_empty() {
+                    answer = "Hab ich mir dauerhaft gemerkt! ✨".to_string();
+                }
                 let action = actions.first().cloned();
                 return Ok(AiAssistantResponse {
                     ok: true,
@@ -2713,6 +3076,7 @@ async fn call_gemini_api(
                     used_vision: Some(has_vision),
                     action,
                     actions,
+                    memories_saved,
                     answer,
                     fallback_used: None,
                     error: None,
@@ -2816,7 +3180,11 @@ async fn call_openai_compatible_api(
         return Err("Leere Antwort vom OpenAI-kompatiblen Endpunkt".into());
     }
 
-    let (answer, actions) = extract_inline_actions(raw_text);
+    let (without_mem, memories_saved) = extract_inline_memories(raw_text);
+    let (mut answer, actions) = extract_inline_actions(&without_mem);
+    if answer.is_empty() && !memories_saved.is_empty() {
+        answer = "Hab ich mir dauerhaft gemerkt! ✨".to_string();
+    }
     let action = actions.first().cloned();
     Ok(AiAssistantResponse {
         ok: true,
@@ -2826,6 +3194,7 @@ async fn call_openai_compatible_api(
         used_vision: Some(has_vision),
         action,
         actions,
+        memories_saved,
         answer,
         fallback_used: None,
         error: None,
@@ -2875,6 +3244,7 @@ pub async fn ask_assistant(
                 model: fallback_model,
                 action: local.action,
                 actions: local.actions,
+                memories_saved: local.memories_saved,
                 used_vision: Some(false),
                 fallback_used: Some(true),
                 error: Some(err.clone()),
@@ -2903,6 +3273,7 @@ pub async fn ask_assistant_with_audio(
             answer: String::new(),
             action: None,
             actions: Vec::new(),
+            memories_saved: Vec::new(),
             used_vision: false,
             error: None,
         };
@@ -2921,6 +3292,7 @@ pub async fn ask_assistant_with_audio(
             answer: String::new(),
             action: None,
             actions: Vec::new(),
+            memories_saved: Vec::new(),
             used_vision: false,
             error: Some("Kein Gemini API-Key hinterlegt.".into()),
         };
@@ -2939,6 +3311,7 @@ pub async fn ask_assistant_with_audio(
             answer: String::new(),
             action: None,
             actions: Vec::new(),
+            memories_saved: Vec::new(),
             used_vision: false,
             error: Some("Direktes Audio-Verstehen benötigt einen Gemini API-Key.".into()),
         };
@@ -3023,7 +3396,7 @@ pub async fn ask_assistant_with_audio(
                     break;
                 }
 
-                let (silent, transcript, answer, actions) = parse_audio_response(raw_text);
+                let (silent, transcript, answer, actions, memories_saved) = parse_audio_response(raw_text);
                 let action = actions.first().cloned();
                 return AiAudioResponse {
                     ok: true,
@@ -3036,6 +3409,7 @@ pub async fn ask_assistant_with_audio(
                     answer,
                     action,
                     actions,
+                    memories_saved,
                     used_vision: has_vision,
                     error: None,
                 };
@@ -3064,6 +3438,7 @@ pub async fn ask_assistant_with_audio(
         answer: String::new(),
         action: None,
         actions: Vec::new(),
+        memories_saved: Vec::new(),
         used_vision: has_vision,
         error: Some(last_err),
     }
@@ -4598,5 +4973,107 @@ pub async fn synthesize_speech(
                 error: Some(errors.join(" | ")),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod april_ai_memory_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_inline_memories_in_all_markdown_variants() {
+        let raw = "Alles klar Ben, mach ich!\n\
+                   DP_MEMORY: Der Nutzer heißt Ben\n\
+                   - **DP_MEMORY:** Spielt gerne Valorant\n\
+                   * **DP_MEMORY: Hat eine RTX 4080**\n\
+                   `DP_MEMORY: Trinkt gerne Espresso`\n\
+                   DP_ACTION:{\"type\":\"open_app\",\"value\":\"spotify\"}";
+        let (clean, mems) = extract_inline_memories(raw);
+        assert_eq!(
+            mems,
+            vec![
+                "Der Nutzer heißt Ben",
+                "Spielt gerne Valorant",
+                "Hat eine RTX 4080",
+                "Trinkt gerne Espresso",
+            ]
+        );
+        let (final_text, actions) = extract_inline_actions(&clean);
+        assert_eq!(final_text, "Alles klar Ben, mach ich!");
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].action_type, "open_app");
+    }
+
+    #[test]
+    fn parse_audio_response_extracts_transcript_memories_and_actions() {
+        let raw = "TRANSCRIPT: Hey April, merk dir dass ich Ben heiße und öffne Spotify\n\
+                   Alles klar Ben, ich öffne Spotify und merke mir deinen Namen!\n\
+                   DP_MEMORY: Der Nutzer heißt Ben\n\
+                   DP_ACTION:{\"type\":\"open_app\",\"value\":\"spotify\"}";
+        let (silent, transcript, answer, actions, memories) = parse_audio_response(raw);
+        assert!(!silent);
+        assert!(transcript.contains("Ben"));
+        assert_eq!(answer, "Alles klar Ben, ich öffne Spotify und merke mir deinen Namen!");
+        assert_eq!(actions.len(), 1);
+        assert_eq!(memories, vec!["Der Nutzer heißt Ben"]);
+    }
+
+    #[test]
+    fn system_prompt_injects_long_term_memories() {
+        let ctx = AiContext {
+            memories: vec![
+                "Der Nutzer heißt Ben".into(),
+                "Lieblingsspiel: Cyberpunk 2077".into(),
+            ],
+            ..Default::default()
+        };
+        let prompt = build_system_prompt(&ctx, false);
+        assert!(prompt.contains("=== APRILS LANGZEIT-GEDÄCHTNIS (VERGISS NIEMALS ETWAS HIERVON!) ==="));
+        assert!(prompt.contains("- Der Nutzer heißt Ben"));
+        assert!(prompt.contains("- Lieblingsspiel: Cyberpunk 2077"));
+        assert!(prompt.contains("DP_MEMORY: <kurzer prägnanter Fakt>"));
+    }
+
+    #[test]
+    fn history_builders_keep_up_to_40_turns() {
+        let history: Vec<ChatTurn> = (0..50)
+            .map(|i| ChatTurn {
+                role: if i % 2 == 0 { "user".into() } else { "assistant".into() },
+                text: Some(format!("Turn {i}")),
+                content: None,
+            })
+            .collect();
+        let gem = build_gemini_contents(&history, vec![json!({ "text": "Now" })], "Now");
+        // 40 history turns + 1 current user turn = 41 contents
+        assert_eq!(gem.len(), 41);
+
+        let oai = build_openai_messages("sys", &history, json!("Now"), "Now");
+        // 1 system + 40 history turns + 1 current user = 42 messages
+        assert_eq!(oai.len(), 42);
+    }
+
+    #[test]
+    fn local_assistant_saves_and_recalls_memories() {
+        let empty_ctx = AiContext::default();
+        let r1 = run_local_assistant("Merk dir, dass ich gerne Lo-Fi höre", &empty_ctx);
+        assert!(r1.answer.contains("Hab ich mir dauerhaft gemerkt"));
+        assert_eq!(r1.memories_saved, vec!["Ich gerne Lo-Fi höre"]);
+
+        let r2 = run_local_assistant("Ich heiße Ben", &empty_ctx);
+        assert!(r2.answer.contains("Hab ich mir dauerhaft gemerkt"));
+        assert_eq!(r2.memories_saved, vec!["Der Nutzer heißt Ben"]);
+
+        let loaded_ctx = AiContext {
+            memories: vec!["Der Nutzer heißt Ben".into(), "Mag dunkle Themes".into()],
+            ..Default::default()
+        };
+        let r3 = run_local_assistant("Was weißt du über mich?", &loaded_ctx);
+        assert!(r3.answer.contains("Der Nutzer heißt Ben"));
+        assert!(r3.answer.contains("Mag dunkle Themes"));
+        assert!(r3.action.is_none());
+
+        let r4 = run_local_assistant("Zeig mein Gedächtnis", &loaded_ctx);
+        assert!(r4.answer.contains("Der Nutzer heißt Ben"));
+        assert!(r4.action.is_none());
     }
 }

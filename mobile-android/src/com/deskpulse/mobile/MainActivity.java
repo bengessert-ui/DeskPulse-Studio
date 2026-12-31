@@ -19,6 +19,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.KeyEvent;
@@ -39,10 +40,12 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -71,17 +74,20 @@ public class MainActivity extends Activity {
     private static final String KEY_SAVED_PCS = "saved_pcs";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_VOL_ROCKER = "vol_rocker";
+    private static final String APP_VERSION_NAME = "3.1.0";
+    private static final int APP_VERSION_CODE = 7;
+    private static final String OBSIDIAN_BG = "#060913";
     private static final int DISCOVERY_PORT = 47822;
     private static final int FILE_CHOOSER_REQ = 1001;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
-    private String currentServerUrl = "";
+    private volatile String currentServerUrl = "";
     private boolean keepAwake = false;
     private boolean volumeRockerPc = false;
     private boolean fullscreenRemoteActive = false;
-    private boolean manualSetupMode = false;
-    private boolean autoConnectRunning = false;
+    private volatile boolean manualSetupMode = false;
+    private volatile boolean autoConnectRunning = false;
     private String volumeKeyMode = "off"; // "off", "pc-volume", "slides"
 
     @Override
@@ -89,8 +95,22 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         Window w = getWindow();
-        w.setStatusBarColor(Color.parseColor("#0B1020"));
-        w.setNavigationBarColor(Color.parseColor("#0B1020"));
+        int obsidianColor = Color.parseColor(OBSIDIAN_BG);
+        w.setStatusBarColor(obsidianColor);
+        w.setNavigationBarColor(obsidianColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            w.setNavigationBarDividerColor(obsidianColor);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController ctrl = w.getInsetsController();
+            if (ctrl != null) {
+                ctrl.setSystemBarsAppearance(
+                    0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                );
+            }
+        }
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         keepAwake = prefs.getBoolean(KEY_KEEP_AWAKE, false);
@@ -98,7 +118,7 @@ public class MainActivity extends Activity {
         applyKeepAwake();
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#0B1020"));
+        webView.setBackgroundColor(obsidianColor);
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
@@ -112,7 +132,7 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/3.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " DeskPulseMobile/3.1");
 
         webView.addJavascriptInterface(new DeskPulseBridge(), "DeskPulseAndroid");
 
@@ -493,6 +513,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (code == 200) triggerHapticInternal(14, true);
                             Toast.makeText(MainActivity.this,
                                 code == 200 ? "✓ An PC-Zwischenablage gesendet!" : "Senden fehlgeschlagen (" + code + ")",
                                 Toast.LENGTH_SHORT).show();
@@ -564,6 +585,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
+                            if (code == 200) triggerHapticInternal(16, true);
                             Toast.makeText(MainActivity.this,
                                 code == 200 ? "✓ An PC gesendet: " + fn : "Upload fehlgeschlagen (" + code + ")",
                                 Toast.LENGTH_LONG).show();
@@ -619,13 +641,27 @@ public class MainActivity extends Activity {
         try {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
             String raw = prefs.getString(KEY_SAVED_PCS, "");
+            String newAuth = "";
+            try {
+                Uri nu = Uri.parse(url);
+                if (nu != null && nu.getAuthority() != null) newAuth = nu.getAuthority().toLowerCase();
+            } catch (Exception ignored) {}
             LinkedHashSet<String> set = new LinkedHashSet<String>();
             set.add(url);
             if (!TextUtils.isEmpty(raw)) {
                 String[] parts = raw.split("\n");
                 for (String p : parts) {
                     String t = p != null ? p.trim() : "";
-                    if (!t.isEmpty() && set.size() < 5) set.add(t);
+                    if (t.isEmpty() || set.size() >= 5) continue;
+                    if (!newAuth.isEmpty()) {
+                        try {
+                            Uri pu = Uri.parse(t);
+                            if (pu != null && pu.getAuthority() != null && newAuth.equals(pu.getAuthority().toLowerCase())) {
+                                continue;
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                    set.add(t);
                 }
             }
             StringBuilder sb = new StringBuilder();
@@ -635,6 +671,48 @@ public class MainActivity extends Activity {
             }
             prefs.edit().putString(KEY_SAVED_PCS, sb.toString()).apply();
         } catch (Exception ignored) {}
+    }
+
+    private String updateUrlWithToken(String baseUrl, String newToken) {
+        if (TextUtils.isEmpty(baseUrl) || TextUtils.isEmpty(newToken)) return baseUrl;
+        try {
+            Uri u = Uri.parse(baseUrl);
+            if (u == null || TextUtils.isEmpty(u.getScheme()) || TextUtils.isEmpty(u.getAuthority())) {
+                return baseUrl;
+            }
+            return u.getScheme() + "://" + u.getAuthority() + "/?token=" + URLEncoder.encode(newToken.trim(), "UTF-8");
+        } catch (Exception e) {
+            return baseUrl;
+        }
+    }
+
+    private String tryFetchLanAutoPairToken(String scheme, String authority) {
+        if (TextUtils.isEmpty(scheme) || TextUtils.isEmpty(authority)) return "";
+        HttpURLConnection conn = null;
+        try {
+            String url = scheme + "://" + authority + "/api/lan-autopair";
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(1500);
+            conn.setReadTimeout(1500);
+            int code = conn.getResponseCode();
+            if (code >= 200 && code < 300) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                String body = sb.toString();
+                String tok = extractJsonField(body, "token");
+                if (!TextUtils.isEmpty(tok)) return tok;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+        return "";
     }
 
     private String getSavedPcsJson() {
@@ -775,27 +853,76 @@ public class MainActivity extends Activity {
     }
 
     private void showReconnectPage(String lastUrl) {
-        String safeUrl = escapeJs(lastUrl == null ? "" : lastUrl);
+        String hostLabel = "";
+        try {
+            if (!TextUtils.isEmpty(lastUrl)) {
+                Uri u = Uri.parse(lastUrl);
+                if (u != null && !TextUtils.isEmpty(u.getAuthority())) {
+                    hostLabel = u.getAuthority();
+                }
+            }
+        } catch (Exception ignored) {}
+        String safeHost = escapeJs(hostLabel);
         String html = "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'/>"
             + "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'/>"
             + "<style>"
-            + "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
-            + "body{margin:0;min-height:100vh;background:#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;}"
-            + ".card{width:100%;max-width:380px;background:rgba(15,23,42,.92);border:1px solid rgba(56,189,248,.32);border-radius:22px;padding:24px;text-align:center;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
-            + ".spin{width:46px;height:46px;margin:0 auto 14px;border-radius:50%;border:3px solid rgba(56,189,248,.22);border-top-color:#38bdf8;animation:s 1s linear infinite;}"
-            + "@keyframes s{to{transform:rotate(360deg);}}"
-            + "h2{margin:0 0 6px;font-size:18px;}"
-            + "p{margin:0 0 18px;font-size:13px;color:#94a3b8;line-height:1.45;}"
-            + ".btn{width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer;margin-top:8px;}"
-            + ".btn.pri{background:linear-gradient(135deg,#6366f1,#38bdf8);border:none;}"
+            + "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
+            + "body{margin:0;min-height:100vh;background:"
+            + "radial-gradient(circle at 18% 12%,rgba(56,189,248,.18),transparent 42%),"
+            + "radial-gradient(circle at 84% 86%,rgba(99,102,241,.20),transparent 46%),"
+            + "radial-gradient(circle at 52% 48%,rgba(168,85,247,.08),transparent 52%),#060913;"
+            + "color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;}"
+            + ".card{width:100%;max-width:392px;background:rgba(12,18,36,.78);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);"
+            + "border:1px solid rgba(148,163,184,.18);border-radius:26px;padding:26px 22px 22px;text-align:center;"
+            + "box-shadow:0 24px 64px rgba(0,0,0,.68),0 0 0 1px rgba(56,189,248,.10),inset 0 1px 0 rgba(255,255,255,.10);}"
+            + ".april-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;margin-bottom:18px;"
+            + "background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(99,102,241,.20),rgba(168,85,247,.16));"
+            + "border:1px solid rgba(56,189,248,.34);color:#e0f2fe;font-size:11px;font-weight:700;letter-spacing:.25px;"
+            + "box-shadow:0 0 22px rgba(56,189,248,.22),inset 0 1px 0 rgba(255,255,255,.14);}"
+            + ".sparkle{color:#38bdf8;text-shadow:0 0 10px rgba(56,189,248,.95),0 0 18px rgba(129,140,248,.8);animation:glw 2.2s ease-in-out infinite;}"
+            + "@keyframes glw{0%,100%{opacity:.78;transform:scale(1);}50%{opacity:1;transform:scale(1.18);}}"
+            + ".radar{position:relative;width:62px;height:62px;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;}"
+            + ".ring1{position:absolute;inset:0;border-radius:50%;border:2.5px solid rgba(56,189,248,.16);border-top-color:#38bdf8;border-right-color:#818cf8;animation:spin 1.05s linear infinite;}"
+            + ".ring2{position:absolute;inset:8px;border-radius:50%;border:2px solid rgba(99,102,241,.16);border-bottom-color:#6366f1;animation:spinR 1.7s linear infinite;}"
+            + ".core{width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#6366f1);box-shadow:0 0 18px rgba(56,189,248,.85);animation:pls 1.6s ease-in-out infinite;}"
+            + "@keyframes spin{to{transform:rotate(360deg);}}"
+            + "@keyframes spinR{to{transform:rotate(-360deg);}}"
+            + "@keyframes pls{0%,100%{transform:scale(.92);opacity:.82;}50%{transform:scale(1.16);opacity:1;}}"
+            + "h2{margin:0 0 6px;font-size:18.5px;font-weight:800;letter-spacing:-.2px;}"
+            + ".host{display:none;margin:0 auto 10px;padding:4px 10px;border-radius:999px;background:rgba(6,9,19,.66);border:1px solid rgba(148,163,184,.18);"
+            + "color:#bae6fd;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;}"
+            + "p{margin:0 0 14px;font-size:13px;color:#94a3b8;line-height:1.48;}"
+            + ".status{margin:0 0 16px;padding:8px 12px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22);color:#7dd3fc;font-size:11.5px;font-weight:600;}"
+            + ".btn{width:100%;padding:13px 14px;border-radius:14px;border:1px solid rgba(148,163,184,.18);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:13.5px;font-weight:700;cursor:pointer;margin-top:8px;transition:transform .12s ease,background .15s ease;}"
+            + ".btn:active{transform:scale(.97);}"
+            + ".btn.pri{background:linear-gradient(135deg,#4f46e5,#0ea5e9 60%,#38bdf8);border:none;color:#fff;box-shadow:0 10px 26px rgba(56,189,248,.28),inset 0 1px 0 rgba(255,255,255,.24);}"
             + "</style></head><body><div class='card'>"
-            + "<div class='spin'></div>"
+            + "<div class='april-pill'><span class='sparkle'>✦</span><span>DeskPulse Mobile v3.1 · April KI</span></div>"
+            + "<div class='radar'><div class='ring1'></div><div class='ring2'></div><div class='core'></div></div>"
             + "<h2>Verbinde automatisch mit PC…</h2>"
-            + "<p>Du bleibst angemeldet. DeskPulse sucht deinen PC im WLAN und verbindet sofort wieder, sobald er erreichbar ist.</p>"
-            + "<button class='btn pri' onclick='DeskPulseAndroid.retryAutoConnect()'>🔄 Jetzt erneut verbinden</button>"
-            + "<button class='btn' onclick='DeskPulseAndroid.openServerSettings()'>🖥️ Anderen PC wählen</button>"
-            + "</div></body></html>";
+            + "<div id='hostPill' class='host'></div>"
+            + "<p>Du bleibst angemeldet (Zero-Logout). DeskPulse erkennt deinen PC automatisch im WLAN und verbindet sofort wieder.</p>"
+            + "<div id='reStatus' class='status'>📡 Suche im WLAN (UDP 47822)…</div>"
+            + "<button class='btn pri' onclick='try{DeskPulseAndroid.haptic(14);}catch(e){}DeskPulseAndroid.retryAutoConnect()'>🔄 Jetzt erneut verbinden</button>"
+            + "<button class='btn' onclick='try{DeskPulseAndroid.haptic(10);}catch(e){}DeskPulseAndroid.openServerSettings()'>🖥️ Anderen PC wählen</button>"
+            + "</div><script>"
+            + "const h='" + safeHost + "';if(h){const el=document.getElementById('hostPill');el.textContent='🖥️ '+h;el.style.display='inline-block';}"
+            + "window.__dpReconnectStatus=function(msg){const s=document.getElementById('reStatus');if(s&&msg)s.textContent=msg;};"
+            + "</script></body></html>";
         webView.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
+    }
+
+    private void postReconnectStatus(final String statusText) {
+        if (webView == null || TextUtils.isEmpty(statusText)) return;
+        final String safe = escapeJs(statusText);
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (webView != null && !manualSetupMode) {
+                    webView.evaluateJavascript("window.__dpReconnectStatus && window.__dpReconnectStatus('" + safe + "');", null);
+                }
+            }
+        });
     }
 
     private void startBackgroundAutoReconnect() {
@@ -806,6 +933,7 @@ public class MainActivity extends Activity {
             public void run() {
                 try {
                     for (int attempt = 0; attempt < 24 && !manualSetupMode; attempt++) {
+                        postReconnectStatus("📡 WLAN-Scan #" + (attempt + 1) + " · Suche DeskPulse PC…");
                         // 1. Try UDP 47822 LAN discovery to pick up live PC IP & token automatically
                         DatagramSocket socket = null;
                         String foundUrl = "";
@@ -857,32 +985,49 @@ public class MainActivity extends Activity {
                             if (socket != null) { try { socket.close(); } catch (Exception ignored) {} }
                         }
 
-                        // 2. Fallback: probe saved URL directly
+                        // 2. Probe discovered PC or saved URL directly (with /api/lan-autopair token refresh on 401/403)
                         String candidate = !TextUtils.isEmpty(foundUrl) ? foundUrl : currentServerUrl;
                         if (!TextUtils.isEmpty(candidate)) {
                             try {
                                 Uri u = Uri.parse(candidate);
+                                String scheme = u.getScheme();
+                                String authority = u.getAuthority();
                                 String tok = u.getQueryParameter("token");
-                                String healthUrl = u.getScheme() + "://" + u.getAuthority() + "/api/app-version" + (TextUtils.isEmpty(tok) ? "" : "?token=" + URLEncoder.encode(tok, "UTF-8"));
-                                HttpURLConnection conn = (HttpURLConnection) new URL(healthUrl).openConnection();
-                                conn.setConnectTimeout(1500);
-                                conn.setReadTimeout(1500);
-                                int code = conn.getResponseCode();
-                                conn.disconnect();
-                                if (code >= 200 && code < 300) {
-                                    final String target = candidate;
-                                    runOnUiThread(new Runnable() {
-                                        @Override
-                                        public void run() {
-                                            connectToUrl(target, true);
+                                if (!TextUtils.isEmpty(scheme) && !TextUtils.isEmpty(authority)) {
+                                    String healthUrl = scheme + "://" + authority + "/api/app-version"
+                                        + (TextUtils.isEmpty(tok) ? "" : "?token=" + URLEncoder.encode(tok, "UTF-8"));
+                                    HttpURLConnection conn = (HttpURLConnection) new URL(healthUrl).openConnection();
+                                    conn.setConnectTimeout(1500);
+                                    conn.setReadTimeout(1500);
+                                    int code = conn.getResponseCode();
+                                    conn.disconnect();
+
+                                    if (code == 401 || code == 403) {
+                                        String freshTok = tryFetchLanAutoPairToken(scheme, authority);
+                                        if (!TextUtils.isEmpty(freshTok)) {
+                                            candidate = scheme + "://" + authority + "/?token=" + URLEncoder.encode(freshTok, "UTF-8");
+                                            code = 200;
                                         }
-                                    });
-                                    return;
+                                    }
+
+                                    if (code >= 200 && code < 300) {
+                                        postReconnectStatus("✓ PC gefunden! Stelle Verbindung her…");
+                                        final String target = candidate;
+                                        runOnUiThread(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                triggerHapticInternal(14, true);
+                                                connectToUrl(target, true);
+                                            }
+                                        });
+                                        return;
+                                    }
                                 }
                             } catch (Exception ignored) {}
                         }
                         try { Thread.sleep(2200); } catch (InterruptedException ie) { break; }
                     }
+                    postReconnectStatus("PC aktuell offline — tippe oben auf Erneut verbinden.");
                 } finally {
                     autoConnectRunning = false;
                 }
@@ -939,65 +1084,111 @@ public class MainActivity extends Activity {
         String html = "<!DOCTYPE html><html lang='de'><head><meta charset='utf-8'/>"
             + "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'/>"
             + "<style>"
-            + "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
-            + "body{margin:0;min-height:100vh;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.18),transparent 42%),radial-gradient(circle at 80% 90%,rgba(168,85,247,.16),transparent 45%),#0b1020;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:16px;}"
-            + ".card{width:100%;max-width:420px;background:rgba(15,23,42,.9);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:22px;box-shadow:0 18px 42px rgba(0,0,0,.55);}"
-            + ".brand{display:flex;align-items:center;gap:12px;margin-bottom:14px;}"
-            + ".logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#38bdf8);display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:9px;box-shadow:0 4px 16px rgba(56,189,248,.4);}"
-            + ".logo span{background:#fff;border-radius:2px;}"
-            + "h1{margin:0;font-size:19px;font-weight:700;}"
-            + ".sub{margin:2px 0 0;font-size:12px;color:#94a3b8;}"
-            + ".err{display:none;margin:10px 0;padding:10px 12px;border-radius:12px;background:rgba(244,63,94,.16);border:1px solid rgba(244,63,94,.42);color:#fda4af;font-size:12px;line-height:1.4;}"
-            + ".sec-title{display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;font-size:12px;color:#bae6fd;font-weight:700;}"
-            + ".pc-list{display:flex;flex-direction:column;gap:7px;margin-bottom:10px;}"
-            + ".pc-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:13px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.34);color:#f8fafc;cursor:pointer;text-align:left;width:100%;}"
-            + ".pc-item:active{transform:scale(.98);}"
-            + ".pc-item.saved{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);}"
+            + "*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}"
+            + "body{margin:0;min-height:100vh;background:"
+            + "radial-gradient(circle at 14% 8%,rgba(56,189,248,.20),transparent 42%),"
+            + "radial-gradient(circle at 88% 88%,rgba(99,102,241,.22),transparent 46%),"
+            + "radial-gradient(circle at 78% 18%,rgba(168,85,247,.12),transparent 36%),#060913;"
+            + "color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:16px 14px;}"
+            + ".card{width:100%;max-width:430px;background:rgba(12,18,36,.78);backdrop-filter:blur(26px) saturate(165%);-webkit-backdrop-filter:blur(26px) saturate(165%);"
+            + "border:1px solid rgba(148,163,184,.18);border-radius:26px;padding:22px 20px;"
+            + "box-shadow:0 24px 64px rgba(0,0,0,.68),0 0 0 1px rgba(56,189,248,.10),inset 0 1px 0 rgba(255,255,255,.10);}"
+            + ".brand{display:flex;align-items:center;gap:12px;margin-bottom:12px;}"
+            + ".logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#0ea5e9 60%,#38bdf8);"
+            + "display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:10px;flex-shrink:0;"
+            + "box-shadow:0 8px 24px rgba(56,189,248,.38),inset 0 1px 0 rgba(255,255,255,.32);}"
+            + ".logo span{background:rgba(255,255,255,.96);border-radius:2.5px;}"
+            + ".title-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}"
+            + "h1{margin:0;font-size:19px;font-weight:800;letter-spacing:-.25px;}"
+            + ".ver-chip{font-size:10.5px;font-weight:800;padding:2.5px 7px;border-radius:999px;background:rgba(56,189,248,.18);border:1px solid rgba(56,189,248,.38);color:#7dd3fc;}"
+            + ".sub{margin:2px 0 0;font-size:11.5px;color:#94a3b8;}"
+            + ".april-badge{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px;padding:8px 12px;border-radius:14px;"
+            + "background:linear-gradient(135deg,rgba(56,189,248,.14),rgba(99,102,241,.18),rgba(168,85,247,.14));"
+            + "border:1px solid rgba(99,102,241,.36);box-shadow:0 0 24px rgba(56,189,248,.15),inset 0 1px 0 rgba(255,255,255,.12);}"
+            + ".april-left{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#e0f2fe;}"
+            + ".sparkle{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:8px;"
+            + "background:linear-gradient(135deg,rgba(56,189,248,.35),rgba(129,140,248,.42));color:#fff;font-size:12px;"
+            + "box-shadow:0 0 14px rgba(56,189,248,.65);animation:spGlow 2.4s ease-in-out infinite;}"
+            + "@keyframes spGlow{0%,100%{box-shadow:0 0 10px rgba(56,189,248,.5);transform:scale(1);}50%{box-shadow:0 0 20px rgba(129,140,248,.85);transform:scale(1.06);}}"
+            + ".april-tag{font-size:10px;font-weight:800;letter-spacing:.35px;text-transform:uppercase;color:#a5b4fc;background:rgba(6,9,19,.52);padding:3px 7px;border-radius:999px;border:1px solid rgba(129,140,248,.32);}"
+            + ".err{display:none;margin:10px 0;padding:10px 12px;border-radius:13px;background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.38);color:#fda4af;font-size:12px;line-height:1.42;}"
+            + ".sec-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px;font-size:12px;color:#bae6fd;font-weight:700;}"
+            + ".scan-lbl{display:flex;align-items:center;gap:7px;min-width:0;}"
+            + ".pulse-dot{width:8px;height:8px;border-radius:50%;background:#38bdf8;box-shadow:0 0 10px #38bdf8;flex-shrink:0;animation:dotP 1.4s ease-in-out infinite;}"
+            + ".pulse-dot.ok{background:#34d399;box-shadow:0 0 10px #34d399;animation:none;}"
+            + ".pulse-dot.idle{background:#64748b;box-shadow:none;animation:none;}"
+            + "@keyframes dotP{0%,100%{opacity:.4;transform:scale(.85);}50%{opacity:1;transform:scale(1.18);}}"
+            + ".pc-list{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}"
+            + ".pc-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-radius:16px;"
+            + "background:linear-gradient(135deg,rgba(56,189,248,.13),rgba(99,102,241,.11));"
+            + "border:1px solid rgba(56,189,248,.34);color:#f8fafc;cursor:pointer;text-align:left;width:100%;"
+            + "box-shadow:0 6px 20px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.10);transition:transform .12s ease,border-color .15s ease,background .15s ease;}"
+            + ".pc-item:active{transform:scale(.975);border-color:#38bdf8;background:rgba(56,189,248,.22);}"
+            + ".pc-item.saved{background:rgba(255,255,255,.045);border-color:rgba(148,163,184,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}"
+            + ".pc-icon{width:36px;height:36px;border-radius:11px;background:rgba(6,9,19,.56);border:1px solid rgba(56,189,248,.28);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;position:relative;}"
+            + ".pc-item.saved .pc-icon{border-color:rgba(148,163,184,.2);}"
+            + ".pc-live{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#34d399;border:2px solid #0c1224;box-shadow:0 0 8px #34d399;}"
             + ".pc-meta{min-width:0;flex:1;}"
-            + ".pc-name{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
-            + ".pc-ip{font-size:11px;color:#94a3b8;margin-top:2px;}"
-            + ".pc-badge{font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(56,189,248,.22);color:#7dd3fc;flex-shrink:0;}"
-            + ".pin-box{display:none;margin:10px 0;padding:12px;border-radius:14px;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.42);}"
-            + "label{display:block;margin:12px 0 6px;font-size:12px;color:#cbd5e1;font-weight:600;}"
-            + "input{width:100%;padding:11px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(2,6,23,.78);color:#f8fafc;font-size:14px;outline:none;}"
-            + "input:focus{border-color:#38bdf8;}"
-            + ".btn{width:100%;margin-top:10px;padding:12px;border:none;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:linear-gradient(135deg,#6366f1,#38bdf8);box-shadow:0 6px 20px rgba(56,189,248,.32);}"
-            + ".btn-sec{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:none;color:#e2e8f0;}"
-            + ".btn-mini{padding:5px 10px;border-radius:999px;border:1px solid rgba(56,189,248,.35);background:rgba(56,189,248,.14);color:#7dd3fc;font-size:11px;font-weight:700;cursor:pointer;}"
-            + ".tip{margin-top:14px;padding:11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.22);font-size:11.5px;color:#bae6fd;line-height:1.45;}"
+            + ".pc-name{font-size:14px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.1px;}"
+            + ".pc-ip{font-size:11px;color:#94a3b8;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"
+            + ".pc-right{display:flex;align-items:center;gap:5px;flex-shrink:0;}"
+            + ".pc-badge{font-size:11px;font-weight:800;padding:5px 10px;border-radius:999px;background:linear-gradient(135deg,rgba(79,70,229,.55),rgba(14,165,233,.55));border:1px solid rgba(56,189,248,.42);color:#f0f9ff;}"
+            + ".pc-item.saved .pc-badge{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.28);color:#7dd3fc;}"
+            + ".pc-chev{color:#7dd3fc;font-size:16px;font-weight:700;opacity:.75;}"
+            + ".pin-box{display:none;margin:10px 0;padding:14px;border-radius:16px;background:linear-gradient(145deg,rgba(79,70,229,.18),rgba(14,165,233,.12));border:1px solid rgba(99,102,241,.46);box-shadow:inset 0 1px 0 rgba(255,255,255,.10);}"
+            + ".divider{height:1px;background:linear-gradient(90deg,transparent,rgba(148,163,184,.22),transparent);margin:14px 0 4px;}"
+            + "label{display:block;margin:10px 0 6px;font-size:11.5px;color:#cbd5e1;font-weight:600;}"
+            + "input{width:100%;padding:12px 13px;border-radius:13px;border:1px solid rgba(148,163,184,.20);background:rgba(6,9,19,.74);color:#f8fafc;font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s;}"
+            + "input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.16);}"
+            + ".btn{width:100%;margin-top:10px;padding:13px;border:none;border-radius:14px;font-size:14px;font-weight:750;cursor:pointer;color:#fff;"
+            + "background:linear-gradient(135deg,#4f46e5,#0ea5e9 58%,#38bdf8);box-shadow:0 10px 26px rgba(56,189,248,.28),inset 0 1px 0 rgba(255,255,255,.24);transition:transform .12s ease;}"
+            + ".btn:active{transform:scale(.975);}"
+            + ".btn-sec{background:rgba(255,255,255,.06);border:1px solid rgba(148,163,184,.18);box-shadow:none;color:#e2e8f0;}"
+            + ".btn-mini{padding:5px 11px;border-radius:999px;border:1px solid rgba(56,189,248,.34);background:rgba(56,189,248,.12);color:#7dd3fc;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;}"
+            + ".btn-mini:active{transform:scale(.94);}"
+            + ".tip{margin-top:14px;padding:11px 12px;border-radius:14px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.20);font-size:11.5px;color:#bae6fd;line-height:1.48;}"
             + "</style></head><body><div class='card'>"
             + "<div class='brand'><div class='logo'><span></span><span></span><span></span><span></span></div>"
-            + "<div><h1>DeskPulse Mobile v3.0</h1><div class='sub'>Instant WLAN-Auto-Login · Remote Desktop · PC-Dateien · KI</div></div></div>"
+            + "<div><div class='title-row'><h1>DeskPulse Mobile</h1><span class='ver-chip'>v3.1</span></div>"
+            + "<div class='sub'>Obsidian Glass · Zero-Logout WLAN · Remote · Stream Deck</div></div></div>"
+            + "<div class='april-badge'><div class='april-left'><span class='sparkle'>✦</span><span>April KI · Sprach- &amp; PC-Steuerung bereit</span></div><span class='april-tag'>v3.1</span></div>"
             + "<div id='errBox' class='err'></div>"
-            + "<div class='sec-title'><span id='scanStatus'>🔍 Suche DeskPulse-PCs im WLAN…</span><button class='btn-mini' type='button' onclick='scanLan()'>Neu suchen</button></div>"
+            + "<div class='sec-title'><span class='scan-lbl'><span id='scanDot' class='pulse-dot'></span><span id='scanStatus'>Suche DeskPulse-PCs im WLAN…</span></span><button class='btn-mini' type='button' onclick='tap(10);scanLan()'>Neu suchen</button></div>"
             + "<div id='lanList' class='pc-list'></div>"
             + "<div id='pinBox' class='pin-box'>"
-            + "<div style='font-size:12.5px;font-weight:700;margin-bottom:6px' id='pinTargetLbl'>6-stelligen Kopplungs-Code eingeben</div>"
-            + "<input id='pinInp' type='tel' inputmode='numeric' maxlength='6' placeholder='123456' style='text-align:center;font-size:20px;letter-spacing:6px;font-weight:700'/>"
-            + "<button class='btn' type='button' onclick='connectWithPin()'>⚡ Jetzt verbinden</button>"
+            + "<div style='font-size:12.5px;font-weight:700;margin-bottom:8px;color:#e0f2fe' id='pinTargetLbl'>6-stelligen Kopplungs-Code eingeben</div>"
+            + "<input id='pinInp' type='tel' inputmode='numeric' maxlength='6' placeholder='123456' style='text-align:center;font-size:21px;letter-spacing:7px;font-weight:800'/>"
+            + "<button class='btn' type='button' onclick='connectWithPin()'>⚡ Jetzt koppeln &amp; verbinden</button>"
             + "</div>"
             + "<div id='savedWrap' style='display:none'><div class='sec-title' style='color:#cbd5e1'><span>🕒 Zuletzt verbundene PCs</span></div><div id='savedList' class='pc-list'></div></div>"
+            + "<div class='divider'></div>"
             + "<label for='urlInp'>Oder vollständiger PC-Link</label>"
             + "<input id='urlInp' type='url' placeholder='http://192.168.2.198:47821/?token=123456' autocomplete='off'/>"
             + "<button class='btn' type='button' onclick='go()'>⚡ Mit PC verbinden</button>"
             + "<button class='btn btn-sec' type='button' onclick='pasteClip()'>📋 Link aus Zwischenablage einfügen</button>"
-            + "<div class='tip'><b>Tipp:</b> Im selben WLAN erscheint dein PC oben automatisch — einfach antippen &amp; 6-stelligen Code eingeben! Falls dein PC nicht erscheint, klicke in DeskPulse Studio auf <b>🛡️ Firewall freigeben</b> oder scanne den QR-Code.</div>"
+            + "<div class='tip'><b>Tipp:</b> Im selben WLAN erscheint dein PC oben automatisch als <b>1-Tap Karte</b>. Falls er nicht sichtbar ist, klicke in DeskPulse Studio auf <b>🛡️ Firewall freigeben</b> oder scanne den QR-Code.</div>"
             + "</div><script>"
+            + "function tap(ms){try{DeskPulseAndroid.haptic(ms||12);}catch(e){}}"
+            + "function esc(s){return String(s||'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}"
             + "const inp=document.getElementById('urlInp');inp.value='" + safeSaved + "';"
             + "window.__dpManualSetup=" + (manualSetupMode ? "true" : "false") + ";"
             + "const savedPcs=" + savedPcsJson + ";"
             + "const err='" + safeErr + "';if(err){const b=document.getElementById('errBox');b.textContent=err;b.style.display='block';}"
             + "let pickedPc=null;"
-            + "function renderSaved(){if(!savedPcs||!savedPcs.length)return;document.getElementById('savedWrap').style.display='block';const w=document.getElementById('savedList');w.innerHTML='';savedPcs.forEach(u=>{const b=document.createElement('button');b.className='pc-item saved';b.type='button';let host=u;try{host=new URL(u).host;}catch{}b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+host+'</div><div class=\"pc-ip\">Gespeicherter Zugang</div></div><span class=\"pc-badge\">1-Tap</span>';b.onclick=()=>DeskPulseAndroid.connect(u);w.appendChild(b);});}"
+            + "function renderSaved(){if(!savedPcs||!savedPcs.length)return;document.getElementById('savedWrap').style.display='block';const w=document.getElementById('savedList');w.innerHTML='';savedPcs.forEach(u=>{const b=document.createElement('button');b.className='pc-item saved';b.type='button';let host=u;try{host=new URL(u).host;}catch{}"
+            + "b.innerHTML='<div class=\"pc-icon\">🖥️</div><div class=\"pc-meta\"><div class=\"pc-name\">'+esc(host)+'</div><div class=\"pc-ip\">Gespeicherter Zugang · Zero-Logout</div></div><div class=\"pc-right\"><span class=\"pc-badge\">1-Tap</span><span class=\"pc-chev\">›</span></div>';"
+            + "b.onclick=()=>{tap(14);DeskPulseAndroid.connect(u);};w.appendChild(b);});}"
             + "renderSaved();"
-            + "function scanLan(){document.getElementById('scanStatus').textContent='🔍 Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
-            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');w.innerHTML='';if(!list||!list.length){document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}document.getElementById('scanStatus').textContent='✅ '+list.length+' DeskPulse-PC(s) gefunden';if(list.length===1&&list[0].token&&!window.__dpManualSetup){DeskPulseAndroid.connect('http://'+list[0].ip+':'+list[0].port+'/?token='+encodeURIComponent(list[0].token));return;}list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';b.innerHTML='<div class=\"pc-meta\"><div class=\"pc-name\">🖥️ '+(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+pc.ip+':'+pc.port+' · v'+(pc.version||'3.0')+'</div></div><span class=\"pc-badge\">'+(pc.token?'Instant':'Verbinden')+'</span>';b.onclick=()=>{if(pc.token){DeskPulseAndroid.connect('http://'+pc.ip+':'+pc.port+'/?token='+encodeURIComponent(pc.token));return;}const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
-            + "function connectWithPin(){if(!pickedPc)return;const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
-            + "function go(){if(inp.value.trim())DeskPulseAndroid.connect(inp.value.trim());}"
-            + "function pasteClip(){const t=DeskPulseAndroid.readClipboard();if(t){inp.value=t.trim();if(t.includes('token='))go();}}"
+            + "function scanLan(){const d=document.getElementById('scanDot');if(d)d.className='pulse-dot';document.getElementById('scanStatus').textContent='Suche DeskPulse-PCs im WLAN…';try{DeskPulseAndroid.discoverPcs();}catch{}}"
+            + "window.__dpOnDiscoveredPcs=function(list){const w=document.getElementById('lanList');const d=document.getElementById('scanDot');w.innerHTML='';if(!list||!list.length){if(d)d.className='pulse-dot idle';document.getElementById('scanStatus').textContent='Kein PC per WLAN-Scan gefunden';return;}if(d)d.className='pulse-dot ok';document.getElementById('scanStatus').textContent=list.length+' DeskPulse-PC'+(list.length===1?' bereit':'s bereit');if(list.length===1&&list[0].token&&!window.__dpManualSetup){tap(14);DeskPulseAndroid.connect('http://'+list[0].ip+':'+list[0].port+'/?token='+encodeURIComponent(list[0].token));return;}list.forEach(pc=>{const b=document.createElement('button');b.className='pc-item';b.type='button';const match=savedPcs.find(u=>u.includes(pc.ip+':'+pc.port)&&u.includes('token='));const instant=Boolean(pc.token||match);"
+            + "b.innerHTML='<div class=\"pc-icon\">🖥️<span class=\"pc-live\"></span></div><div class=\"pc-meta\"><div class=\"pc-name\">'+esc(pc.pcName||'DeskPulse PC')+'</div><div class=\"pc-ip\">'+esc(pc.ip)+':'+esc(pc.port)+' · v'+esc(pc.version||'3.1')+'</div></div><div class=\"pc-right\"><span class=\"pc-badge\">'+(instant?'1-Tap ⚡':'PIN 🔑')+'</span><span class=\"pc-chev\">›</span></div>';"
+            + "b.onclick=()=>{tap(14);if(pc.token){DeskPulseAndroid.connect('http://'+pc.ip+':'+pc.port+'/?token='+encodeURIComponent(pc.token));return;}if(match){DeskPulseAndroid.connect(match);return;}pickedPc=pc;document.getElementById('pinTargetLbl').textContent='Kopplungs-Code für '+(pc.pcName||pc.ip);document.getElementById('pinBox').style.display='block';const pi=document.getElementById('pinInp');pi.value='';pi.focus();};w.appendChild(b);});};"
+            + "function connectWithPin(){if(!pickedPc)return;tap(14);const code=document.getElementById('pinInp').value.trim();if(code.length<4){alert('Bitte 6-stelligen Kopplungs-Code aus DeskPulse Studio eingeben.');return;}DeskPulseAndroid.connect('http://'+pickedPc.ip+':'+pickedPc.port+'/?token='+encodeURIComponent(code));}"
+            + "function go(){if(inp.value.trim()){tap(14);DeskPulseAndroid.connect(inp.value.trim());}}"
+            + "function pasteClip(){tap(10);const t=DeskPulseAndroid.readClipboard();if(t){inp.value=t.trim();if(t.includes('token='))go();}}"
             + "inp.addEventListener('keydown',e=>{if(e.key==='Enter')go();});"
             + "document.getElementById('pinInp').addEventListener('keydown',e=>{if(e.key==='Enter')connectWithPin();});"
-            + "setTimeout(scanLan,250);"
+            + "setTimeout(scanLan,220);"
             + "</script></body></html>";
 
         webView.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
@@ -1060,15 +1251,81 @@ public class MainActivity extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private Vibrator getVibratorCompat() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) return vm.getDefaultVibrator();
+            }
+            return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void triggerHapticInternal(long ms, boolean preferPredefined) {
+        try {
+            Vibrator v = getVibratorCompat();
+            if (v == null || !v.hasVibrator()) return;
+            if (ms <= 0) {
+                v.cancel();
+                return;
+            }
+            long dur = Math.max(8, Math.min(3000, ms));
+            if (preferPredefined && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && dur <= 28) {
+                int effectId;
+                if (dur <= 10) {
+                    effectId = VibrationEffect.EFFECT_TICK;
+                } else if (dur <= 18) {
+                    effectId = VibrationEffect.EFFECT_CLICK;
+                } else {
+                    effectId = VibrationEffect.EFFECT_HEAVY_CLICK;
+                }
+                try {
+                    v.vibrate(VibrationEffect.createPredefined(effectId));
+                    return;
+                } catch (Exception ignored) {
+                    // Fallback to crisp one-shot below
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                int amp = (dur <= 28 && v.hasAmplitudeControl()) ? 190 : VibrationEffect.DEFAULT_AMPLITUDE;
+                v.vibrate(VibrationEffect.createOneShot(dur, amp));
+            } else {
+                v.vibrate(dur);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private class DeskPulseBridge {
         @JavascriptInterface
         public boolean isNativeApp() { return true; }
 
         @JavascriptInterface
-        public String getAppVersion() { return "3.0.0"; }
+        public String getAppVersion() { return APP_VERSION_NAME; }
 
         @JavascriptInterface
-        public int getVersionCode() { return 6; }
+        public int getVersionCode() { return APP_VERSION_CODE; }
+
+        @JavascriptInterface
+        public void onTokenRefreshed(final String newToken) {
+            if (TextUtils.isEmpty(newToken)) return;
+            String base = currentServerUrl;
+            if (TextUtils.isEmpty(base)) {
+                base = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_SERVER_URL, "");
+            }
+            String updated = updateUrlWithToken(base, newToken);
+            if (!TextUtils.isEmpty(updated) && !updated.equals(base)) {
+                currentServerUrl = updated;
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SERVER_URL, updated)
+                    .apply();
+                rememberPcUrl(updated);
+            }
+        }
 
         @JavascriptInterface
         public void retryAutoConnect() {
@@ -1136,7 +1393,7 @@ public class MainActivity extends Activity {
                     String fileName = !TextUtils.isEmpty(suggestedFileName)
                         ? sanitizeFileName(suggestedFileName)
                         : extractFileNameFromDisposition(null, targetUrl, safeMime);
-                    String ua = webView != null ? webView.getSettings().getUserAgentString() : "DeskPulseMobile/2.4";
+                    String ua = webView != null ? webView.getSettings().getUserAgentString() : "DeskPulseMobile/3.1";
                     enqueueDownloadInternal(targetUrl, fileName, safeMime, ua);
                 }
             });
@@ -1156,6 +1413,7 @@ public class MainActivity extends Activity {
                         String target = relativeOrAbsUrl;
                         if (TextUtils.isEmpty(target)) target = "/download/deskpulse-mobile.apk";
                         if (target.startsWith("/")) {
+                            if (TextUtils.isEmpty(currentServerUrl)) throw new Exception("No PC connected");
                             Uri base = Uri.parse(currentServerUrl);
                             target = base.getScheme() + "://" + base.getAuthority() + target;
                         }
@@ -1267,17 +1525,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void haptic(int ms) {
+            triggerHapticInternal(ms <= 0 ? 12 : ms, true);
+        }
+
+        @JavascriptInterface
         public void vibrate(long ms) {
-            try {
-                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                if (v == null || !v.hasVibrator()) return;
-                long dur = Math.max(20, Math.min(3000, ms));
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    v.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE));
-                } else {
-                    v.vibrate(dur);
-                }
-            } catch (Exception ignored) {}
+            triggerHapticInternal(ms, ms > 0 && ms <= 28);
         }
 
         @JavascriptInterface

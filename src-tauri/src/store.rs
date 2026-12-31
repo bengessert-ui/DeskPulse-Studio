@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_ORIGINAL_BACKUP_ID: &str = "bk-original-default";
+const MAX_AI_HISTORY_MESSAGES: usize = 500;
 
 /// Returns `%APPDATA%\DeskPulse Studio`, matching Electron's `app.getPath('userData')`
 /// so all existing v2.5 user configs, fences, dock pins, widgets, API keys, and backups
@@ -43,6 +44,30 @@ pub fn backups_dir_for(config_path: &Path) -> PathBuf {
 
 pub fn backups_dir() -> PathBuf {
     user_data_dir().join("backups")
+}
+
+pub fn april_history_path_for(config_path: &Path) -> PathBuf {
+    config_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(user_data_dir)
+        .join("april-history.json")
+}
+
+pub fn april_history_path() -> PathBuf {
+    user_data_dir().join("april-history.json")
+}
+
+pub fn april_memory_path_for(config_path: &Path) -> PathBuf {
+    config_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(user_data_dir)
+        .join("april-memory.json")
+}
+
+pub fn april_memory_path() -> PathBuf {
+    user_data_dir().join("april-memory.json")
 }
 
 fn now_ms() -> u64 {
@@ -940,11 +965,95 @@ fn load_config_from_disk(path: &Path) -> Value {
     fresh
 }
 
+fn load_json_array_from_disk(path: &Path) -> Vec<Value> {
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("data.json");
+    let bak_path = path.with_file_name(format!("{file_name}.bak"));
+
+    if path.exists() {
+        if let Some(Value::Array(arr)) = read_json_file(path) {
+            return arr;
+        }
+        // Preserve corrupt file for user recovery
+        let corrupt_path = path.with_file_name(format!("{file_name}.corrupt-{}.json", now_ms()));
+        let _ = fs::copy(path, &corrupt_path);
+
+        if bak_path.exists() {
+            if let Some(Value::Array(arr)) = read_json_file(&bak_path) {
+                let _ = atomic_write_json(path, &Value::Array(arr.clone()), false);
+                return arr;
+            }
+        }
+    } else if bak_path.exists() {
+        if let Some(Value::Array(arr)) = read_json_file(&bak_path) {
+            let _ = atomic_write_json(path, &Value::Array(arr.clone()), false);
+            return arr;
+        }
+    }
+
+    Vec::new()
+}
+
+fn normalize_memory_exact_key(fact: &str) -> String {
+    let mut out = String::with_capacity(fact.len());
+    let mut last_space = true;
+    for ch in fact.to_lowercase().chars() {
+        if ch.is_alphanumeric() {
+            out.push(ch);
+            last_space = false;
+        } else if !last_space {
+            out.push(' ');
+            last_space = true;
+        }
+    }
+    let trimmed = out.trim();
+    for article in ["der ", "die ", "das "] {
+        if let Some(rest) = trimmed.strip_prefix(article) {
+            if !rest.is_empty() {
+                return rest.to_string();
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
+fn normalize_memory_token_key(fact: &str) -> String {
+    const FILLERS: &[&str] = &[
+        "der", "die", "das", "ein", "eine", "einen", "einem", "einer", "ist", "sind", "the", "a",
+        "an", "is", "are",
+    ];
+    let mut tokens: Vec<String> = fact
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty() && !FILLERS.contains(t))
+        .map(String::from)
+        .collect();
+    if tokens.is_empty() {
+        return normalize_memory_exact_key(fact);
+    }
+    tokens.sort();
+    tokens.dedup();
+    tokens.join(" ")
+}
+
+fn sanitize_memory_fact(raw: &str) -> String {
+    let cleaned = raw
+        .trim()
+        .trim_start_matches(['-', '*', '•', '▪', '◦', ' '])
+        .trim();
+    let collapsed: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    collapsed.chars().take(600).collect::<String>().trim().to_string()
+}
+
 /// Thread-safe persistent configuration & backup store for DeskPulse Studio v3.0.
 #[derive(Clone)]
 pub struct AppStore {
     pub config_path: PathBuf,
     state: Arc<RwLock<Value>>,
+    ai_history: Arc<RwLock<Vec<Value>>>,
+    ai_memories: Arc<RwLock<Vec<Value>>>,
     save_lock: Arc<Mutex<()>>,
 }
 
@@ -961,15 +1070,27 @@ impl AppStore {
 
     pub fn with_path(path: PathBuf) -> Self {
         let initial = load_config_from_disk(&path);
+        let initial_history = load_json_array_from_disk(&april_history_path_for(&path));
+        let initial_memories = load_json_array_from_disk(&april_memory_path_for(&path));
         Self {
             config_path: path,
             state: Arc::new(RwLock::new(initial)),
+            ai_history: Arc::new(RwLock::new(initial_history)),
+            ai_memories: Arc::new(RwLock::new(initial_memories)),
             save_lock: Arc::new(Mutex::new(())),
         }
     }
 
     pub fn backups_dir(&self) -> PathBuf {
         backups_dir_for(&self.config_path)
+    }
+
+    pub fn ai_history_path(&self) -> PathBuf {
+        april_history_path_for(&self.config_path)
+    }
+
+    pub fn ai_memory_path(&self) -> PathBuf {
+        april_memory_path_for(&self.config_path)
     }
 
     pub fn backups_index_path(&self) -> PathBuf {
@@ -2304,6 +2425,236 @@ impl AppStore {
         let _ = self.save();
         arr
     }
+
+    // -------------------------------------------------------------------------
+    // April Permanent Chat History (`april-history.json`) & Long-Term Memory (`april-memory.json`)
+    // -------------------------------------------------------------------------
+
+    fn save_ai_history(&self) -> Result<(), String> {
+        let _guard = self.save_lock.lock();
+        let snapshot = self.ai_history.read().clone();
+        atomic_write_json(&self.ai_history_path(), &Value::Array(snapshot), true)
+    }
+
+    fn save_ai_memories(&self) -> Result<(), String> {
+        let _guard = self.save_lock.lock();
+        let snapshot = self.ai_memories.read().clone();
+        atomic_write_json(&self.ai_memory_path(), &Value::Array(snapshot), true)
+    }
+
+    /// Returns April's full persistent chat history (up to 500 messages).
+    pub fn get_ai_history(&self) -> Vec<Value> {
+        self.ai_history.read().clone()
+    }
+
+    /// Returns the last `limit` chat turns formatted as `ChatTurn` for LLM context.
+    pub fn get_ai_chat_turns(&self, limit: usize) -> Vec<crate::ai_tts::ChatTurn> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let guard = self.ai_history.read();
+        let mut turns: Vec<crate::ai_tts::ChatTurn> = guard
+            .iter()
+            .filter_map(|entry| {
+                let text = entry
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .or_else(|| entry.get("content").and_then(Value::as_str))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())?;
+                let raw_role = entry
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .unwrap_or("user")
+                    .trim()
+                    .to_lowercase();
+                let role = match raw_role.as_str() {
+                    "assistant" | "model" | "bot" => "assistant".to_string(),
+                    _ => "user".to_string(),
+                };
+                Some(crate::ai_tts::ChatTurn {
+                    role,
+                    text: Some(text.to_string()),
+                    content: None,
+                })
+            })
+            .collect();
+        if turns.len() > limit {
+            turns.split_off(turns.len() - limit)
+        } else {
+            turns
+        }
+    }
+
+    /// Appends a message to April's permanent history (retaining up to 500 messages)
+    /// and atomically persists `april-history.json`.
+    pub fn append_ai_history(
+        &self,
+        role: &str,
+        text: &str,
+        actions: Vec<Value>,
+        memories: Vec<String>,
+        source: &str,
+    ) -> Value {
+        let norm_role = match role.trim().to_lowercase().as_str() {
+            "assistant" | "model" | "bot" => "assistant",
+            _ => "user",
+        };
+        let clean_text = text.trim().to_string();
+        let norm_source = {
+            let s = source.trim();
+            if s.is_empty() {
+                "assist"
+            } else {
+                s
+            }
+        };
+        let clean_memories: Vec<Value> = memories
+            .into_iter()
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .map(Value::String)
+            .collect();
+
+        let ts = now_ms();
+        let mut rng = rand::thread_rng();
+        let id = format!("msg-{ts}-{}", rng.gen_range(0..10000));
+
+        let entry = json!({
+            "id": id,
+            "role": norm_role,
+            "text": clean_text,
+            "actions": Value::Array(actions),
+            "memories": Value::Array(clean_memories),
+            "source": norm_source,
+            "ts": ts
+        });
+
+        if clean_text.is_empty()
+            && entry["actions"].as_array().map(|a| a.is_empty()).unwrap_or(true)
+            && entry["memories"].as_array().map(|m| m.is_empty()).unwrap_or(true)
+        {
+            return entry;
+        }
+
+        {
+            let mut guard = self.ai_history.write();
+            guard.push(entry.clone());
+            if guard.len() > MAX_AI_HISTORY_MESSAGES {
+                let excess = guard.len() - MAX_AI_HISTORY_MESSAGES;
+                guard.drain(0..excess);
+            }
+        }
+        let _ = self.save_ai_history();
+        entry
+    }
+
+    /// Clears April's chat history and atomically persists the empty array.
+    pub fn clear_ai_history(&self) {
+        {
+            let mut guard = self.ai_history.write();
+            guard.clear();
+        }
+        let _ = self.save_ai_history();
+    }
+
+    /// Returns all permanent long-term memory entries (`{ id, fact, category, ts }`).
+    pub fn get_ai_memories(&self) -> Vec<Value> {
+        self.ai_memories.read().clone()
+    }
+
+    /// Returns all permanent long-term memory fact strings in chronological order.
+    pub fn get_ai_memory_facts(&self) -> Vec<String> {
+        self.ai_memories
+            .read()
+            .iter()
+            .filter_map(|entry| {
+                entry
+                    .get("fact")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+
+    /// Adds a permanent fact to April's long-term memory (never auto-pruned),
+    /// deduplicating near-identical facts case-insensitively. Returns `None` if empty or duplicate.
+    pub fn add_ai_memory(&self, fact: &str, category: &str) -> Option<Value> {
+        let clean_fact = sanitize_memory_fact(fact);
+        if clean_fact.chars().count() < 2 {
+            return None;
+        }
+
+        let new_exact = normalize_memory_exact_key(&clean_fact);
+        let new_tokens = normalize_memory_token_key(&clean_fact);
+        if new_exact.is_empty() {
+            return None;
+        }
+
+        let cat = {
+            let c = category.trim();
+            if c.is_empty() {
+                "general"
+            } else {
+                c
+            }
+        };
+
+        let created = {
+            let mut guard = self.ai_memories.write();
+            let duplicate = guard.iter().any(|existing| {
+                let Some(ex_fact) = existing.get("fact").and_then(Value::as_str) else {
+                    return false;
+                };
+                let ex_exact = normalize_memory_exact_key(ex_fact);
+                if ex_exact == new_exact {
+                    return true;
+                }
+                let ex_tokens = normalize_memory_token_key(ex_fact);
+                !new_tokens.is_empty() && ex_tokens == new_tokens
+            });
+            if duplicate {
+                return None;
+            }
+
+            let ts = now_ms();
+            let mut rng = rand::thread_rng();
+            let id = format!("mem-{ts}-{}", rng.gen_range(0..10000));
+            let entry = json!({
+                "id": id,
+                "fact": clean_fact,
+                "category": cat,
+                "ts": ts
+            });
+            guard.push(entry.clone());
+            entry
+        };
+
+        let _ = self.save_ai_memories();
+        Some(created)
+    }
+
+    /// Explicitly deletes a single long-term memory by `id` and returns the remaining memories.
+    pub fn delete_ai_memory(&self, id: &str) -> Vec<Value> {
+        let remaining = {
+            let mut guard = self.ai_memories.write();
+            guard.retain(|entry| entry.get("id").and_then(Value::as_str) != Some(id));
+            guard.clone()
+        };
+        let _ = self.save_ai_memories();
+        remaining
+    }
+
+    /// Explicitly clears all long-term memories and persists the empty array.
+    pub fn clear_ai_memories(&self) {
+        {
+            let mut guard = self.ai_memories.write();
+            guard.clear();
+        }
+        let _ = self.save_ai_memories();
+    }
 }
 
 fn has_valid_layout_file(entry: &Value) -> bool {
@@ -2439,5 +2790,76 @@ fn read_utf16le_z(slice: &[u8]) -> Option<String> {
         None
     } else {
         String::from_utf16(&units).ok()
+    }
+}
+
+#[cfg(test)]
+mod april_memory_tests {
+    use super::*;
+
+    fn temp_store(tag: &str) -> (PathBuf, AppStore) {
+        let dir = std::env::temp_dir().join(format!(
+            "deskpulse-store-test-{tag}-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = fs::create_dir_all(&dir);
+        let cfg = dir.join("deskpulse-config.json");
+        let store = AppStore::with_path(cfg);
+        (dir, store)
+    }
+
+    #[test]
+    fn persists_history_across_restarts_and_caps_at_500() {
+        let (dir, store) = temp_store("history");
+        for i in 0..512 {
+            let role = if i % 2 == 0 { "user" } else { "assistant" };
+            store.append_ai_history(role, &format!("Nachricht #{i}"), vec![], vec![], "assist");
+        }
+        let hist = store.get_ai_history();
+        assert_eq!(hist.len(), 500);
+        assert_eq!(hist.first().unwrap()["text"], "Nachricht #12");
+        assert_eq!(hist.last().unwrap()["text"], "Nachricht #511");
+
+        let turns = store.get_ai_chat_turns(40);
+        assert_eq!(turns.len(), 40);
+        assert_eq!(turns.last().unwrap().text.as_deref(), Some("Nachricht #511"));
+
+        // Reload from disk to verify persistence across restarts
+        let reloaded = AppStore::with_path(dir.join("deskpulse-config.json"));
+        assert_eq!(reloaded.get_ai_history().len(), 500);
+        assert_eq!(reloaded.get_ai_history().last().unwrap()["text"], "Nachricht #511");
+
+        reloaded.clear_ai_history();
+        assert!(reloaded.get_ai_history().is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn persists_and_deduplicates_memories_without_pruning() {
+        let (dir, store) = temp_store("memory");
+        let m1 = store.add_ai_memory("Der Nutzer heißt Ben.", "profile");
+        assert!(m1.is_some());
+        // Case-insensitive & near-identical duplicates should be rejected
+        assert!(store.add_ai_memory("der nutzer heißt ben!", "profile").is_none());
+        assert!(store.add_ai_memory("Nutzer heißt Ben", "profile").is_none());
+        // Distinct fact with different name MUST be preserved
+        let m2 = store.add_ai_memory("Nutzer spielt gerne Valorant", "gaming");
+        assert!(m2.is_some());
+
+        let reloaded = AppStore::with_path(dir.join("deskpulse-config.json"));
+        let facts = reloaded.get_ai_memory_facts();
+        assert_eq!(facts.len(), 2);
+        assert_eq!(facts[0], "Der Nutzer heißt Ben.");
+        assert_eq!(facts[1], "Nutzer spielt gerne Valorant");
+
+        let id1 = m1.unwrap()["id"].as_str().unwrap().to_string();
+        let remaining = reloaded.delete_ai_memory(&id1);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(reloaded.get_ai_memory_facts(), vec!["Nutzer spielt gerne Valorant"]);
+
+        reloaded.clear_ai_memories();
+        assert!(reloaded.get_ai_memories().is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

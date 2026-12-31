@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dp_bg">#0B1020</color>
+    <color name="dp_bg">#060913</color>
+    <color name="dp_surface">#0C1224</color>
     <color name="dp_accent">#38BDF8</color>
+    <color name="dp_indigo">#6366F1</color>
 </resources>

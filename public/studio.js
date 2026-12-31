@@ -32,6 +32,7 @@ function switchTab(tabId) {
   if (resolved === 'ai-assist') {
     loadAiTtsVoices();
     refreshUndoSortButtons();
+    loadAiMemoryAndHistory();
   }
   if (resolved === 'info') {
     initUpdaterInfo();
@@ -2387,11 +2388,12 @@ document.getElementById('btnAiSaveWakeWord')?.addEventListener('click', saveAiWa
 document.getElementById('btnAiTestWakePopup')?.addEventListener('click', () => {
   window.deskpulse.showAprilWake?.({
     text: '„Hey April, ich höre zu…“',
-    sub: 'Test-Vorschau · Sprich einfach los',
+    sub: 'Dauerhaft aktiv · Sprich los oder ✕ zum Schließen',
     mode: 'listening',
-    autoHideMs: 3600
+    autoListen: true,
+    persistent: true
   });
-  showToast('✨ Wake-Popup Vorschau gestartet');
+  showToast('✨ April-Popup gestartet (bleibt offen bis ✕)');
 });
 document.getElementById('inpAiWakeWord')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') saveAiWakeWord();
@@ -2604,6 +2606,201 @@ document.getElementById('btnInfoGitHubReleases')?.addEventListener('click', () =
   window.deskpulse.openExternalUrl('https://github.com/bengessert-ui/DeskPulse-Studio/releases');
 });
 
+// --- Aprils Langzeit-Gedächtnis & Permanenter Verlauf ---
+let studioAiHistoryCount = 0;
+let studioAiMemories = [];
+
+function normalizeStudioAiHistory(payload) {
+  const raw = Array.isArray(payload)
+    ? payload
+    : (payload && Array.isArray(payload.history) ? payload.history
+      : (payload && Array.isArray(payload.messages) ? payload.messages
+        : (payload && Array.isArray(payload.items) ? payload.items : [])));
+  return raw.filter((m) => m && typeof m === 'object' && String(m.text ?? m.content ?? m.message ?? '').trim().length > 0);
+}
+
+function normalizeStudioAiMemories(payload) {
+  const raw = Array.isArray(payload)
+    ? payload
+    : (payload && Array.isArray(payload.memories) ? payload.memories
+      : (payload && Array.isArray(payload.items) ? payload.items : []));
+  return raw
+    .map((m, idx) => {
+      if (typeof m === 'string') {
+        const fact = m.trim();
+        return fact ? { id: String(idx), fact } : null;
+      }
+      if (!m || typeof m !== 'object') return null;
+      const fact = String(m.fact ?? m.text ?? m.content ?? m.value ?? '').trim();
+      if (!fact) return null;
+      return { id: m.id != null ? String(m.id) : String(idx), fact, createdAt: m.createdAt || m.ts || '' };
+    })
+    .filter(Boolean);
+}
+
+function updateAiMemoryStatsPill() {
+  const pill = document.getElementById('aiMemoryStatsPill');
+  if (!pill) return;
+  pill.textContent = `💬 ${studioAiHistoryCount} Nachrichten gespeichert · 🧠 ${studioAiMemories.length} Erinnerungen`;
+}
+
+function renderAiMemoriesList() {
+  const wrap = document.getElementById('aiMemoriesList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  if (!studioAiMemories.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ai-memory-empty';
+    empty.textContent = 'Noch keine dauerhaften Erinnerungen gespeichert — sag April im Chat „Merk dir …“ oder füge unten direkt Fakten hinzu.';
+    wrap.appendChild(empty);
+    return;
+  }
+
+  for (const mem of studioAiMemories) {
+    const chip = document.createElement('div');
+    chip.className = 'ai-memory-chip';
+
+    const txt = document.createElement('span');
+    txt.className = 'ai-memory-chip-text';
+    txt.textContent = `🧠 ${mem.fact}`;
+    if (mem.createdAt) chip.title = `Gespeichert: ${mem.createdAt}`;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'ai-memory-chip-del';
+    delBtn.textContent = '×';
+    delBtn.title = 'Erinnerung entfernen';
+    delBtn.onclick = async () => {
+      if (!window.deskpulse.deleteAiMemory) return;
+      delBtn.disabled = true;
+      try {
+        const res = await window.deskpulse.deleteAiMemory(mem.id);
+        if (res && (Array.isArray(res) || Array.isArray(res.memories) || Array.isArray(res.items))) {
+          studioAiMemories = normalizeStudioAiMemories(res);
+          updateAiMemoryStatsPill();
+          renderAiMemoriesList();
+        } else {
+          studioAiMemories = studioAiMemories.filter((x) => x.id !== mem.id);
+          updateAiMemoryStatsPill();
+          renderAiMemoriesList();
+          loadAiMemoryAndHistory();
+        }
+        showToast('Erinnerung gelöscht');
+      } catch {
+        delBtn.disabled = false;
+        showToast('Löschen fehlgeschlagen');
+      }
+    };
+
+    chip.append(txt, delBtn);
+    wrap.appendChild(chip);
+  }
+}
+
+async function loadAiMemoryAndHistory() {
+  try {
+    const [histRes, memRes] = await Promise.all([
+      typeof window.deskpulse.getAiHistory === 'function'
+        ? window.deskpulse.getAiHistory().catch(() => [])
+        : Promise.resolve([]),
+      typeof window.deskpulse.getAiMemories === 'function'
+        ? window.deskpulse.getAiMemories().catch(() => [])
+        : Promise.resolve([])
+    ]);
+    studioAiHistoryCount = normalizeStudioAiHistory(histRes).length;
+    studioAiMemories = normalizeStudioAiMemories(memRes);
+    updateAiMemoryStatsPill();
+    renderAiMemoriesList();
+  } catch {}
+}
+
+async function handleAddAiMemory() {
+  const inp = document.getElementById('inpNewMemory');
+  const btn = document.getElementById('btnAddAiMemory');
+  if (!inp || !window.deskpulse.addAiMemory) return;
+  const fact = inp.value.trim();
+  if (!fact) {
+    inp.focus();
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await window.deskpulse.addAiMemory(fact);
+    inp.value = '';
+    if (res && (Array.isArray(res) || Array.isArray(res.memories) || Array.isArray(res.items))) {
+      studioAiMemories = normalizeStudioAiMemories(res);
+      updateAiMemoryStatsPill();
+      renderAiMemoriesList();
+    } else {
+      await loadAiMemoryAndHistory();
+    }
+    showToast('🧠 Erinnerung gespeichert!');
+  } catch {
+    showToast('Speichern fehlgeschlagen');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+document.getElementById('btnAddAiMemory')?.addEventListener('click', handleAddAiMemory);
+document.getElementById('inpNewMemory')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleAddAiMemory();
+  }
+});
+
+(() => {
+  const btnClear = document.getElementById('btnAiClearHistory');
+  if (!btnClear) return;
+  const origLabel = btnClear.textContent;
+  let armed = false;
+  let armTimer = null;
+  btnClear.addEventListener('click', async () => {
+    if (!window.deskpulse.clearAiHistory) return;
+    if (!armed) {
+      armed = true;
+      btnClear.textContent = 'Sicher? Nochmal klicken!';
+      armTimer = setTimeout(() => {
+        armed = false;
+        btnClear.textContent = origLabel;
+      }, 3500);
+      return;
+    }
+    clearTimeout(armTimer);
+    armed = false;
+    btnClear.disabled = true;
+    btnClear.textContent = 'Leert…';
+    try {
+      await window.deskpulse.clearAiHistory();
+      studioAiHistoryCount = 0;
+      updateAiMemoryStatsPill();
+      showToast('🗑️ Aprils Chat-Verlauf geleert');
+    } catch {
+      showToast('Leeren fehlgeschlagen');
+    } finally {
+      btnClear.disabled = false;
+      btnClear.textContent = origLabel;
+    }
+  });
+})();
+
+if (typeof window.deskpulse.onAiHistoryUpdated === 'function') {
+  window.deskpulse.onAiHistoryUpdated((payload) => {
+    studioAiHistoryCount = normalizeStudioAiHistory(payload).length;
+    updateAiMemoryStatsPill();
+  });
+}
+
+if (typeof window.deskpulse.onAiMemoriesUpdated === 'function') {
+  window.deskpulse.onAiMemoriesUpdated((payload) => {
+    studioAiMemories = normalizeStudioAiMemories(payload);
+    updateAiMemoryStatsPill();
+    renderAiMemoriesList();
+  });
+}
+
 // --- Seamless In-App Auto-Updater (Desktop & Android) ---
 async function initUpdaterInfo() {
   if (!window.deskpulse.updaterGetVersion) return;
@@ -2694,6 +2891,7 @@ window.deskpulse.getState().then((st) => {
   renderState(st);
   initUpdaterInfo();
   loadAiTtsVoices();
+  loadAiMemoryAndHistory();
   if (st?.settings?.autoCheckUpdates !== false) {
     setTimeout(() => runUpdateCheck(false), 3500);
   }

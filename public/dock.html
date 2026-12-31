@@ -1691,6 +1691,21 @@
     let wakePermDenied = false;
     let wakeErrorBackoffMs = 1200;
     let lastWakeSettingEnabled = null;
+    let aprilWakeOpen = false;
+
+    try {
+      const tauriWake = window.__TAURI__;
+      if (tauriWake && tauriWake.event && typeof tauriWake.event.listen === 'function') {
+        const wp = tauriWake.event.listen('april-wake:visibility', (ev) => {
+          aprilWakeOpen = !!(ev && ev.payload && ev.payload.open);
+          if (!aprilWakeOpen) {
+            wakeCooldownUntil = Date.now() + 900;
+          }
+          if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
+        });
+        if (wp && typeof wp.catch === 'function') wp.catch(() => {});
+      }
+    } catch (_) {}
 
     function playWakeChime() {
       try {
@@ -1726,7 +1741,7 @@
 
     function startWakeWordListener() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR || wakeActive || wakePermDenied || aiCallLiveActive) return;
+      if (!SR || wakeActive || wakePermDenied || aiCallLiveActive || aprilWakeOpen) return;
       if (Date.now() < wakeCooldownUntil) {
         if (!wakeRestartTimer) {
           const waitMs = Math.max(500, wakeCooldownUntil - Date.now() + 200);
@@ -1749,7 +1764,7 @@
         };
         rec.onresult = (ev) => {
           wakeErrorBackoffMs = 1200;
-          if (Date.now() < wakeCooldownUntil || aiCallLiveActive) return;
+          if (Date.now() < wakeCooldownUntil || aiCallLiveActive || aprilWakeOpen) return;
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
             const txt = (ev.results[i][0]?.transcript || '').trim();
             if (!txt) continue;
@@ -1758,54 +1773,31 @@
             const m = txt.match(rx);
             if (m) {
               const after = txt.slice((m.index || 0) + m[0].length).replace(/^[,.:!?\s-]+/, '').trim();
-              const pauseMs = after ? 4500 : 7500;
-              wakeCooldownUntil = Date.now() + pauseMs;
+              aprilWakeOpen = true;
               playWakeChime();
-              // Show floating "Hey April" wake pill popup immediately
+              // Pause background wake listener while standalone April popup owns the mic.
+              // It will automatically resume when 'april-wake:visibility' reports { open: false }.
+              stopWakeWordListener();
+              // Show ONLY the persistent floating "Hey April" popup — NEVER open ai-assist.html.
               try {
                 if (typeof window.deskpulse.showAprilWake === 'function') {
                   Promise.resolve(window.deskpulse.showAprilWake({
                     text: after ? `„${after}“` : '„Hey April, ich höre zu…“',
-                    sub: after ? 'Befehl wird ausgeführt…' : 'Sag deinen Befehl · Esc zum Schließen',
+                    sub: after ? 'April denkt nach…' : 'Dauerhaft aktiv · Sprich los oder ✕ zum Schließen',
                     mode: after ? 'thinking' : 'listening',
-                    autoHideMs: after ? 3200 : 4500
-                  })).catch(() => {});
-                }
-              } catch (_) {}
-              // Pause wake listener briefly so it never fights ai-assist mic capture
-              stopWakeWordListener();
-              wakeRestartTimer = setTimeout(() => {
-                wakeRestartTimer = null;
-                if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
-              }, pauseMs + 250);
-              try {
-                if (typeof window.deskpulse.openAiAssist === 'function') {
-                  Promise.resolve(window.deskpulse.openAiAssist()).then((res) => {
-                    if (res && res.open === false && typeof window.deskpulse.toggleAiAssist === 'function') {
-                      return window.deskpulse.toggleAiAssist();
-                    }
-                  }).catch(() => {
-                    if (typeof window.deskpulse.toggleAiAssist === 'function') {
-                      return Promise.resolve(window.deskpulse.toggleAiAssist()).catch(() => {});
-                    }
+                    command: after || '',
+                    autoListen: true,
+                    persistent: true
+                  })).catch(() => {
+                    aprilWakeOpen = false;
+                    if (latestState && latestState.settings) syncWakeWordListener(latestState.settings);
                   });
-                } else if (typeof window.deskpulse.toggleAiAssist === 'function') {
-                  Promise.resolve(window.deskpulse.toggleAiAssist()).then((res) => {
-                    if (res && res.open === false) {
-                      return window.deskpulse.toggleAiAssist();
-                    }
-                  }).catch(() => {});
+                } else {
+                  aprilWakeOpen = false;
                 }
-                if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.emit === 'function') {
-                  setTimeout(() => {
-                    window.__TAURI__.event.emit('ai:wake-command', {
-                      command: after,
-                      autoListen: !after,
-                      wakeWord: wakeWordName
-                    }).catch(() => {});
-                  }, 320);
-                }
-              } catch (_) {}
+              } catch (_) {
+                aprilWakeOpen = false;
+              }
               break;
             }
           }
@@ -1823,7 +1815,7 @@
           wakeRec = null;
           if (!wakeActive) return;
           wakeActive = false;
-          if (wakePermDenied || aiCallLiveActive) return;
+          if (wakePermDenied || aiCallLiveActive || aprilWakeOpen) return;
           const delay = Math.max(wakeErrorBackoffMs, wakeCooldownUntil > Date.now() ? (wakeCooldownUntil - Date.now() + 200) : 0);
           wakeRestartTimer = setTimeout(() => {
             wakeRestartTimer = null;
@@ -1845,7 +1837,7 @@
         wakeErrorBackoffMs = 1200;
       }
       lastWakeSettingEnabled = enabledSetting;
-      const want = !aiCallLiveActive && !wakePermDenied && s && s.deskPulseActive !== false && s.aiEnabled !== false && enabledSetting && !s.gamingMode;
+      const want = !aprilWakeOpen && !aiCallLiveActive && !wakePermDenied && s && s.deskPulseActive !== false && s.aiEnabled !== false && enabledSetting && !s.gamingMode;
       wakeWordName = String((s && s.aiWakeWord) || 'April').trim().toLowerCase() || 'april';
       if (want) startWakeWordListener();
       else stopWakeWordListener();

@@ -457,6 +457,64 @@
       border-radius: 999px;
     }
 
+    .profile-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .profile-chip {
+      padding: 4.5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--dp-border);
+      background: var(--dp-tint-1);
+      color: var(--dp-text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease, box-shadow 0.16s ease;
+    }
+
+    .profile-chip:hover:not(:disabled) {
+      background: var(--dp-tint-hover);
+      border-color: var(--dp-accent);
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px color-mix(in srgb, var(--dp-accent) 20%, transparent);
+    }
+
+    .profile-chip:disabled {
+      opacity: 0.65;
+      cursor: default;
+      transform: none;
+    }
+
+    .profile-chip.is-original {
+      border-color: color-mix(in srgb, var(--dp-success) 38%, var(--dp-border));
+    }
+
+    .profile-chip.is-done {
+      border-color: var(--dp-success);
+      background: color-mix(in srgb, var(--dp-success) 20%, transparent);
+      color: var(--dp-success);
+    }
+
+    .profile-chip-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 138px;
+    }
+
+    .profile-empty {
+      font-size: 10.5px;
+      color: var(--dp-muted);
+      padding: 2px 1px;
+    }
+
     .quick-actions {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -950,6 +1008,14 @@
       </div>
     </div>
 
+    <div class="cc-card" id="ccProfileCard">
+      <div class="cc-card-head">
+        <div class="cc-card-title">📂 Profil / Backup wechseln</div>
+        <button class="cc-card-link" id="btnOpenBackupsStudio" type="button">Verwalten</button>
+      </div>
+      <div class="profile-chips" id="profileChips"></div>
+    </div>
+
     <div class="quick-actions">
       <button class="qa-btn" data-sys="snipping-tool">Screenshot</button>
       <button class="qa-btn" data-sys="wifi-settings">WLAN</button>
@@ -1011,6 +1077,8 @@
       return palette[h % palette.length];
     }
     const themeChips = document.getElementById('themeChips');
+    const profileChips = document.getElementById('profileChips');
+    const btnOpenBackupsStudio = document.getElementById('btnOpenBackupsStudio');
     const btnCcMute = document.getElementById('btnCcMute');
     const btnCcMediaMute = document.getElementById('btnCcMediaMute');
     const btnCcPlayPause = document.getElementById('btnCcPlayPause');
@@ -1040,6 +1108,8 @@
     let latestState = null;
     let lastThemeSig = '';
     let builtThemeIds = '';
+    let builtBackupsSig = '';
+    let restoringBackupId = '';
     let isDraggingOpacity = false;
     let isDraggingVolume = false;
     let volTimer = null;
@@ -1165,6 +1235,81 @@
       themeChips.querySelectorAll('.theme-chip').forEach((chip) => {
         chip.classList.toggle('active', chip.dataset.themeId === s.themeId);
       });
+
+      renderProfileSwitcher(state);
+    }
+
+    function renderProfileSwitcher(state) {
+      if (!profileChips || !state) return;
+      const backups = Array.isArray(state.backups) ? state.backups : [];
+      const originalId = (state.settings && (state.settings.originalWindowsBackupId || state.settings.defaultBackupId)) || '';
+      const visible = backups.slice(0, 4);
+      const sig = `${originalId}|${visible.map((b) => `${b.id}:${b.name || ''}:${b.fenceCount ?? ''}`).join(',')}`;
+      if (sig === builtBackupsSig) return;
+      builtBackupsSig = sig;
+      profileChips.innerHTML = '';
+
+      if (!visible.length) {
+        const empty = document.createElement('span');
+        empty.className = 'profile-empty';
+        empty.textContent = 'Noch keine Backups gespeichert — erstelle Profile im Studio.';
+        profileChips.appendChild(empty);
+        return;
+      }
+
+      for (const bk of visible) {
+        if (!bk || !bk.id) continue;
+        const isOrig = bk.id === originalId || Boolean(bk.isOriginal);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'profile-chip' + (isOrig ? ' is-original' : '');
+        const bkName = String(bk.name || bk.id);
+        const metaParts = [];
+        if (bk.createdAt) metaParts.push(bk.createdAt);
+        if (typeof bk.fenceCount === 'number') metaParts.push(`${bk.fenceCount} Kacheln`);
+        btn.title = metaParts.length ? `${bkName} (${metaParts.join(' · ')})` : bkName;
+
+        const ico = document.createElement('span');
+        ico.textContent = isOrig ? '🛡️' : '📂';
+        const lbl = document.createElement('span');
+        lbl.className = 'profile-chip-label';
+        lbl.textContent = bkName;
+        btn.append(ico, lbl);
+
+        btn.onclick = async () => {
+          if (restoringBackupId) return;
+          const restoreFn = window.deskpulse.restoreBackup || window.deskpulse.restoreNamedBackup;
+          if (typeof restoreFn !== 'function') return;
+          restoringBackupId = bk.id;
+          btn.disabled = true;
+          ico.textContent = '⏳';
+          try {
+            const res = await restoreFn(bk.id);
+            const ok = Boolean(res && (res.ok || res.restored || res.meta));
+            ico.textContent = ok ? '✓' : '⚠️';
+            if (ok) btn.classList.add('is-done');
+            setTimeout(() => {
+              if (btn.isConnected) {
+                btn.classList.remove('is-done');
+                ico.textContent = isOrig ? '🛡️' : '📂';
+                btn.disabled = false;
+              }
+            }, 1400);
+          } catch {
+            ico.textContent = '⚠️';
+            setTimeout(() => {
+              if (btn.isConnected) {
+                ico.textContent = isOrig ? '🛡️' : '📂';
+                btn.disabled = false;
+              }
+            }, 1400);
+          } finally {
+            restoringBackupId = '';
+          }
+        };
+
+        profileChips.appendChild(btn);
+      }
     }
 
     async function refreshStats() {
@@ -1251,6 +1396,12 @@
       window.deskpulse.closeControlCenter();
       window.deskpulse.openStudio('dashboard');
     };
+    if (btnOpenBackupsStudio) {
+      btnOpenBackupsStudio.onclick = () => {
+        window.deskpulse.closeControlCenter();
+        window.deskpulse.openStudio('backups');
+      };
+    }
     document.getElementById('btnWinStart').onclick = () => {
       window.deskpulse.closeControlCenter();
       window.deskpulse.toggleStartMenu();

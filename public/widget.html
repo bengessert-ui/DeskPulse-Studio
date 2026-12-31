@@ -1034,6 +1034,33 @@
     .ai-hbtn.call-live:hover { background: rgba(16, 185, 129, 0.28); border-color: #34d399; }
     :root[data-theme-mode="light"] .ai-hbtn.call-live { color: #059669; }
     .ai-hbtn.tts-stop { background: rgba(239, 68, 68, 0.2); border-color: rgba(248, 113, 113, 0.55); color: #fca5a5; }
+    .ai-hbtn.armed { background: rgba(239, 68, 68, 0.24); border-color: rgba(248, 113, 113, 0.68); color: #fecaca; }
+    :root[data-theme-mode="light"] .ai-hbtn.armed { color: #dc2626; }
+
+    .ai-mem-badge {
+      font-size: 9px; font-weight: 700; padding: 1.5px 6.5px; border-radius: 999px;
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(192, 132, 252, 0.36);
+      color: #d8b4fe; letter-spacing: 0.01em; white-space: nowrap; cursor: pointer;
+      box-shadow: var(--dp-specular);
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+    .ai-mem-badge.has-mem {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(56, 189, 248, 0.18));
+      border-color: rgba(192, 132, 252, 0.56);
+      color: #e9d5ff;
+      box-shadow: var(--dp-specular), 0 0 10px rgba(168, 85, 247, 0.28);
+    }
+    .ai-mem-badge:hover {
+      border-color: rgba(192, 132, 252, 0.78);
+      transform: translateY(-1px);
+    }
+    :root[data-theme-mode="light"] .ai-mem-badge {
+      color: #7e22ce; background: rgba(168, 85, 247, 0.12); border-color: rgba(147, 51, 234, 0.35);
+    }
+    :root[data-theme-mode="light"] .ai-mem-badge.has-mem {
+      color: #6b21a8; background: rgba(168, 85, 247, 0.18); border-color: rgba(147, 51, 234, 0.5);
+    }
 
     .ai-pills { display: flex; flex-wrap: wrap; gap: 4.5px; flex-shrink: 0; align-items: center; }
     .ai-pill {
@@ -1116,6 +1143,23 @@
     :root[data-theme-mode="light"] .ai-action-pill { color: #059669; background: rgba(16, 185, 129, 0.12); }
     :root[data-theme-mode="light"] .ai-action-pill.cyan { color: #0284c7; background: rgba(56, 189, 248, 0.12); }
     :root[data-theme-mode="light"] .ai-action-pill.indigo { color: #4f46e5; background: rgba(129, 140, 248, 0.12); }
+
+    .ai-memory-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .ai-memory-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2.5px 8.5px; border-radius: 999px; font-size: 9.6px; font-weight: 700;
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(56, 189, 248, 0.16));
+      border: 1px solid rgba(192, 132, 252, 0.55);
+      color: #f3e8ff;
+      box-shadow: var(--dp-specular), 0 0 12px rgba(168, 85, 247, 0.32);
+      animation: dpTabIn 0.2s var(--dp-ease) both;
+    }
+    :root[data-theme-mode="light"] .ai-memory-chip {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.16), rgba(56, 189, 248, 0.14));
+      border-color: rgba(147, 51, 234, 0.45);
+      color: #6b21a8;
+      box-shadow: var(--dp-specular), 0 0 8px rgba(168, 85, 247, 0.16);
+    }
 
     .ai-input-row {
       display: flex; gap: 5px; flex-shrink: 0; align-items: center;
@@ -1578,6 +1622,13 @@
     let aiTtsToken = 0;
     const aiChatHistory = [];
     const AI_MAX_HISTORY = 16;
+    let aiPersistedMessages = [];
+    let aiPersistedMemories = [];
+    let aiLastHistorySig = '';
+    let aiPendingHistoryPayload = null;
+    const aiLocalTurnMeta = new Map();
+    let aiClearArmed = false;
+    let aiClearArmTimer = null;
     let aiWidgetMicStream = null;
     let aiWidgetAudioCtx = null;
     let aiWidgetAnalyser = null;
@@ -3165,6 +3216,228 @@
       while (aiChatHistory.length > AI_MAX_HISTORY) aiChatHistory.shift();
     }
 
+    function normalizeWidgetAiHistory(payload) {
+      const raw = Array.isArray(payload)
+        ? payload
+        : (payload && Array.isArray(payload.history) ? payload.history
+          : (payload && Array.isArray(payload.messages) ? payload.messages
+            : (payload && Array.isArray(payload.items) ? payload.items : [])));
+      return raw
+        .filter((m) => m && typeof m === 'object')
+        .map((m, idx) => {
+          const roleRaw = String(m.role || '').toLowerCase();
+          const role = (roleRaw === 'user' || roleRaw === 'human') ? 'user' : 'assistant';
+          const text = String(m.text ?? m.content ?? m.message ?? '').trim();
+          const ts = m.ts ?? m.timestamp ?? m.createdAt ?? m.time ?? null;
+          const source = String(m.source || '').toLowerCase().trim();
+          const provider = String(m.provider || '').trim();
+          const mode = String(m.mode || '').trim();
+          const usedVision = Boolean(m.usedVision || m.used_vision || m.vision);
+          const memRaw = Array.isArray(m.memoriesSaved) ? m.memoriesSaved
+            : (Array.isArray(m.memories_saved) ? m.memories_saved : []);
+          const memoriesSaved = memRaw
+            .map((x) => typeof x === 'string' ? x.trim() : String((x && (x.fact || x.text || x.content)) || '').trim())
+            .filter(Boolean);
+          const id = m.id != null ? String(m.id) : `${role}-${idx}`;
+          return { id, role, text, ts, source, provider, mode, usedVision, memoriesSaved };
+        })
+        .filter((m) => m.text.length > 0);
+    }
+
+    function normalizeWidgetAiMemories(payload) {
+      const raw = Array.isArray(payload)
+        ? payload
+        : (payload && Array.isArray(payload.memories) ? payload.memories
+          : (payload && Array.isArray(payload.items) ? payload.items : []));
+      return raw
+        .map((m, idx) => {
+          if (typeof m === 'string') {
+            const fact = m.trim();
+            return fact ? { id: String(idx), fact } : null;
+          }
+          if (!m || typeof m !== 'object') return null;
+          const fact = String(m.fact ?? m.text ?? m.content ?? m.value ?? '').trim();
+          if (!fact) return null;
+          return { id: m.id != null ? String(m.id) : String(idx), fact, createdAt: m.createdAt || m.ts || '' };
+        })
+        .filter(Boolean);
+    }
+
+    function extractWidgetMemoriesSaved(res) {
+      if (!res || typeof res !== 'object') return [];
+      const raw = Array.isArray(res.memoriesSaved) ? res.memoriesSaved
+        : (Array.isArray(res.memories_saved) ? res.memories_saved : []);
+      return raw
+        .map((x) => typeof x === 'string' ? x.trim() : String((x && (x.fact || x.text || x.content)) || '').trim())
+        .filter(Boolean);
+    }
+
+    function formatWidgetHistoryTime(ts) {
+      if (ts === null || ts === undefined || ts === '') return '';
+      let d = null;
+      if (typeof ts === 'number' && Number.isFinite(ts)) {
+        d = new Date(ts < 1e12 ? ts * 1000 : ts);
+      } else {
+        const s = String(ts).trim();
+        if (!s) return '';
+        if (/^\d{10,13}$/.test(s)) {
+          const n = Number(s);
+          d = new Date(n < 1e12 ? n * 1000 : n);
+        } else {
+          const parsed = new Date(s);
+          if (!Number.isNaN(parsed.getTime())) d = parsed;
+          else return s;
+        }
+      }
+      if (!d || Number.isNaN(d.getTime())) return '';
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const now = new Date();
+      if (d.toDateString() === now.toDateString()) return `${hh}:${mm}`;
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      return `${dd}.${mo}. ${hh}:${mm}`;
+    }
+
+    function formatWidgetSourceBadge(source) {
+      if (source === 'mobile' || source === 'phone' || source === 'android') return '📱 Handy';
+      if (source === 'assist') return '✨ Assistent';
+      if (source === 'wake') return '🎙️ Hey April';
+      return '';
+    }
+
+    function buildWidgetHistoryMetaLabel(m) {
+      const timeStr = formatWidgetHistoryTime(m.ts);
+      const srcStr = formatWidgetSourceBadge(m.source);
+      if (m.role === 'user') {
+        const parts = ['Du'];
+        if (srcStr) parts.push(srcStr);
+        if (m.usedVision) parts.push('👁️');
+        if (timeStr) parts.push(timeStr);
+        return parts.join(' · ');
+      }
+      const provPart = m.provider && m.provider !== 'local'
+        ? `✨ April (${m.provider}${m.usedVision ? ' · 👁️' : ''})`
+        : (m.mode === 'local' ? '✨ April (Lokal)' : '✨ April');
+      const parts = [provPart];
+      if (srcStr) parts.push(srcStr);
+      if (timeStr) parts.push(timeStr);
+      return parts.join(' · ');
+    }
+
+    function buildWidgetHistorySig(list) {
+      if (!Array.isArray(list) || !list.length) return 'empty';
+      const tail = list.slice(-4).map((m) => `${m.role}:${m.text.slice(0, 80)}:${(m.memoriesSaved || []).join('|')}`).join('\u0001');
+      return `${list.length}#${tail}`;
+    }
+
+    function syncWidgetChatHistory(list) {
+      aiChatHistory.length = 0;
+      for (const m of list.slice(-AI_MAX_HISTORY)) {
+        aiChatHistory.push({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text });
+      }
+    }
+
+    function updateWidgetMemoryBadge(payload) {
+      aiPersistedMemories = normalizeWidgetAiMemories(payload);
+      const badge = document.getElementById('aiMemBadge');
+      if (!badge) return;
+      const count = aiPersistedMemories.length;
+      badge.textContent = `🧠 ${count}`;
+      badge.classList.toggle('has-mem', count > 0);
+      if (count === 0) {
+        badge.title = 'Aprils Langzeit-Gedächtnis: noch keine Erinnerungen gespeichert (Klicken zum Verwalten im Studio)';
+      } else {
+        const lines = aiPersistedMemories.slice(0, 15).map((m) => `• ${m.fact}`);
+        if (count > 15) lines.push(`… und ${count - 15} weitere`);
+        badge.title = `🧠 Aprils Langzeit-Gedächtnis (${count}):\n${lines.join('\n')}\n\nKlicken zum Verwalten im Studio`;
+      }
+    }
+
+    async function loadWidgetAiMemories() {
+      try {
+        if (window.deskpulse && typeof window.deskpulse.getAiMemories === 'function') {
+          const res = await window.deskpulse.getAiMemories();
+          updateWidgetMemoryBadge(res);
+        }
+      } catch {}
+    }
+
+    function renderWidgetMemoryChips(msgEl, facts) {
+      if (!msgEl || !Array.isArray(facts) || !facts.length) return;
+      const cleanFacts = Array.from(new Set(facts.map((f) => String(f || '').trim()).filter(Boolean)));
+      if (!cleanFacts.length) return;
+      let wrap = msgEl.querySelector('.ai-memory-chips');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'ai-memory-chips';
+        msgEl.appendChild(wrap);
+      }
+      wrap.innerHTML = cleanFacts
+        .map((f) => `<span class="ai-memory-chip">🧠 Gemerkt: ${escapeHtml(f)}</span>`)
+        .join('');
+    }
+
+    function renderWidgetAiWelcome(customText, customMeta) {
+      const stage = document.getElementById('aiStage');
+      if (!stage) return;
+      stage.innerHTML = '';
+      appendWidgetMsg(
+        'bot',
+        customText || 'Hey! Ich bin **April**, deine DeskPulse-KI. ✨\nFrag mich etwas, nutze die Schnell-Aktionen oder sag **„Hey April“**!',
+        customMeta || '✨ April · Bereit',
+        { noTools: true }
+      );
+    }
+
+    function renderWidgetPersistedHistory(payload, opts = {}) {
+      const list = normalizeWidgetAiHistory(payload);
+      aiPersistedMessages = list;
+      syncWidgetChatHistory(list);
+
+      const sig = buildWidgetHistorySig(list);
+      if (!opts.force && sig === aiLastHistorySig) return;
+      aiLastHistorySig = sig;
+
+      const stage = document.getElementById('aiStage');
+      if (!stage) return;
+      if (!list.length) {
+        renderWidgetAiWelcome(opts.emptyText, opts.emptyMeta);
+        return;
+      }
+
+      stage.innerHTML = '';
+      for (const m of list) {
+        const roleCls = m.role === 'user' ? 'user' : 'bot';
+        const el = appendWidgetMsg(roleCls, m.text, buildWidgetHistoryMetaLabel(m));
+        if (roleCls === 'bot' && el) {
+          const localExtra = aiLocalTurnMeta.get(m.text);
+          const mergedMems = Array.from(new Set([
+            ...(m.memoriesSaved || []),
+            ...((localExtra && localExtra.memoriesSaved) || [])
+          ]));
+          if (localExtra && Array.isArray(localExtra.pills) && localExtra.pills.length) {
+            renderWidgetActionPills(el, localExtra.pills);
+          }
+          if (mergedMems.length) {
+            renderWidgetMemoryChips(el, mergedMems);
+          }
+        }
+      }
+      stage.scrollTop = stage.scrollHeight;
+    }
+
+    async function loadWidgetAiHistory() {
+      try {
+        if (window.deskpulse && typeof window.deskpulse.getAiHistory === 'function') {
+          const res = await window.deskpulse.getAiHistory();
+          renderWidgetPersistedHistory(res, { force: true });
+          return;
+        }
+      } catch {}
+      renderWidgetAiWelcome();
+    }
+
     function appendWidgetMsg(role, text, metaLabel, opts = {}) {
       const stage = document.getElementById('aiStage');
       if (!stage) return null;
@@ -3219,6 +3492,7 @@
 
     function renderWidgetActionPills(msgEl, pills) {
       if (!msgEl || !Array.isArray(pills) || !pills.length) return;
+      msgEl._actionPills = pills.slice();
       let wrap = msgEl.querySelector('.ai-action-pills');
       if (!wrap) {
         wrap = document.createElement('div');
@@ -3637,16 +3911,20 @@
       const thinking = appendWidgetMsg('bot', useVis ? 'Analysiere Bildschirm & denke nach…' : 'April denkt nach…', '✨ April');
 
       let answer = 'Erledigt.';
+      let rawAnswer = 'Erledigt.';
+      let savedMems = [];
       let succeeded = false;
       try {
         const res = await window.deskpulse.aiAsk(q, {
           includeScreen: useVis,
-          history: historySnapshot
+          history: historySnapshot,
+          source: 'widget'
         });
         const modeTag = res && res.mode === 'online'
           ? `✨ April (${res.provider}${res.usedVision ? ' · 👁️' : ''})`
           : '✨ April (Lokal)';
-        answer = (res && res.answer) ? res.answer : 'Erledigt.';
+        rawAnswer = (res && res.answer) ? res.answer : 'Erledigt.';
+        answer = rawAnswer;
         if (thinking) {
           const metaEl = thinking.querySelector('.ai-msg-meta');
           const bodyEl = thinking.querySelector('.ai-answer-text');
@@ -3659,6 +3937,11 @@
           answer = `${answer}\n${extra}`;
           const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
           if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
+        }
+        savedMems = extractWidgetMemoriesSaved(res);
+        if (savedMems.length) {
+          renderWidgetMemoryChips(thinking, savedMems);
+          loadWidgetAiMemories();
         }
       } catch (err) {
         answer = `Fehler: ${(err && err.message) || 'Unbekannt'}`;
@@ -3674,8 +3957,25 @@
       }
 
       if (succeeded) {
+        const pills = thinking && Array.isArray(thinking._actionPills) ? thinking._actionPills : [];
+        if (pills.length || savedMems.length) {
+          aiLocalTurnMeta.set(rawAnswer, { pills, memoriesSaved: savedMems });
+          if (answer !== rawAnswer) aiLocalTurnMeta.set(answer, { pills, memoriesSaved: savedMems });
+        }
         pushWidgetAiHistory('user', q);
         pushWidgetAiHistory('assistant', answer);
+        aiPersistedMessages = [
+          ...aiPersistedMessages,
+          { id: `local-wu-${Date.now()}`, role: 'user', text: q, source: 'widget', usedVision: useVis, memoriesSaved: [] },
+          { id: `local-wa-${Date.now()}`, role: 'assistant', text: rawAnswer, source: 'widget', usedVision: useVis, memoriesSaved: savedMems }
+        ];
+        aiLastHistorySig = buildWidgetHistorySig(aiPersistedMessages);
+      }
+
+      if (aiPendingHistoryPayload !== null) {
+        const queued = aiPendingHistoryPayload;
+        aiPendingHistoryPayload = null;
+        renderWidgetPersistedHistory(queued);
       }
       if ((opts.speakResponse || aiTtsEnabled) && answer) {
         speakAiAnswer(answer);
@@ -3721,7 +4021,8 @@
             try {
               const res = await window.deskpulse.aiAskAudio(rec.base64, rec.mimeType, {
                 includeScreen: aiVisionEnabled,
-                history: aiChatHistory.slice(-12)
+                history: aiChatHistory.slice(-12),
+                source: 'widget'
               });
               if (res && res.silent) {
                 if (thinking) thinking.remove();
@@ -3730,7 +4031,8 @@
                 fallbackOffline = true;
               } else if (res && res.ok) {
                 const transcript = String(res.transcript || '').trim();
-                let answer = String(res.answer || 'Verstanden!').trim();
+                const rawAns = String(res.answer || 'Verstanden!').trim();
+                let answer = rawAns;
                 if (transcript && thinking && thinking.parentNode) {
                   const stage = document.getElementById('aiStage');
                   const userEl = document.createElement('div');
@@ -3750,8 +4052,24 @@
                   const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
                   if (bodyEl) bodyEl.innerHTML = formatAiText(answer);
                 }
+                const savedMems = extractWidgetMemoriesSaved(res);
+                if (savedMems.length) {
+                  renderWidgetMemoryChips(thinking, savedMems);
+                  loadWidgetAiMemories();
+                }
+                const pills = thinking && Array.isArray(thinking._actionPills) ? thinking._actionPills : [];
+                if (pills.length || savedMems.length) {
+                  aiLocalTurnMeta.set(rawAns, { pills, memoriesSaved: savedMems });
+                  if (answer !== rawAns) aiLocalTurnMeta.set(answer, { pills, memoriesSaved: savedMems });
+                }
                 if (transcript) pushWidgetAiHistory('user', transcript);
                 pushWidgetAiHistory('assistant', answer);
+                aiPersistedMessages = [
+                  ...aiPersistedMessages,
+                  ...(transcript ? [{ id: `local-wau-${Date.now()}`, role: 'user', text: transcript, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: [] }] : []),
+                  { id: `local-waa-${Date.now()}`, role: 'assistant', text: rawAns, source: 'widget', usedVision: aiVisionEnabled, memoriesSaved: savedMems }
+                ];
+                aiLastHistorySig = buildWidgetHistorySig(aiPersistedMessages);
                 if (aiTtsEnabled) speakAiAnswer(answer);
               } else {
                 const bodyEl = thinking && thinking.querySelector('.ai-answer-text');
@@ -3762,6 +4080,11 @@
               updateAiVoiceControls();
               const stage = document.getElementById('aiStage');
               if (stage) stage.scrollTop = stage.scrollHeight;
+              if (aiPendingHistoryPayload !== null) {
+                const queued = aiPendingHistoryPayload;
+                aiPendingHistoryPayload = null;
+                renderWidgetPersistedHistory(queued);
+              }
             }
           } else if (rec && rec.error) {
             fallbackOffline = true;
@@ -3797,15 +4120,45 @@
       }
     }
 
-    function clearWidgetAiChat() {
+    function resetWidgetClearBtn() {
+      aiClearArmed = false;
+      if (aiClearArmTimer) {
+        clearTimeout(aiClearArmTimer);
+        aiClearArmTimer = null;
+      }
+      const btn = document.getElementById('aiClearBtn');
+      if (btn) {
+        btn.classList.remove('armed');
+        btn.textContent = '🗑️';
+        btn.title = 'Chat-Verlauf dauerhaft leeren';
+      }
+    }
+
+    async function clearWidgetAiChat() {
+      const btn = document.getElementById('aiClearBtn');
+      if (!aiClearArmed) {
+        aiClearArmed = true;
+        if (btn) {
+          btn.classList.add('armed');
+          btn.textContent = '✓?';
+          btn.title = 'Nochmal klicken, um den gesamten Chat-Verlauf dauerhaft zu leeren';
+        }
+        aiClearArmTimer = setTimeout(resetWidgetClearBtn, 3500);
+        return;
+      }
+      resetWidgetClearBtn();
+      try {
+        if (window.deskpulse && typeof window.deskpulse.clearAiHistory === 'function') {
+          await window.deskpulse.clearAiHistory();
+        }
+      } catch {}
+      aiLocalTurnMeta.clear();
+      aiPersistedMessages = [];
       aiChatHistory.length = 0;
-      const stage = document.getElementById('aiStage');
-      if (stage) stage.innerHTML = '';
-      appendWidgetMsg(
-        'bot',
-        'Hey! Ich bin **April**, deine DeskPulse-KI. ✨\nFrag mich etwas, nutze die Schnell-Aktionen oder sag **„Hey April“**!',
-        '✨ April · Bereit',
-        { noTools: true }
+      aiLastHistorySig = 'empty';
+      renderWidgetAiWelcome(
+        'Chat geleert! Ich bin **April**, deine DeskPulse-KI. ✨\nFrag mich etwas, nutze die Schnell-Aktionen oder sag **„Hey April“**!',
+        '✨ April · Neuer Chat'
       );
     }
 
@@ -3820,6 +4173,7 @@
                 <div class="ai-brand-row">
                   <span class="ai-brand-name">April · KI-Widget</span>
                   <span class="ai-mode-badge local" id="aiProvBadge">Lokal</span>
+                  <span class="ai-mem-badge" id="aiMemBadge" title="Aprils Langzeit-Gedächtnis: noch keine Erinnerungen gespeichert">🧠 0</span>
                 </div>
                 <div class="ai-brand-hint-row">
                   <span class="ai-status-dot"></span>
@@ -3832,7 +4186,7 @@
               <button class="ai-hbtn active" id="aiVisionToggle" title="Screen-Vision an/aus">👁</button>
               <button class="ai-hbtn active" id="aiTtsToggle" title="Neural-Sprachausgabe an/aus">🔊</button>
               <button class="ai-hbtn tts-stop" id="aiTtsStopBtn" style="display:none;" title="Sprachausgabe stoppen">⏹</button>
-              <button class="ai-hbtn" id="aiClearBtn" title="Chat leeren">🗑️</button>
+              <button class="ai-hbtn" id="aiClearBtn" title="Chat-Verlauf dauerhaft leeren">🗑️</button>
             </div>
           </div>
           <div class="ai-pills">
@@ -3892,6 +4246,14 @@
       };
       document.getElementById('aiTtsStopBtn').onclick = () => stopAiSpeech();
       document.getElementById('aiClearBtn').onclick = () => clearWidgetAiChat();
+      const memBadgeEl = document.getElementById('aiMemBadge');
+      if (memBadgeEl) {
+        memBadgeEl.onclick = () => {
+          if (window.deskpulse && typeof window.deskpulse.openStudio === 'function') {
+            window.deskpulse.openStudio('ai-assist');
+          }
+        };
+      }
 
       inp.onkeydown = (e) => {
         if (e.key === 'Enter') {
@@ -3906,7 +4268,8 @@
 
       updateAiProviderBadge();
       updateAiVoiceControls();
-      clearWidgetAiChat();
+      loadWidgetAiHistory();
+      loadWidgetAiMemories();
     }
 
     /* ================= 13. PHONE SYNC & QR ================= */
@@ -4672,6 +5035,23 @@
         if (currentWidget && currentWidget.type === 'screenshot-hub') {
           renderScreenshotGrid();
         }
+      });
+    }
+    if (typeof window.deskpulse.onAiHistoryUpdated === 'function') {
+      window.deskpulse.onAiHistoryUpdated((payload) => {
+        if (!currentWidget || currentWidget.type !== 'ai-assistant') return;
+        if (aiLoading) {
+          aiPendingHistoryPayload = payload;
+          syncWidgetChatHistory(normalizeWidgetAiHistory(payload));
+          return;
+        }
+        renderWidgetPersistedHistory(payload);
+      });
+    }
+    if (typeof window.deskpulse.onAiMemoriesUpdated === 'function') {
+      window.deskpulse.onAiMemoriesUpdated((payload) => {
+        if (!currentWidget || currentWidget.type !== 'ai-assistant') return;
+        updateWidgetMemoryBadge(payload);
       });
     }
     window.deskpulse.onPanelOpen(() => {
